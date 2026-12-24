@@ -14,6 +14,14 @@
 - Pièces dans un modèle : `groupe|matière`, par exemple `int|chrome` ou `WF|caliper`. Le jeu choisit la matière d'après ce nom.
 - Textures : `nom_diff`, `nom_nor`, `nom_rough`, suffixe `_hd` pour la version 2K.
 
+## Ville
+
+- `js/facade.js` : plan des ouvertures, écrit deux fois. `opening()` place les vraies pièces près de la route, `PLAN` creuse les mêmes ouvertures dans le mur au pixel près. Changer l'un impose de changer l'autre.
+- `js/ornament.js` : corniches, balcons, volets, stores, enseignes. Pièces répétées, chargées autour de la voiture.
+- `js/street.js` : voitures garées, terrasses, bancs, bornes, panneaux.
+- `assets/models/street.glb` : mobilier de rue et voitures allégées pour la distance. Fabriqué par `street.py`, puis `optimize-street.mjs`.
+- Les noms de commerces sont inventés.
+
 ## Formats et limites
 
 | Élément | Règle |
@@ -24,6 +32,7 @@
 | Voiture standard | RS6 770 000 triangles, SVJ 520 000 |
 | Voiture haute définition | 1 250 000 triangles |
 | Pièces d'habitacle | 110 000 triangles |
+| Mobilier de rue | 2 600 triangles par objet |
 
 `tests/assets.test.mjs` vérifie ces règles.
 

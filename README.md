@@ -11,6 +11,7 @@ Site statique, sans étape de build. En local :
     node --test "tests/*.test.mjs"
     node tests/smoke.mjs low garage rs6
     node tests/smoke.mjs low drive svj
+    node tests/smoke.mjs low sky rs6
 
 La première commande vérifie le code, les modèles, les commandes et la physique en quelques secondes. Les deux autres ouvrent le jeu dans Chromium (Playwright requis) et peuvent tourner en parallèle.
 

@@ -17,7 +17,6 @@ export function grid(ty, H, L) {
 export const level = (g, fl) => fl >= 0 ? g.gf + fl * g.fh : (fl + 1) * g.fh;
 /** Opening of bay `b` on storey `fl` (-1 = ground floor). cx and cy are the centre from the bay axis and the floor level. */
 export function plan(ty, sd, va, b, bays, fl, floors, bw, f) {
-  if (fl < -1) { const o = plan(ty, sd, va, b, bays, 0, floors, bw, f); o.h = fh(sd, b, fl + 1); return o; } // storeys below the street on a slope
   const h = fh(sd, b, fl + 1), b0 = byte(h, 0), b1 = byte(h, 8), o = { h, k: 0, cx: 0, cy: 0, hx: 0, hy: 0, d: .2 }; const set = (k, w, hh, cy, d) => { o.k = k; o.hx = w / 2; o.hy = hh / 2; o.cy = cy; o.d = d; return o; };
   const door = sd % bays === b;
   if (ty === 0) {
@@ -31,6 +30,12 @@ export function plan(ty, sd, va, b, bays, fl, floors, bw, f) {
   if (ty === 3) return va < .45 ? set(7, bw * .62, 2.2, 1.14, .18) : set(7, bw * .84, 1.6, 1.72, .18);
   return o;
 }
+
+/** Keep an opening above the ground: `dy` is how far the ground rises over this storey's floor. */
+export function fit(o, dy) { const b = o.cy - o.hy, m = o.k === 1 || o.k === 7 ? .5 : .02; if (!o.k || dy + m <= b) return o; const t = o.cy + o.hy, n = dy + m; if (t - n < 1) { o.k = 0; return o; } o.cy = (t + n) / 2; o.hy = (t - n) / 2; return o; }
+
+/** Opening of one bay of a real wall. `dy`: how far the ground there rises over this storey's floor. Doors and shops go where the pavement is, and step down with it. */
+export function opening(ty, sd, va, b, g, fl, bw, dy) { const street = fl <= 1 && dy > -1.3 && dy < .85, o = plan(ty, sd, va, b, g.bays, street ? -1 : Math.max(fl, 0), g.floors, bw, g.fh); o.h = fh(sd, b, fl + 1); o.street = street; o.drop = street && dy < 0 && o.k > 1 && o.k < 6 ? dy : 0; o.cy += o.drop; return fit(o, dy); }
 
 const PLAN = `
 uint fh(uint a,uint b,uint c){ uint h=a*374761393u+b*668265263u+c*2246822519u; h=(h^(h>>13))*1274126177u; return h^(h>>16); }
@@ -46,7 +51,8 @@ Op plan(int ty,uint sd,float va,int b,int bays,int fl,int floors,float bw,float 
   if(fl<0) return mk(h,3,bw*.9,2.85,1.47,ty==4?.1:.35);
   if(ty==2) return mk(h,6,bw-.22,f-.26,.24+(f-.26)*.5,1.5);
   if(ty==3&&va<.45) return mk(h,7,bw*.62,2.2,1.14,.18); if(ty==3) return mk(h,7,bw*.84,1.6,1.72,.18);
-  return o; }`;
+  return o; }
+void fit(inout Op o,float dy){ float b=o.cy-o.hs.y,m=o.k==1||o.k==7?.5:.02; if(o.k==0||dy+m<=b) return; float t=o.cy+o.hs.y,n=dy+m; if(t-n<1.){ o.k=0; return; } o.cy=(t+n)*.5; o.hs.y=(t-n)*.5; }`;
 
 const HEAD = `
 uniform sampler2D tP,tPn,tSt,tStn;
@@ -63,7 +69,7 @@ vec3 room(vec3 d,vec2 p,float fhgt,uint h,float shop,vec2 hs,float cy,out float 
   vec3 t=vec3(((dd.x>0.?sz.x:0.)-o.x)/dd.x,((dd.y>0.?sz.y:0.)-o.y)/dd.y,sz.z/dd.z); float k=min(t.x,min(t.y,t.z)); vec3 q=o+dd*k; float r=fb(h,16),r2=fb(h,24);
   vec3 wc=mix(mix(vec3(.60,.55,.47),vec3(.52,.56,.58),step(.5,r)),vec3(.62,.60,.57),step(.75,r)); vec3 c=wc; lamp=0.;
   if(k==t.y){ if(dd.y>0.){ c=vec3(.70); vec2 l=q.xz-vec2(sz.x*.5,sz.z*.45); lamp=smoothstep(.30,.22,length(l)); if(shop>.5) lamp=smoothstep(.10,.06,abs(fract(q.z/1.3)-.5)*1.3)*step(abs(q.x-sz.x*.5),1.5); } else { float pl=.8+.2*step(.04,fract(q.x/.14)); c=mix(vec3(.30,.19,.11)*pl,vec3(.42,.40,.37),step(.6,r2)); } }
-  else if(k==t.z){ float u=q.x/sz.x; if(shop>.5){ float sh=step(.12,fract(q.y/.45)); vec2 id=vec2(floor(q.x/.19),floor(q.y/.45)); float bx=step(.18,fract(q.x/.19))*step(fract(q.y/.45),.35+.55*h12(id+r*40.)); c=mix(wc*.7,mix(vec3(.16,.10,.06),.55*fract(vec3(.61,.37,.83)*(h12(id+r*9.)*17.)),bx*sh),step(q.y,2.05)); }
+  else if(k==t.z){ float u=q.x/sz.x; if(shop>.5){ float sh=step(.12,fract(q.y/.45)); vec2 id=vec2(floor(q.x/.19),floor(q.y/.45)); float bx=step(.18,fract(q.x/.19))*step(fract(q.y/.45),.35+.55*h12(id+r*40.)); c=mix(wc*.7,mix(vec3(.16,.10,.06),mix(vec3(.34,.30,.25),.5*fract(vec3(.61,.37,.83)*(h12(id+r*9.)*17.)),.35),bx*sh),step(q.y,2.05)); }
     else { float pic=step(abs(u-.35-.3*r2),.13)*step(abs(q.y-1.65),.32); float fr=step(abs(u-.35-.3*r2),.115)*step(abs(q.y-1.65),.27); c=mix(c,mix(vec3(.05),mix(vec3(.16,.26,.34),vec3(.50,.30,.18),r),fr),pic); c=mix(c,vec3(.20,.17,.15),step(q.y,.78)*step(abs(u-.5),.28)*step(.3,r2)); } }
   c*=mix(.30,1.,exp(-q.z*mix(.42,.22,shop)));
   return c; }
@@ -84,11 +90,11 @@ void facade(){
   } else if(ty==0){ if(va<.52){ float e=.55+.10*vn(vec2(x*2.3,rb*50.)); float k=cv(y,e,px.y); vec2 su=vec2(x,y)*.5; vec3 sn=texture2D(tStn,su).xyz*2.-1.; wall=mix(wall,texture2D(tSt,su).rgb*1.05,k); gN=mix(gN,vec3(sn.xy,0.)*nk,k); } }
   else if(ty==3){ float bandy=ground?gf-y:fract((y-gf)/fhg)*fhg; wall=mix(wall,trim*pt*.98,cv(abs(bandy),.11,px.y)*(1.-step(.62,va))); }
   // ---- opening under this pixel
-  float bw=L/max(float(bays),1.); int bay=clamp(int(x/bw),0,max(bays-1,0)),fl=ground?-1:int((y-gf)/fhg); float fy=ground?y:y-gf-float(fl)*fhg; if(y<0.){ fl=-1-int(ceil(-y/fhg)); fy=y-float(fl+1)*fhg; } bool low=fl<-1,in0=bays>0&&fl<floors&&(fl<0?float(fl+1)*fhg:gf+float(fl)*fhg)>=mix(vE.x,vE.y,(float(bay)+.5)/float(max(bays,1)))-.35; if(low) ground=false;
-  Op o=plan(ty,sd,va,bay,bays,low?0:fl,floors,bw,fhg); if(low) o.h=fh(sd,uint(bay),uint(fl+1)); vec2 q=vec2(x-(float(bay)+.5)*bw,fy-o.cy); float b2=fb(o.h,16),b3=fb(o.h,24); vec2 e=abs(q)-o.hs; float m=max(e.x,e.y); gA=wall;
+  float bw=L/max(float(bays),1.); int bay=clamp(int(x/bw),0,max(bays-1,0)),fl=ground?-1:int((y-gf)/fhg); float fy=ground?y:y-gf-float(fl)*fhg; if(y<0.){ fl=-1-int(ceil(-y/fhg)); fy=y-float(fl+1)*fhg; } bool low=fl<-1,in0=bays>0&&fl<floors; float dy=mix(vE.x,vE.y,(float(bay)+.5)/float(max(bays,1)))-(fl<0?float(fl+1)*fhg:gf+float(fl)*fhg); if(low) ground=false;
+  bool street=fl<=1&&dy>-1.3&&dy<.85; Op o=plan(ty,sd,va,bay,bays,street?-1:max(fl,0),floors,bw,fhg); o.h=fh(sd,uint(bay),uint(fl+1)); if(street&&dy<0.&&o.k>1&&o.k<6) o.cy+=dy; fit(o,dy); vec2 q=vec2(x-(float(bay)+.5)*bw,fy-o.cy); float b2=fb(o.h,16),b3=fb(o.h,24); vec2 e=abs(q)-o.hs; float m=max(e.x,e.y); gA=wall;
   if(ty==4&&!ground&&bays>0){ // curtain wall: reflective units, opaque spandrels
     vec2 cm=vec2(min(fract(x/bw),1.-fract(x/bw))*bw,min(fy,fhg-fy)); float mu=max(cv(cm.x,.03,px.x),cv(cm.y,.03,px.y)); float sp=step(fy,.85); uint ph=fh(sd,uint(bay),uint(fl+7)); gN=vec3(fb(ph,0)-.5,fb(ph,8)-.5,0.)*.012; float lamp; vec3 rc=room(d,vec2(q.x,fy),fhg,ph,0.,vec2(1.),0.,lamp); vec3 tint=mix(vec3(.015,.03,.035),vec3(.02,.022,.026),va);
-    gA=mix(mix(tint,tint*2.6,sp),vec3(.10),mu*lod); gR=mix(.05,.35,mu*lod); gGl=1.-mu*lod; float on=step(.47,fb(ph,16)); gE=rc*(1.-sp)*(1.-mu)*mix(vec3(.05)*uSunCol.g,vec3(1.,.86,.64)*(.75+lamp*4.)*on,uNight); return; }
+    gA=mix(mix(tint,tint*2.6,sp),vec3(.10),mu*lod); gR=mix(.05,.35,mu*lod); gGl=1.-mu*lod; float on=step(.47,fb(ph,16)); gE=rc*(1.-sp)*(1.-mu)*mix(vec3(.05)*uSunCol.g,vec3(1.,.86,.64)*(rc*.8+lamp*3.)*on,uNight); return; }
   if(in0&&o.k>0&&m<0.){
     bool shut=(o.k==1||o.k==2)&&ty<2&&b3<.17; float D=shut?.05:o.d; if(o.k==3&&b3<.13) D=.10; vec2 dx=d.xy/d.z,lim=o.hs; float slab=0.;
     if(o.k==6){ // balcony parapet stands in the wall plane
@@ -114,7 +120,7 @@ void facade(){
           float bl=ty>=2&&b3>.45?(b3-.45)*1.7*2.*hw.y*step(b2,.8):0.; float blind=step(hw.y-p.y,bl)*(o.k==3?0.:1.); float lamp; float shop=o.k==3?1.:0.; float cyy=o.k==6?1.10:o.cy; vec3 rc=room(d,p,ground?gf:fhg,o.h,shop,hw,cyy,lamp);
           float cur=shop>.5?0.:step(.22,b2)*step(hw.x*mix(.45,.80,fract(b2*7.)),abs(p.x))*(1.-blind); float fold=.72+.28*sin(p.x*70.+b2*9.); vec3 cc=mix(vec3(.74,.70,.62),mix(vec3(.52,.44,.36),vec3(.42,.48,.52),step(.6,b3)),step(.6,b2))*fold;
           float g=1.-fr; uint ph=o.h+uint(p.x>0.?1:0)*977u; gN=vec3(fb(ph,3)-.5,fb(ph,11)-.5,0.)*.014*g; gA=mix(mix(vec3(.010,.013,.015),sash,fr),vec3(.68,.67,.64)*(.86+.14*step(.10,fract(p.y/.05)*lod)),blind*g); gA=mix(gA,cc*.35,cur*g); gR=mix(mix(.045,.55,fr),.5,blind*g); gGl=g*(1.-blind);
-          float on=step(shop>.5?.22:.50,fb(o.h,20)); vec3 warm=mix(vec3(1.,.72,.42),vec3(1.,.88,.70),b2); vec3 day=(mix(rc,cc,cur))*(.10*uSunCol.g*(.35+.65*gS)+.035)*mix(1.,1.7,shop); vec3 nig=mix(rc,cc*.8,cur)*warm*on*(.85+.9*shop+lamp*5.); nig+=on*blind*warm*.35*vec3(.68,.67,.64); gE=mix(day,nig,uNight)*g*(1.-blind*.6*(1.-uNight)); gE*=mix(1.,.9,far); } } }
+          float on=step(shop>.5?.22:.50,fb(o.h,20)); vec3 warm=mix(vec3(1.,.72,.42),vec3(1.,.88,.70),b2); vec3 day=(mix(rc,cc,cur))*(.10*uSunCol.g*(.35+.65*gS)+.035)*mix(1.,1.7,shop); vec3 nig=mix(rc*rc*1.5,cc*cc*.45,cur)*warm*on*mix(.34+.30*fb(o.h,9),.95,shop)+warm*on*lamp*2.6; nig+=on*blind*warm*.16; gE=mix(day,nig,uNight)*g*(1.-blind*.6*(1.-uNight)); gE*=mix(1.,.9,far); } } }
     if(o.k==6){ float ry=q.y+o.hs.y; if(va<.38&&ry<1.05){ gA=mix(gA,vec3(.30,.42,.42),.22); gE*=.8; gGl=max(gGl,.6); gR=mix(gR,.06,.75); gN*=.3; } if(va>=.70&&ry<1.05&&pm>=.05) gA=mix(gA,vec3(.16),.17);
       if(fb(o.h,20)>.78){ float drop=.55+.5*b2; if(o.hs.y-q.y<drop){ float st=step(.5,fract(q.x/.32)); gA=mix(vec3(.80,.77,.70),vD.rgb,st*step(.4,va)); gN=vec3(0.,.35,0.); gS=1.; gO=1.; gR=.85; gE=gA*uSunCol*.05*(1.-uNight); gGl=0.; } } }
   } else if(in0&&o.k>0){ // wall around the opening

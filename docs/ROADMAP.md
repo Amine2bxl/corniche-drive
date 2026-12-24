@@ -18,8 +18,10 @@ Chaque étape laisse le jeu jouable et passe les tests avant la mise en ligne.
 ## Étape 2 : architecture et environnement
 
 - [x] Garage : béton, chêne, établi, outillage et salon
-- [ ] Façades avec fenêtres en retrait, balcons, stores et intérieurs visibles
-- [ ] Rues : vitrines, mobilier urbain, trottoirs détaillés
+- [x] Façades avec fenêtres en retrait, balcons, volets, stores et intérieurs visibles
+- [x] Rues : vitrines, enseignes, terrasses, voitures garées, bancs, bornes, panneaux, trottoirs pavés jusqu'aux murs
+- [ ] Passants, transports en commun, travaux
+- [ ] Toits-terrasses plus détaillés vus d'en haut
 - [ ] Relief et végétation plus variés
 - [ ] Garage privé à étages et collection de voitures
 
