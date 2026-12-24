@@ -27,9 +27,13 @@ Chaque étape laisse le jeu jouable et passe les tests avant la mise en ligne.
 
 ## Étape 3 : conduite, son, cinéma
 
-- [ ] Sons à partir d'enregistrements sous licence
-- [ ] Suspension et pneus plus fins, retour de force à la manette
-- [ ] Mode photo et caméras de cinéma
+- [x] Moteur, boîtes, pneus, freins et aides simulés, propres à chaque voiture ([détail](CONDUITE.md))
+- [x] Démarrage, arrêt, D N R P, palettes, modes, ESC, Launch Control
+- [x] Son piloté par le vilebrequin simulé, à partir d'enregistrements libres
+- [x] Sept caméras, souris, molette, stick droit, commandes modifiables
+- [ ] Réglage du son à l'oreille, essai avec une manette physique
+- [ ] Enregistrements autorisés d'une RS6 C8 et d'une Aventador SVJ
+- [ ] Mode photo
 - [ ] Circulation plus réaliste
 
 ## Plus tard

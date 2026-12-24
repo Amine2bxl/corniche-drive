@@ -1,0 +1,102 @@
+# Conduite : audit, fonctionnement, sources
+
+Ce document décrit ce qui n'allait pas dans la conduite, ce qui l'a remplacé, d'où viennent les chiffres et ce qui reste à faire.
+
+## Causes trouvées
+
+| Problème ressenti | Cause dans le code |
+|---|---|
+| Régime faux, accélération sans vie | Le régime était la vitesse des roues lissée. Pas d'inertie de vilebrequin, pas d'embrayage, pas d'état moteur. |
+| Vitesses identiques sur les deux voitures | Une seule logique de passage, 60 à 75 ms, pour la boîte à convertisseur et la boîte robotisée. |
+| Pédales tout ou rien | Au clavier, les pédales montaient presque d'un coup. Freiner à l'arrêt passait la marche arrière. |
+| Son toujours au maximum | Boucles enregistrées à pleine charge, saturation et compresseur placés après le réglage de charge, volume plancher de 0,30. Aucune couche de ralenti ni de décélération. |
+| Modes sans effet | Le mode changeait surtout un texte. L'ESC était une valeur de menu. |
+| Fonctions absentes | Pas de démarrage, pas d'arrêt moteur, pas de Launch Control, pas de position N ou P. |
+| Caméra difficile | Souris et molette inactives en conduite. La touche C rétrogradait. |
+| Tremblements | Calcul au rythme de l'image, sans pas fixe ni interpolation. |
+| Rapports de la RS6 faux | 5,000 et pont de 3,076 au lieu de 4,714 et 3,204. |
+
+État dupliqué, supprimé : puissance et couple recalculés pour les effets, second moteur factice dans le garage, zones rouges recopiées dans trois fichiers.
+
+## Fonctionnement actuel
+
+    entrées (input.js, bindings.js)
+      -> véhicule (physics.js), 240 pas par seconde, 4 sous-pas
+           moteur (sim/engine.js)
+           boîte (sim/gearbox.js)
+           ESC, ABS, antipatinage, Launch Control (sim/control.js)
+           pneus, freins, suspension, transfert de charge
+      -> état partagé, interpolé à chaque image
+           carrosserie et effets (drive.js), compteurs (screens.js), son (audio.js), caméras (cameras.js)
+
+Les compteurs, le son et les animations lisent cet état. Aucun ne recalcule un régime ou un rapport.
+
+- **Moteur** : états coupé, contact, démarreur, en marche, calé. Le régime vient du couple, des frottements et de l'inertie. La RS6 a un temps de montée du turbo, la SVJ répond sans suralimentation.
+- **Pédale** : rapport engagé, elle demande une part du couple. 20 % donne une poussée douce, 100 % toute la poussée.
+- **RS6** : convertisseur, verrouillage, huit rapports qui se chevauchent, rétrogradage forcé au plancher. La voiture avance seule en D.
+- **SVJ** : un seul embrayage. Couple coupé, rapport changé, embrayage refermé. La voiture n'avance pas seule.
+- **Protections** : surrégime et sous-régime refusés, un seul passage à la fois. Un appui sur une palette pendant un passage est gardé une demi-seconde, puis servi.
+- **Freins** : répartition avant et arrière, température et perte d'efficacité, ABS par roue, roues bloquées sans ABS, frein à main séparé, frein moteur.
+- **ESC** : actif, sport, désactivé. L'ABS reste indépendant.
+
+## Mesures
+
+Route plate, essais automatiques, conditions idéales.
+
+| Voiture et mode | 0 à 100 km/h | 0 à 200 km/h | 100 à 0 km/h | Passage |
+|---|---|---|---|---|
+| RS6 Comfort | 3,7 s | 12,2 s | 34 m | 333 ms |
+| RS6 Dynamic | 3,7 s | 12,0 s | 35 m | 150 à 170 ms |
+| SVJ Strada | 3,4 s | 9,6 s | 31 m | 250 à 520 ms |
+| SVJ Sport | 3,0 s | 8,6 s | 31 m | 117 ms |
+| SVJ Corsa | 2,9 s | 8,2 s | 31 m | 67 à 83 ms |
+
+Valeurs publiées : RS6 3,6 s et 12 s ; SVJ 2,8 s, 8,6 s et 30 m.
+
+## Données et sources
+
+**Audi RS 6 Avant C8.** Publié : cylindrée 3 996 cm³, 600 ch, 800 Nm de 2 050 à 4 500 tr/min, rapports, pont, répartition 40:60 (jusqu'à 70 % avant ou 85 % arrière), disques 440 et 370 mm.
+Sources : [Audi, moteur](https://www.audi-mediacenter.com/en/the-new-audi-rs-6-avant-the-fourth-generation-of-the-rs-icon-12345/engine-12348), [transmission](https://www.audi-mediacenter.com/en/the-new-audi-rs-6-avant-the-fourth-generation-of-the-rs-icon-12345/drivetrain-12349), [systèmes](https://www.audi-mediacenter.com/en/the-new-audi-rs-6-avant-the-fourth-generation-of-the-rs-icon-12345/control-system-12355), [suspension](https://www.audi-mediacenter.com/en/the-new-audi-rs-6-avant-the-fourth-generation-of-the-rs-icon-12345/suspension-12352), [auto123](https://www.auto123.com/en/specs/audi/rs-6-avant/audi-rs-6-avant-2024-performance-40-tfsi-quattro-442173/), [auto motor und sport](https://www.auto-motor-und-sport.de/oberklasse/audi-rs6-2020/technische-daten/).
+
+**Lamborghini Aventador SVJ.** Publié : 6 498 cm³, 770 ch à 8 500 tr/min, 720 Nm à 6 750 tr/min, 1 525 kg à sec, 43:57, rapports, jusqu'à 60 % du couple à l'avant, Corsa en manuel uniquement.
+Sources : [Lamborghini](https://lamborghini.com/en-en/history/aventador-svj), [innovations](https://lamborghini.com/en-en/news/lamborghini-aventador-10-innovations-in-10-years), [LamboCars](https://www.lambocars.com/aventador-svj-specs-performance/), [Digital Trends](https://www.digitaltrends.com/car-reviews/2019-lamborghini-aventador-svj-review/), [autoevolution](https://www.autoevolution.com/news/is-the-aventador-svj-braking-system-as-good-as-the-car-150979.html).
+
+**Estimations du projet, à ne pas citer comme données constructeur** : régimes de Launch Control (2 600 et 4 800 tr/min), coupure de la SVJ à 8 700 tr/min, durées de passage, bouts des courbes de couple, inerties, frottements, adhérence, réglages de suspension, répartition du couple par mode, seuils de l'ESC, distance d'arrêt de la RS6. Le pont de la SVJ (3,86) est déduit de la vitesse maximale publiée par rapport.
+
+## Son
+
+Un vilebrequin virtuel, calé sur le régime simulé, pilote deux sources : des enregistrements découpés par cycle de combustion et un modèle qui produit une impulsion par cylindre dans l'ordre d'allumage. Le volume et la brillance suivent la charge.
+
+Couches : ralenti, bas, milieu, haut, régime maximal, charge, décélération, frein moteur, passages, échappement, turbo (RS6), admission, transmission. L'habitacle filtre le moteur. Dehors s'ajoutent distance, direction, effet Doppler et échos des murs.
+
+| Enregistrement | Usage | Licence |
+|---|---|---|
+| [Lambo idle and rev](https://freesound.org/s/112075/), cheesepuff (Murciélago LP 670) | V12, ralenti et montées | CC0 |
+| [Sports car acceleration](https://freesound.org/s/457560/), florianreichelt (voiture non précisée) | V12 en charge, harmoniques recalées | CC0 |
+| [S63 AMG V8 Engine Revs](https://freesound.org/s/505321/), marcelweiss | couleur du V8 biturbo | CC0 |
+| [Lambo Start Up Sound](https://freesound.org/s/564373/), JaimeLopes | démarreur SVJ | CC0 |
+| [Car Ignition Starting with Idle and Stop](https://freesound.org/s/756000/), EvanBoyerman | démarreur RS6, coupé et filtré | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Shifting Lotus Elise 1-6](https://freesound.org/s/697836/), conicity | chocs de boîte | CC0 |
+
+**Limite** : aucun enregistrement libre d'une RS6 C8 ou d'une Aventador SVJ n'a été trouvé. Le son s'approche de ces voitures, il n'en est pas la copie. Le moteur de la RS6 est entièrement calculé.
+
+`tools/audio/ramps.py` et `tools/audio/colour.py` refabriquent les échantillons. Lancer ensuite `node tools/manifest.mjs`.
+
+## Tests
+
+    node --test "tests/*.test.mjs"
+    node tests/play.mjs svj keyboard
+    node tests/play.mjs svj pad
+    node tests/play.mjs svj camera
+    node tests/play.mjs svj audio
+
+Même chose avec `rs6`. Le premier essai vérifie la mécanique sur route plate et un tour complet. Les autres jouent comme une personne dans Chromium : démarrage, accélération, passages, freinage, Launch Control, ESC, caméras, manette, niveaux sonores.
+
+Une manette virtuelle remplace la vraie. Aucun essai n'a été fait avec une manette physique, ni à l'oreille.
+
+## Suite
+
+- [ ] Avis à l'oreille, puis réglage des niveaux
+- [ ] Essai avec une vraie manette, vibrations comprises
+- [ ] Enregistrements autorisés d'une RS6 C8 et d'une Aventador SVJ
+- [ ] Gestes des mains sur les palettes et le bouton de démarrage
