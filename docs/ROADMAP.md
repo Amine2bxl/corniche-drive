@@ -18,16 +18,22 @@ Chaque étape laisse le jeu jouable et passe les tests avant la mise en ligne.
 ## Étape 2 : architecture et environnement
 
 - [x] Garage : béton, chêne, établi, outillage et salon
-- [ ] Façades avec fenêtres en retrait, balcons, stores et intérieurs visibles
-- [ ] Rues : vitrines, mobilier urbain, trottoirs détaillés
+- [x] Façades avec fenêtres en retrait, balcons, volets, stores et intérieurs visibles
+- [x] Rues : vitrines, enseignes, terrasses, voitures garées, bancs, bornes, panneaux, trottoirs pavés jusqu'aux murs
+- [ ] Passants, transports en commun, travaux
+- [ ] Toits-terrasses plus détaillés vus d'en haut
 - [ ] Relief et végétation plus variés
 - [ ] Garage privé à étages et collection de voitures
 
 ## Étape 3 : conduite, son, cinéma
 
-- [ ] Sons à partir d'enregistrements sous licence
-- [ ] Suspension et pneus plus fins, retour de force à la manette
-- [ ] Mode photo et caméras de cinéma
+- [x] Moteur, boîtes, pneus, freins et aides simulés, propres à chaque voiture ([détail](CONDUITE.md))
+- [x] Démarrage, arrêt, D N R P, palettes, modes, ESC, Launch Control
+- [x] Son piloté par le vilebrequin simulé, à partir d'enregistrements libres
+- [x] Sept caméras, souris, molette, stick droit, commandes modifiables
+- [ ] Réglage du son à l'oreille, essai avec une manette physique
+- [ ] Enregistrements autorisés d'une RS6 C8 et d'une Aventador SVJ
+- [ ] Mode photo
 - [ ] Circulation plus réaliste
 
 ## Plus tard

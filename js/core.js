@@ -125,7 +125,7 @@ const blobFetch = fetch(URL.createObjectURL(new Blob(['1']))).then((r) => r.ok, 
 export const progress = { done: 0, total: 1, label: '', cb: null };
 const expected = {}, version = {};
 // Assets with a `_hd` twin: the high tiers load the twin, the others the standard file.
-export const texFile = (f, map) => `assets/tex/${f}_${map}${Q.hd && ['asphalt_02', 'concrete_floor_worn_001', 'stone_brick_wall_001'].includes(f) ? '_hd' : ''}.webp`;
+export const texFile = (f, map) => `assets/tex/${f}_${map}${Q.hd && ['asphalt_02', 'concrete_floor_worn_001', 'stone_brick_wall_001', 'painted_plaster_wall', 'white_sandstone_blocks_02', 'clay_roof_tiles_02', 'rectangular_paving'].includes(f) ? '_hd' : ''}.webp`;
 export function expect(list) { for (const [u, , h] of list) version[u] = h; const all = new Set(list.map((x) => x[0])); list = list.filter(([u]) => /_hd\./.test(u) ? Q.hd : !(Q.hd && all.has(u.replace(/(\.\w+)$/, '_hd$1')))); for (const [u, b] of list) expected[u] = [0, b]; tick(); }
 function tick() { let d = 0, t = 0; for (const k in expected) { d += expected[k][0]; t += expected[k][1]; } progress.done = d; progress.total = t || 1; progress.cb?.(d / (t || 1)); }
 export async function fetchBuf(url) {

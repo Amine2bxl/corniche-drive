@@ -1,0 +1,65 @@
+// Street life on the paved strips between the road and the buildings: parked cars, café terraces, benches, planters,
+// bollards, signs. Everything stands beyond the line that holds the player's car, so nothing here needs collisions.
+import { THREE, patch, rng, clamp } from './core.js';
+import { STEP, LAMP } from './road.js';
+import { blobTexture } from './traffic.js';
+
+const CARS = ['sclass', 'range', 'etron', 'jaguar'], PAINTS = [[.006, .006, .007], [.02, .022, .025], [.55, .56, .57], [.30, .31, .33], [.72, .72, .70], [.012, .03, .09], [.20, .012, .014], [.10, .085, .065], [.03, .07, .05]];
+const PARASOL = [[.72, .67, .56], [.24, .05, .045], [.05, .10, .08], [.68, .66, .62], [.045, .06, .10]], STONE = [.50, .47, .41];
+/** Geometry of a loaded node with its transform applied (quantised integers become floats first). */
+export function baked(o) { const g = o.geometry.clone(); for (const a of ['position', 'normal']) { const s = g.attributes[a], f = new Float32Array(s.count * 3); for (let i = 0; i < s.count; i++) { f[i * 3] = s.getX(i); f[i * 3 + 1] = s.getY(i); f[i * 3 + 2] = s.getZ(i); } g.setAttribute(a, new THREE.BufferAttribute(f, 3)); } delete g.attributes.tangent; o.updateWorldMatrix(true, false); return g.applyMatrix4(o.matrixWorld); }
+const frac = (x) => x - Math.floor(x), h12 = (x, y) => { let a = frac(x * .1031), b = frac(y * .1031), c = frac(x * .1031); const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return frac((a + b) * c); };
+
+/** Road signs drawn in one 4 x 2 atlas: 50, 30, crossing, no parking, bend to the left, bend to the right, bends, place names. */
+function signTexture() {
+  const c = Object.assign(document.createElement('canvas'), { width: 1024, height: 512 }), x = c.getContext('2d'), at = (i, f) => { x.save(); x.beginPath(); x.rect((i & 3) * 256, (i >> 2) * 256, 256, 256); x.clip(); x.translate((i & 3) * 256 + 128, (i >> 2) * 256 + 128); f(); x.restore(); };
+  const disc = (r, col) => { x.fillStyle = col; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill(); }, limit = (t) => () => { disc(126, '#f3f3f0'); disc(122, '#b3121b'); disc(94, '#f3f3f0'); x.fillStyle = '#111'; x.font = '700 122px "Barlow Semi Condensed", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 0, 8); };
+  at(0, limit('50')); at(1, limit('30')); at(2, () => { x.fillStyle = '#f3f3f0'; x.fillRect(-126, -126, 252, 252); x.fillStyle = '#0f4a9c'; x.fillRect(-118, -118, 236, 236); x.fillStyle = '#f3f3f0'; x.beginPath(); x.moveTo(0, -92); x.lineTo(92, 78); x.lineTo(-92, 78); x.fill(); x.strokeStyle = x.fillStyle = '#111'; x.lineWidth = 11; x.lineCap = 'round'; x.beginPath(); x.arc(6, -38, 10, 0, 7); x.fill(); for (const l of [[4, -24, -2, 16], [-2, 16, -24, 52], [-2, 16, 20, 34], [20, 34, 24, 54], [2, -16, -24, 6], [2, -16, 26, 2]]) { x.beginPath(); x.moveTo(l[0], l[1]); x.lineTo(l[2], l[3]); x.stroke(); } x.lineWidth = 8; for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(-60 + i * 30, 62); x.lineTo(-52 + i * 30, 72); x.stroke(); } });
+  at(3, () => { disc(126, '#f3f3f0'); disc(122, '#b3121b'); disc(100, '#0f4a9c'); x.strokeStyle = '#b3121b'; x.lineWidth = 24; x.beginPath(); x.moveTo(-74, -74); x.lineTo(74, 74); x.stroke(); });
+  const tri = (f) => () => { for (const [k, col] of [[1, '#f3f3f0'], [.965, '#b3121b'], [.70, '#f3f3f0']]) { x.fillStyle = col; x.beginPath(); x.moveTo(0, 34 - 158 * k); x.lineTo(145 * k, 34 + 90 * k); x.lineTo(-145 * k, 34 + 90 * k); x.fill(); } x.strokeStyle = '#111'; x.lineWidth = 17; x.lineCap = 'butt'; f(); };
+  at(4, tri(() => { x.beginPath(); x.moveTo(14, 82); x.quadraticCurveTo(18, 14, -16, -28); x.stroke(); })); at(5, tri(() => { x.beginPath(); x.moveTo(-14, 82); x.quadraticCurveTo(-18, 14, 16, -28); x.stroke(); })); at(6, tri(() => { x.beginPath(); x.moveTo(-10, 84); x.bezierCurveTo(-34, 40, 30, 20, 4, -34); x.stroke(); }));
+  at(7, () => { for (let i = 0; i < 4; i++) { x.fillStyle = i & 1 ? '#f3f3f0' : '#0f4a9c'; x.fillRect(-128 + i * 64, -128, 64, 256); } });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+/** Register the furniture with the instanced pieces. */
+export function streetKinds(pieces, street, cars, carMat) {
+  const std = (o) => new THREE.MeshStandardMaterial(o), lathe = (p, n = 10) => new THREE.LatheGeometry(p.map((v) => new THREE.Vector2(...v)), n), node = (n) => { const L = []; street.getObjectByName(n).traverse((o) => { if (o.isMesh) L.push([baked(o), o.material]); }); return L; };
+  for (const [k, r] of [['ac', 120], ['bench', 190], ['table', 190], ['chair', 190], ['pot', 150], ['board', 130], ['cabinet', 170]]) pieces.kind(k === 'pot' ? 'clay' : k, node(k), r, 1);
+  const metal = std({ roughness: .45, metalness: .5 }), stone = patch(std({ roughness: .9 }), { key: 'pcStone', color: 'diffuseColor.rgb*=mix(.80,1.08,fbm(vWPos.xz*1.7+vWPos.y*2.3))*mix(1.,.80,uWet);', emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.70,.40)*.16*uNight*smoothstep(8.,-1.5,vWPos.y-uCam.y);', after: 'reflectedLight.indirectDiffuse*=.80; reflectedLight.indirectSpecular*=.6;' });
+  pieces.kind('bollard', [[lathe([[.10, 0], [.10, .035], [.062, .06], [.058, .10], [.050, .86], [.058, .87], [.058, .90], [.050, .91], [.050, .97], [.040, 1], [0, 1]]), metal]], 120, 1);
+  pieces.kind('bin', [[lathe([[.20, 0], [.23, .04], [.25, .82], [.27, .84], [.27, .90], [.20, .95], [.19, .86], [0, .86]], 16), metal]], 130, 1);
+  { const p = lathe([[0, 0], [.18, .02], [.19, .05], [.025, .09], [.025, 2.75], [0, 2.8]], 8), s = new THREE.ConeGeometry(1.55, .52, 8, 1, true).toNonIndexed().translate(0, 2.52, 0); s.computeVertexNormals(); const v = new THREE.CylinderGeometry(1.55, 1.55, .17, 8, 1, true).toNonIndexed().translate(0, 2.175, 0); v.computeVertexNormals();
+    const cloth = patch(std({ side: THREE.DoubleSide, roughness: .9 }), { key: 'pcParasol', emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*(uSunCol*.035*(1.-uNight)+vec3(1.,.74,.46)*.35*uNight);' }); pieces.kind('parasol', [[p, std({ color: 0x6e6a62, roughness: .5, metalness: .3 }), 1], [s, cloth], [v, cloth]], 260, 1); }
+  { const b = (w, h, d, y) => new THREE.BoxGeometry(w, h, d).translate(0, y, 0); pieces.kind('trough', [[b(1, .10, 1, .05), stone], [b(.95, .74, .92, .47), stone], [b(1.02, .10, 1.03, .89), stone], [b(.93, .02, .90, .945), std({ color: 0x1d130c, roughness: 1 }), 1]], 190, 1); }
+  pieces.kind('post', [[lathe([[.03, 0], [.03, 1], [0, 1]], 8), std({ roughness: .45, metalness: .6 })]], 230, 1);
+  { const t = signTexture(), g = new THREE.PlaneGeometry(1, 1), face = patch(std({ roughness: .4, alphaTest: .5, transparent: false }), { key: 'roadsign', uniforms: { tS: { value: t } }, vhead: 'varying vec3 vQ;', vert: 'vQ=vec3(uv,floor(instanceColor.r*255.+.5));', head: 'uniform sampler2D tS; varying vec3 vQ;', color: 'vec4 tx=textureGrad(tS,vec2((mod(vQ.z,4.)+clamp(vQ.x,.01,.99))*.25,1.-(floor(vQ.z/4.)+1.-clamp(vQ.y,.01,.99))*.5),dFdx(vQ.xy)*vec2(.25,.5),dFdy(vQ.xy)*vec2(.25,.5)); if(tx.a<.5) discard; diffuseColor=vec4(gl_FrontFacing?tx.rgb:vec3(.30),1.);', emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*.05;' }); face.side = THREE.DoubleSide; pieces.kind('roadsign', [[g, face]], 260, 0); }
+  const im = cars.getObjectByName.bind(cars); for (const k of CARS) { pieces.kind(k, [[baked(im(k)), carMat]], 48, 1, 0, true); pieces.kind(k + '_lo', [[baked(street.getObjectByName(k + '_lo')), carMat]], 380, 1, 48, true); }
+  pieces.kind('shade', [[new THREE.PlaneGeometry(2.5, 5.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0, map: blobTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 1]], 130, 0);
+}
+/** Walk both sides of the circuit and furnish every paved stretch. Returns plants to grow in the planters: [x, z, y, kind, height]. */
+export function furnish(R, pieces, trees) {
+  const plants = [], q = rng(4242), v = new THREE.Vector3(), M = R.M, pick = (a) => a[(q() * a.length) | 0], grid = new Set(), key = (x, z) => `${Math.floor(x / 2)},${Math.floor(z / 2)}`; for (const [x, z] of trees) grid.add(key(x, z));
+  const free = (x, z, r) => { for (let a = -r; a <= r; a += Math.min(2, r)) for (let b = -r; b <= r; b += Math.min(2, r)) if (grid.has(key(x + a, z + b))) return false; return true; };
+  for (let sd = 0; sd < 2; sd++) {
+    const sg = sd ? 1 : -1, W = R.pave[sd], F = R.front[sd], gap = (i) => F[i] - R.w[i] / 2; // put(kind, s, metres from the kerb): height follows the paving; turn 0 faces the road
+    const put = (k, s, d, turn, sx, sy, sz, c, dy = 0) => { const i = R.i(Math.round(s / STEP)), hw = R.w[i] / 2; R.pos(s, sg * (hw + d), v); const P = R.project(v.x, v.z, i, R.P), y = d < 1.7 ? R.hAt(P) : R.surf(P), yaw = Math.atan2(R.tz[i] * sg, -R.tx[i] * sg) + turn; if (!free(v.x, v.z, sx > 1.01 || k.endsWith('_lo') ? 2 : .8)) return false; pieces.add(k, v.x, y + dy, v.z, yaw, sx, sy, sz, c); return [v.x, v.z, y + dy]; };
+    const park = (s, d, turn) => { const i = R.i(Math.round(s / STEP)); if (W[i] < .9) return; const k = pick(CARS), c = pick(PAINTS), a = turn + (q() - .5) * .05; if (!put(k + '_lo', s, d, a, 1, 1, 1, c)) return; put(k, s, d, a, 1, 1, 1, c); put('shade', s, d, a, 1, 1, 1, [1, 1, 1], .015); };
+    const tub = (s, d, l) => { const p = put('trough', s, d, 0, l, .58, .55, STONE); if (p) for (let t = 0; t < Math.max(1, Math.round(l / .5)); t++) { const i = R.i(Math.round(s / STEP)), o = (t + .5) / Math.max(1, Math.round(l / .5)) * l - l / 2; plants.push([p[0] + R.tx[i] * o, p[1] + R.tz[i] * o, p[2] + .50, 3, .55 + q() * .25]); } };
+    for (let j = 0; j < M;) {
+      if (W[j] < .9 || gap(j) < 1.9) { j++; continue; } let n = 0, g = 99; while (n < 12 && j + n < M && W[j + n] > .9 && Math.abs(gap(j + n) - gap(j)) < 1.6 && !R.tun[j + n]) { g = Math.min(g, gap(j + n)); n++; } if (n < 3) { j += Math.max(1, n); continue; }
+      const s0 = j * STEP, L = n * STEP, use = q();
+      if (g > 7.8 && use < .62) for (let s = s0 + 2.2; s < s0 + L - 1.6; s += 2.75) { if (q() < .74) park(s, g - 3.1, q() < .7 ? Math.PI : 0); }
+      else if (g > 4.7 && use < .52) for (let s = s0 + 3.2; s < s0 + L - 2.6; s += 6.1) { if (q() < .78) park(s, 3.0, Math.PI / 2 * (q() < .8 ? 1 : -1)); }
+      else if (g > 4.2 && use < .80) { const col = pick(PARASOL), rows = g > 6 ? 2 : 1; for (let r = 0; r < rows; r++) for (let s = s0 + 2; s < s0 + L - 1.4; s += 2.5) { if (q() < .12) continue; const d = g - 1.35 - r * 2.3; if (!put('table', s, d, q() * .3, 1, 1, 1, [1, 1, 1])) continue; for (const [a, o] of [[0, .62], [Math.PI, -.62]]) put('chair', s + o, d + (q() - .5) * .1, Math.PI / 2 * (o > 0 ? -1 : 1) + (q() - .5) * .5, 1, 1, 1, [1, 1, 1]); if (Math.round((s - s0) / 2.5) % 2 === 0) put('parasol', s + 1.25, d - .2, q(), 1, 1, 1, col); } put('board', s0 + L - .7, g - rows * 2.3 - .4, .3, .8, .8, .8, [1, 1, 1]); for (let s = s0 + 1; s < s0 + L; s += 3.4) if (g > 5) tub(s, 2.05, 1.2); }
+      else if (g > 3) { for (let s = s0 + 3; s < s0 + L - 2; s += 9) { put('bench', s, g - .75, 0, 1, 1, 1, [1, 1, 1]); put('bin', s + 1.9, g - .6, 0, 1, 1, 1, [.03, .05, .04]); } for (let s = s0 + 1.5; s < s0 + L - 1; s += 4.5) if (g > 4) tub(s, 2.1, 1.4); }
+      else for (let s = s0 + 1.4; s < s0 + L; s += 5.5) if (q() < .55) { const p = put('clay', s, g - .34, 0, 1, 1, 1, [1, 1, 1]); if (p) plants.push([p[0], p[1], p[2] + .38, q() < .5 ? 1 : 3, q() < .5 ? .7 : 1.1]); }
+      if (use > .30 && use < .95) for (let s = s0 + .8; s < s0 + L; s += 1.7) if (Math.abs(((s % LAMP) + LAMP) % LAMP) > .8) put('bollard', s, .42, 0, 1, .92, 1, [.022, .024, .026]);
+      if (q() < .22) put('cabinet', s0 + .8, g - .32, 0, 1, 1, 1, [1, 1, 1]); j += n;
+    }
+    // signs: right-hand side of each direction of travel (lat > 0 travels with s)
+    const dir = sd ? 1 : -1, sign = (s, id, size, extra = 0) => { const i = R.i(Math.round(s / STEP)); if (R.tun[i]) return; const hw = R.w[i] / 2, wall = R.wallH[sd][i], d = R.urb[i] > .5 ? .62 : R.lim[sd][i] - hw + (R.drop[sd][i] ? .24 : wall ? -.02 : .35); if (wall && R.urb[i] < .5) return; const turn = -Math.PI / 2 * sg * dir * 1; const y = R.drop[sd][i] && R.urb[i] < .5 && R.y[i] < 215 ? .78 : 0; if (!put('post', s, d, 0, 1, 2.75 - y, 1, [.34, .35, .36], y)) return; const h = id < 4 ? .62 : .84; put('roadsign', s - dir * .045, d, turn, size || h, size || h, 1, [id / 255, 0, 0], 2.36); void extra; };
+    for (let zb = 0; zb * 182 < M * STEP - 182; zb++) { const s = zb * 182 + 60 + 60 * h12(zb, 3), i = R.i(Math.round(s / STEP)); if (R.urb[i] > .75 && !R.tun[i] && R.k[i] < .03) sign(s - dir * 3.2, 2); }
+    let last = -1e9; for (let k = 0; k < M; k++) { const j = dir > 0 ? k : M - 1 - k, a = R.i(j + 24 * dir), s = j * STEP; if (R.urb[j] < .4 && k - last > 90 && R.k[a] > .03 && R.k[j] < .015) { const e = R.i(a + 8 * dir), turn = (R.tx[a] * R.tz[e] - R.tz[a] * R.tx[e]) * 1; sign(s, turn > 0 ? 5 : 4); last = k; } else if (R.urb[j] > .6 && k - last > 190) { sign(s, pick([0, 0, 3, 1])); last = k; } }
+  }
+  void clamp; return plants;
+}

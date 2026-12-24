@@ -11,6 +11,10 @@ Site statique, sans étape de build. En local :
     node --test "tests/*.test.mjs"
     node tests/smoke.mjs low garage rs6
     node tests/smoke.mjs low drive svj
+    node tests/smoke.mjs low sky rs6
+    node tests/play.mjs svj keyboard
+
+`play.mjs` accepte `rs6` ou `svj`, puis `keyboard`, `pad`, `camera` ou `audio`.
 
 La première commande vérifie le code, les modèles, les commandes et la physique en quelques secondes. Les deux autres ouvrent le jeu dans Chromium (Playwright requis) et peuvent tourner en parallèle.
 
@@ -18,6 +22,7 @@ La première commande vérifie le code, les modèles, les commandes et la physiq
 
 - [Audit](docs/AUDIT.md)
 - [Feuille de route](docs/ROADMAP.md)
+- [Conduite, son et sources](docs/CONDUITE.md)
 - [Fichiers 3D et textures](docs/ASSETS.md)
 
 Projet personnel non commercial, sans lien avec Audi, Lamborghini ni les préparateurs cités. Les crédits complets sont dans le jeu : Réglages, puis Crédits.

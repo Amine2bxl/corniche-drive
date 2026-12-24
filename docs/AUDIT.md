@@ -28,7 +28,7 @@
 
 ## Ce qui reste insuffisant
 
-- **Façades de la ville** : une partie des immeubles est plate, sans vraie profondeur de fenêtre. C'est le défaut le plus visible en conduite.
+- **Façades de la ville** (corrigé à l'étape 2) : les immeubles étaient plats. Cause trouvée : le contour des 11 489 bâtiments était lu à l'envers, donc le jeu affichait la face intérieure des murs. Les façades sont refaites avec de vraies ouvertures, et le mobilier de rue est ajouté.
 - **Relief et végétation éloignés** : collines lisses et arbres répétitifs.
 - **Rétroviseurs extérieurs** : le miroir intérieur montre la vraie vue arrière, les deux extérieurs reflètent seulement l'environnement.
 - **Mains** : posées par cinématique inverse, avec mitaines. Pas encore d'animation propre pour chaque commande.
