@@ -39,8 +39,8 @@ export class Intro {
   step(dt, inp) {
     if (!this.on) return dt; const a = this.app, P = this.phase, f = inp.fresh, yes = inp.nav.includes('ok') || inp.nav.includes('start') || f.has('Enter') || f.has('Space') || f.has('NumpadEnter'); if (inp.last !== this.dev) this.label(); this.t += dt;
     if (P === 'room') { this.pull(dt); if (this.t > .4 && (yes || inp.nav.includes('back') || f.has('Escape'))) this.skip = true; /* not by the very press that started the film */ if (this.skip || this.t > ROOM_T) this.cut(); return dt; }
-    if (P === 'cut') { if (a.mode === 'garage') this.pull(dt); return dt; }
-    if (P === 'road') { if (yes || inp.nav.includes('back') || f.has('Escape')) this.skip = true; if (this.t > 3.6) $('film-card').className = ''; if (this.skip || this.t > ROAD_T) this.ask(); }
+    if (P === 'cut') { if (yes) this.skip = true; if (a.mode !== 'garage') return 0; /* behind the black: Monaco waits for its first picture */ this.pull(dt); return dt; }
+    if (P === 'road') { if (yes || inp.nav.includes('back') || f.has('Escape')) this.skip = true; if (this.t > 3.6) $('film-card').className = ''; if (this.skip) { a.drive.play({ speed: CRUISE, shots: [LAST], to: -12 }); this.ask(); } else if (this.t > ROAD_T) this.ask(); }
     else if (P === 'ask') {
       if (this.t > .35) { const n = SPEEDS.length, go = (d) => this.point((this.i + d + n) % n); for (const q of inp.nav) if (q === 'left' || q === 'up') go(-1); else if (q === 'right' || q === 'down') go(1); if (f.has('ArrowLeft') || f.has('ArrowUp')) go(-1); if (f.has('ArrowRight') || f.has('ArrowDown')) go(1); const trig = (inp.pad?.b[7] || 0) > .6; if (!trig) this.armed = true; for (let i = 0; i < n; i++) if (f.has('Digit' + (i + 1)) || f.has('Numpad' + (i + 1))) return this.choose(i), dt * SLOW; if (yes || (trig && this.armed)) this.choose(this.i); }
     } else if (P === 'out') { a.drive.film = null; if (this.k < .012) this.end(); }
@@ -59,8 +59,11 @@ export class Intro {
   }
   /** Black, then Monaco with the car already on its way. */
   async cut() {
-    const a = this.app; this.phase = 'cut'; const hurry = this.skip; this.skip = false; try { await a.toDrive(this.spot, { back: hurry ? 20 : ROAD_T * CRUISE - 12, speed: CRUISE, shots: hurry ? [LAST] : ROAD }); } catch (e) { console.error('The film stopped', e); document.body.classList.remove('film'); if (a.mode === 'drive') a.drive.take(0); this.end(); return; } if (this.phase !== 'cut') return; this.phase = 'road'; this.t = 0; this.dev = null;
-    if (hurry) this.ask(); else { $('film-card').innerHTML = `<b>${html(a.drive.street.split(' · ')[0] || 'Monaco')}</b><span>${html(a.carId === 'rs6' ? 'Audi RS6 Avant' : 'Lamborghini Aventador SVJ')}, ${a.sky.T.clock}</span>`; $('film-card').className = 'on'; }
+    const a = this.app; this.phase = 'cut'; const hurry = this.skip; this.skip = false; try { await a.toDrive(this.spot, { back: hurry ? 20 : ROAD_T * CRUISE - 12, speed: CRUISE, shots: hurry ? [LAST] : ROAD, go: () => this.roll(hurry) }); } catch (e) { console.error('The film stopped', e); document.body.classList.remove('film'); if (a.mode === 'drive') a.drive.take(0); this.end(); }
+  }
+  /** First picture of Monaco. */
+  roll(hurry) {
+    const a = this.app; this.phase = 'road'; this.t = 0; this.dev = null; if (hurry) this.ask(); else { $('film-card').innerHTML = `<b>${html(a.drive.street.split(' · ')[0] || 'Monaco')}</b><span>${html(a.carId === 'rs6' ? 'Audi RS6 Avant' : 'Lamborghini Aventador SVJ')}, ${a.sky.T.clock}</span>`; $('film-card').className = 'on'; }
   }
   ask() { const a = this.app; if (this.phase === 'ask') return; if (a.drive.rig.shotName !== LAST.id) a.drive.rig.play([LAST]); this.phase = 'ask'; this.t = 0; this.armed = false; $('film-card').className = ''; $('film-skip').hidden = true; $('ask').hidden = false; this.point(0, true); this.label(); a.audio.tone(92, 1.1, .30, a.audio.uiBus, .45); a.input.rumble(.5, .2, 160); }
   point(i, quiet) { if (this.phase !== 'ask') return; if (!quiet && i !== this.i) this.app.audio.ui('move'); this.i = i; this.btn.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); this.btn[i].focus({ preventScroll: true }); }
