@@ -123,13 +123,13 @@ float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+1
 // Some hosting pages forbid fetch() on blob: URLs; embedded textures then decode through <img> instead.
 const blobFetch = fetch(URL.createObjectURL(new Blob(['1']))).then((r) => r.ok, () => false);
 export const progress = { done: 0, total: 1, label: '', cb: null };
-const expected = {};
+const expected = {}, version = {};
 // Assets with a `_hd` twin: the high tiers load the twin, the others the standard file.
 export const texFile = (f, map) => `assets/tex/${f}_${map}${Q.hd && ['asphalt_02', 'concrete_floor_worn_001', 'stone_brick_wall_001'].includes(f) ? '_hd' : ''}.webp`;
-export function expect(list) { const all = new Set(list.map((x) => x[0])); list = list.filter(([u]) => /_hd\./.test(u) ? Q.hd : !(Q.hd && all.has(u.replace(/(\.\w+)$/, '_hd$1')))); for (const [u, b] of list) expected[u] = [0, b]; tick(); }
+export function expect(list) { for (const [u, , h] of list) version[u] = h; const all = new Set(list.map((x) => x[0])); list = list.filter(([u]) => /_hd\./.test(u) ? Q.hd : !(Q.hd && all.has(u.replace(/(\.\w+)$/, '_hd$1')))); for (const [u, b] of list) expected[u] = [0, b]; tick(); }
 function tick() { let d = 0, t = 0; for (const k in expected) { d += expected[k][0]; t += expected[k][1]; } progress.done = d; progress.total = t || 1; progress.cb?.(d / (t || 1)); }
 export async function fetchBuf(url) {
-  const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const r = await fetch(version[url] ? `${url}?v=${version[url]}` : url); /* a changed file gets a new address, so no visitor keeps the old one from cache */ if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const e = expected[url] || (expected[url] = [0, +r.headers.get('Content-Length') || 1e5]);
   if (!r.body) { const b = await r.arrayBuffer(); e[0] = e[1]; tick(); return b; }
   const rd = r.body.getReader(), parts = []; let n = 0;
