@@ -6,4 +6,18 @@ Site statique, sans étape de build. En local :
 
     python3 -m http.server 8000
 
+## Tests
+
+    node --test "tests/*.test.mjs"
+    node tests/smoke.mjs low garage rs6
+    node tests/smoke.mjs low drive svj
+
+La première commande vérifie le code, les modèles, les commandes et la physique en quelques secondes. Les deux autres ouvrent le jeu dans Chromium (Playwright requis) et peuvent tourner en parallèle.
+
+## Documentation
+
+- [Audit](docs/AUDIT.md)
+- [Feuille de route](docs/ROADMAP.md)
+- [Fichiers 3D et textures](docs/ASSETS.md)
+
 Projet personnel non commercial, sans lien avec Audi, Lamborghini ni les préparateurs cités. Les crédits complets sont dans le jeu : Réglages, puis Crédits.

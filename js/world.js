@@ -1,5 +1,5 @@
 // World assembly: loads the surveyed data set and builds every static layer.
-import { THREE, G, TX, Q, fetchBuf, loadTex, loadGLB } from './core.js';
+import { THREE, G, TX, Q, fetchBuf, loadTex, loadGLB, texFile } from './core.js';
 import { Road, roadMaterials, buildRoad, STEP } from './road.js';
 import { Terrain, buildSea, buildQuays, buildBoats } from './terrain.js';
 import { City, buildLamps } from './city.js';
@@ -7,7 +7,7 @@ import { Veg } from './veg.js';
 const W = 'assets/world/';
 const idle = () => new Promise((r) => setTimeout(r, 0));
 export async function loadWorld(renderer, onStep = () => {}, villa) {
-  const pbr = async (n, f) => { [TX[n + '_d'], TX[n + '_n'], TX[n + '_r']] = await Promise.all([loadTex(`assets/tex/${f}_diff.webp`, { srgb: true }), loadTex(`assets/tex/${f}_nor.webp`), loadTex(`assets/tex/${f}_rough.webp`)]); };
+  const pbr = async (n, f) => { [TX[n + '_d'], TX[n + '_n'], TX[n + '_r']] = await Promise.all([loadTex(texFile(f, 'diff'), { srgb: true }), loadTex(texFile(f, 'nor')), loadTex(texFile(f, 'rough'))]); };
   const B = (n) => fetchBuf(W + n + '.bin'); const maxT = renderer.capabilities.maxTextureSize;
   const [meta, terr, hole, road, strip, bld, bldv, trees, boats, quay, quayn, ortho, yacht, lamp, props, proxy] = await Promise.all([fetchBuf(W + 'world.json').then((b) => JSON.parse(new TextDecoder().decode(b))), B('terrain'), B('hole'), B('road'), B('strip'), B('bld'), B('bldv'), B('trees'), B('boats'), B('quay'), B('quayn'), loadTex(W + (Q.ortho === 'hi' && maxT >= 8192 ? 'ortho.webp' : 'ortho_lo.webp'), { srgb: true, repeat: false, flipY: false }), loadGLB('assets/models/yacht.glb'), loadGLB('assets/models/lamp.glb'), loadGLB('assets/models/props.glb'), loadGLB('assets/models/proxy.glb'),
     pbr('asphalt', 'asphalt_02'), pbr('stone', 'stone_brick_wall_001'), pbr('wall', 'concrete_wall_008'), pbr('rock', 'rock_face_03'), pbr('grass', 'aerial_grass_rock'), pbr('dry', 'dry_ground_rocks'), loadTex('assets/tex/white_plaster_02_nor.webp').then((t) => { TX.plaster_n = t; }), loadTex('assets/tex/leaf.webp', { srgb: false }).then((t) => { TX.leaf = t; })]);
@@ -15,7 +15,7 @@ export async function loadWorld(renderer, onStep = () => {}, villa) {
   w.road = new Road(road, strip, meta, new Float32Array(bld)); const mats = w.mats = roadMaterials(ortho); w.terrain = new Terrain(meta, terr, hole, mats); w.group.add(w.terrain.group); w.roadGroup = buildRoad(w.road, mats); w.group.add(w.roadGroup); onStep('Mer et ports'); await idle();
   w.sea = buildSea(w.terrain); w.group.add(w.sea); w.group.add(buildQuays(w.terrain, quay, quayn, mats)); props.scene.updateMatrixWorld(true); w.propMat = vehicleMat(); let boat = null; props.scene.traverse((o) => { if (o.isMesh) { o.material = w.propMat; if (o.name.startsWith('boat')) boat = o; } }); w.group.add(w.boats = buildBoats(boats, yacht.scene, boat, proxy.scene.getObjectByName('boat_lo'), w.propMat)); onStep('Ville'); await idle();
   w.city = new City(w.road, bld, bldv, mats, w.terrain); w.group.add(w.city.group); w.lamps = buildLamps(w.road, lamp.scene); w.group.add(w.lamps); if (villa) w.city.boxes.push([villa.x + 2, villa.z + 3, 18, 16, 0, 0, 999, villa.x + 2, villa.z + 3]); onStep('Végétation'); await idle();
-  w.veg = new Veg(trees, renderer, w.terrain, w.road, w.city.boxes); w.group.add(w.veg.group); w.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
+  w.veg = new Veg(trees, renderer, w.terrain, w.road, w.city.boxes, villa); w.group.add(w.veg.group); w.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
   return w;
 }
 // Vertex-coloured vehicles: COLOR_0 = rgb + class id, TEXCOORD_0 = (roughness, metalness)

@@ -5,28 +5,36 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export { THREE };
 
+// pix: internal render budget in megapixels; out: ceiling of the image sent to the screen (8.3 = 4K).
+// The temporal pass rebuilds the full output size, so pix can sit below it without visible pixels.
 export const QUALITY = {
-  low:    { name: 'Performance', px: .75, msaa: 0, shadow: 1024, ao: 0, cube: 0,  veg: .35, dist: .6, bloom: 1, mblur: 0, ortho: 'lo', reflect: 0 },
-  medium: { name: 'Équilibré',   px: 1,   msaa: 2, shadow: 2048, ao: 1, cube: 64, veg: .65, dist: .8, bloom: 1, mblur: 1, ortho: 'lo', reflect: 1 },
-  high:   { name: 'Élevé',       px: 1.25, msaa: 4, shadow: 2048, ao: 1, cube: 128, veg: 1, dist: 1, bloom: 1, mblur: 1, ortho: 'hi', reflect: 1 },
-  ultra:  { name: 'Ultra',       px: 2,   msaa: 4, shadow: 4096, ao: 1, cube: 256, veg: 1, dist: 1.3, bloom: 1, mblur: 1, ortho: 'hi', reflect: 1 },
+  low:    { name: 'Performance', pix: .95, out: 2.1, msaa: 0, shadow: 1024, ao: 0, cube: 0,  veg: .35, dist: .6, bloom: 1, ortho: 'lo', reflect: 0 },
+  medium: { name: 'Équilibré',   pix: 2.1, out: 3.7, msaa: 0, shadow: 2048, ao: 1, cube: 64, veg: .65, dist: .8, bloom: 1, ortho: 'lo', reflect: 1, refl: .6 },
+  high:   { name: 'Élevé',       pix: 3.7, out: 8.3, msaa: 2, shadow: 2048, ao: 1, cube: 128, veg: 1, dist: 1, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1 },
+  ultra:  { name: 'Ultra 4K',    pix: 8.3, out: 8.3, msaa: 2, shadow: 4096, ao: 1, cube: 256, veg: 1, dist: 1.3, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1 },
+  cine:   { name: 'Cinéma 4K',   pix: 8.3, out: 8.3, msaa: 4, shadow: 4096, ao: 1, cube: 512, veg: 1, dist: 1.6, bloom: 1, ortho: 'hi', reflect: 1, refl: 1, hd: 1, fixed: 1 },
 };
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
 export const save = (k, v) => { try { store?.setItem('drive.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 export const load = (k, d) => { try { const v = store?.getItem('drive.' + k); return v ? JSON.parse(v) : d; } catch { return d; } };
 export const Q = { id: 'high', ...QUALITY.high };
-export function setQuality(id) { Object.assign(Q, QUALITY[id], { id }); save('quality', id); }
+export function setQuality(id) { if (!QUALITY[id]) id = 'high'; Object.assign(Q, { fixed: 0, hd: 0, refl: .5 }, QUALITY[id], { id }); save('quality2', id); }
 
 // Uniform objects shared by every patched material.
 export const G = {
   uTime: { value: 0 }, uWet: { value: 0 }, uNight: { value: 0 },
   uSunDir: { value: new THREE.Vector3(.4, .6, .5) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uCam: { value: new THREE.Vector3() }, uCarPos: { value: new THREE.Vector3(0, -1e4, 0) }, uCarDir: { value: new THREE.Vector3(0, 0, 1) },
-  uHead: { value: 0 },
+  uHead: { value: 0 }, uFrame: { value: 0 },
+  // cabin openings in car space: A = half width, belt line, roof; C = windscreen header z, rear z, front z, floor
+  uCarInv: { value: new THREE.Matrix4() }, uCabA: { value: new THREE.Vector3(.74, .93, 1.33) }, uCabC: { value: new THREE.Vector4(.43, -1.9, 1.1, .32) }, uAmb: { value: new THREE.Color(0, 0, 0) },
 };
 
 // ---- global shader chunk overrides: aerial perspective instead of plain fog
 const C = THREE.ShaderChunk;
+// The soft shadow filter turns its sample disk by a fixed per-pixel noise, which stays on screen as a dot pattern.
+// Shift it with the sub-pixel camera jitter (it lives in the projection) so the temporal pass averages it out.
+{ const from = 'interleavedGradientNoise( gl_FragCoord.xy ) * PI2', k = C.shadowmap_pars_fragment; if (!k.includes(from)) console.warn('Shadow filter changed in three.js: temporal shadow noise is off'); C.shadowmap_pars_fragment = '#ifndef USE_TRANSMISSION\nuniform mat4 projectionMatrix;\n#endif\n' + k.replaceAll(from, '( interleavedGradientNoise( gl_FragCoord.xy ) + fract( projectionMatrix[ 2 ][ 0 ] * 91733. + projectionMatrix[ 2 ][ 1 ] * 37171. ) ) * PI2'); }
 C.fog_pars_vertex = `#ifdef USE_FOG
 varying vec3 vFogV;
 #endif`;
@@ -56,21 +64,40 @@ C.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, ff); }
 #endif`;
 
+// Textures sampled half a mip sharper than the hardware default.
+const LODB = '#undef texture2D\n#define texture2D(s,u) texture(s,u,-.6)\n';
 /** Extend a built-in material. Each hook is GLSL; `key` must identify the variant. */
+// Interior shading: outside light only enters through the glass. The live reflection probe sits outside the car,
+// so every cabin surface tests its reflection and normal rays against the roof, doors and windows.
+export const CABIN = {
+  head: `uniform float uIn; uniform mat4 uCarInv; uniform vec3 uCabA,uAmb; uniform vec4 uCabC;
+float cabVis(vec3 p,vec3 r,float s){ r+=vec3(1e-4); vec3 q=vec3(r.x>0.?uCabA.x:-uCabA.x,r.y>0.?uCabA.z:uCabC.w,r.z>0.?uCabC.z:uCabC.y), t=max((q-p)/r,0.); float m=min(t.x,min(t.y,t.z)); vec3 e=p+r*m; float w=smoothstep(uCabC.x-s,uCabC.x+s,e.z);
+  return t.y<=m ? (r.y>0.?w:0.) : smoothstep(uCabA.y-s,uCabA.y+s,e.y)*mix(1.-smoothstep(uCabA.z-s*1.6,uCabA.z,e.y),1.,w); }`,
+  after: `if(uIn>.5){ vec3 cp=(uCarInv*vec4(vWPos,1.)).xyz, cn=normalize(mat3(uCarInv)*inverseTransformDirection(normal,viewMatrix)), cv=normalize(mat3(uCarInv)*(cameraPosition-vWPos)); float rs=material.roughness, cs=cabVis(cp,reflect(-cv,cn),.04+rs*.5);
+#ifdef USE_CLEARCOAT
+  clearcoatSpecularIndirect*=mix(.05,.7,cabVis(cp,reflect(-cv,cn),.05));
+#endif
+  reflectedLight.indirectSpecular*=mix(.10,.8,cs); reflectedLight.indirectDiffuse*=mix(.55,1.1,cabVis(cp,cn,.55));
+#ifdef USE_ENVMAP
+  reflectedLight.indirectDiffuse+=(getIBLIrradiance(normalize((viewMatrix*vec4(.5,.55,.7,0.)).xyz))+getIBLIrradiance(normalize((viewMatrix*vec4(-.5,.55,-.7,0.)).xyz)))*.46*BRDF_Lambert(diffuseColor.rgb);
+#endif
+  reflectedLight.indirectDiffuse+=uAmb*diffuseColor.rgb*exp(-abs(cp.y-uCabA.y+.06)*3.2); }`,
+};
 export function patch(mat, o) {
+  if (o.cabin) { (o.uniforms ||= {}).uIn ||= { value: 0 }; o.head = (o.head || '') + CABIN.head; o.after = (o.after || '') + CABIN.after; }
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, o.uniforms || {});
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vOPos; varying vec3 vONor; uniform float uTime;\n${o.vhead || ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vnormal || ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvOPos = position; vONor = normal;\n${o.vert || ''}\n{ vec4 wq = vec4(transformed,1.);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvOPos = position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz)); vONor = normal;\n${o.vert || ''}\n{ vec4 wq = vec4(transformed,1.);
 #ifdef USE_INSTANCING
  wq = instanceMatrix*wq;
 #endif
  vWPos = (modelMatrix*wq).xyz; }`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>\n${o.vend || ''}`);
     let f = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vOPos; varying vec3 vONor; uniform float uTime,uWet,uNight,uHead; uniform vec3 uSunDir,uSunCol,uCam,uCarPos,uCarDir;\n${NOISE}\n${o.head || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vOPos; varying vec3 vONor; uniform float uTime,uWet,uNight,uHead,uFrame; uniform vec3 uSunDir,uSunCol,uCam,uCarPos,uCarDir;\n${NOISE}\n${o.head || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.rough || ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${o.metal || ''}`)
@@ -79,7 +106,7 @@ export function patch(mat, o) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${o.emissive || ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.after || ''}`)
       .replace('#include <opaque_fragment>', `${o.out || ''}\n#include <opaque_fragment>\n${o.outEnd || ''}`);
-    s.fragmentShader = f;
+    s.fragmentShader = LODB + f;
     mat.userData.shader = s;
   };
   mat.customProgramCacheKey = () => o.key;
@@ -96,11 +123,13 @@ float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+1
 // Some hosting pages forbid fetch() on blob: URLs; embedded textures then decode through <img> instead.
 const blobFetch = fetch(URL.createObjectURL(new Blob(['1']))).then((r) => r.ok, () => false);
 export const progress = { done: 0, total: 1, label: '', cb: null };
-const expected = {};
-export function expect(list) { for (const [u, b] of list) expected[u] = [0, b]; tick(); }
+const expected = {}, version = {};
+// Assets with a `_hd` twin: the high tiers load the twin, the others the standard file.
+export const texFile = (f, map) => `assets/tex/${f}_${map}${Q.hd && ['asphalt_02', 'concrete_floor_worn_001', 'stone_brick_wall_001'].includes(f) ? '_hd' : ''}.webp`;
+export function expect(list) { for (const [u, , h] of list) version[u] = h; const all = new Set(list.map((x) => x[0])); list = list.filter(([u]) => /_hd\./.test(u) ? Q.hd : !(Q.hd && all.has(u.replace(/(\.\w+)$/, '_hd$1')))); for (const [u, b] of list) expected[u] = [0, b]; tick(); }
 function tick() { let d = 0, t = 0; for (const k in expected) { d += expected[k][0]; t += expected[k][1]; } progress.done = d; progress.total = t || 1; progress.cb?.(d / (t || 1)); }
 export async function fetchBuf(url) {
-  const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const r = await fetch(version[url] ? `${url}?v=${version[url]}` : url); /* a changed file gets a new address, so no visitor keeps the old one from cache */ if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const e = expected[url] || (expected[url] = [0, +r.headers.get('Content-Length') || 1e5]);
   if (!r.body) { const b = await r.arrayBuffer(); e[0] = e[1]; tick(); return b; }
   const rd = r.body.getReader(), parts = []; let n = 0;
@@ -116,9 +145,9 @@ export async function loadGLB(url) {
   try { return await L.parseAsync(buf, ''); } finally { self.createImageBitmap = cib; }
 }
 export let maxAniso = 8; export const setAniso = (n) => { maxAniso = n; };
-export async function loadTex(url, { srgb = false, repeat = true, mip = true, flipY = true } = {}) {
+export async function loadTex(url, { srgb = false, repeat = true, mip = true, flipY = true, max = 0 } = {}) {
   const buf = await fetchBuf(url); const u = URL.createObjectURL(new Blob([buf], { type: url.endsWith('.webp') ? 'image/webp' : 'image/jpeg' }));
-  const im = new Image(); im.src = u; await im.decode();
+  let im = new Image(); im.src = u; await im.decode(); if (max && im.naturalWidth > max) { const c = Object.assign(document.createElement('canvas'), { width: max, height: Math.round(max * im.naturalHeight / im.naturalWidth) }), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); im = c; URL.revokeObjectURL(u); }
   const t = new THREE.Texture(im); t.flipY = flipY; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
   if (!mip) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }

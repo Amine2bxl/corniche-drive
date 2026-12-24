@@ -23,16 +23,18 @@ vec4 twill(vec2 uv){ float fade=clamp(1.6-max(fwidth(uv.x),fwidth(uv.y))*2.2,0.,
 vec4 forged(vec2 uv){ float best=9.; vec2 id=vec2(0.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),c=floor(uv)+g; vec2 o=vec2(h12(c),h12(c+7.3)); float an=h12(c+3.1)*6.283; vec2 d=g+o-fract(uv); d=mat2(cos(an),-sin(an),sin(an),cos(an))*d; float q=max(abs(d.x)*.55,abs(d.y)*1.5); if(q<best){best=q;id=c;} }
   float a=h12(id+1.7)*6.283; float fade=clamp(1.5-fwidth(uv.x)*1.5,0.,1.); return vec4(h12(id+5.5),cos(a)*.55,sin(a)*.55,fade); }`;
 
+/** Orientation of the nearest aluminium flake: jittered cells, so the grains are irregular instead of cubes. */
+const FLAKE = `vec3 flake(vec3 p){ vec3 b=floor(p-.5),id=vec3(.5); float m=9.; for(int i=0;i<8;i++){ vec3 c=b+vec3(float(i&1),float((i>>1)&1),float(i>>2)),h=h33(c),q=c+.5+(h-.5)*.95-p; float d=dot(q,q); if(d<m){ m=d; id=h; } } return fract(id*vec3(7.31,11.17,5.93)); }`;
 export function paint() {
   const u = { uFlake: uf(.5), uCol2: uf(new THREE.Color()), uPearl: uf(0), uCarb: uf(0), uDirt: uf(0) };
   const m = new P({ color: 0x888888, metalness: .5, roughness: .35, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1 });
   m.userData.u = u;
   return patch(m, { key: 'paint', uniforms: u,
-    head: `uniform float uFlake,uPearl,uCarb,uDirt; uniform vec3 uCol2; ${CARBON}`,
-    color: `vec4 cw=vec4(0.); if(uCarb>.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?38.:210.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.021),mix(vec3(.010),vec3(.045),cw.x),cw.w); }
+    head: `uniform float uFlake,uPearl,uCarb,uDirt; uniform vec3 uCol2; ${CARBON} ${FLAKE}`,
+    color: `vec4 cw=vec4(0.); if(uCarb>.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?34.:400.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.021),mix(vec3(.010),vec3(.045),cw.x),cw.w); }
       if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012); float fdv=abs(dot(normalize(vViewPosition),normalize(vNormal)));
       if(uPearl>0.) diffuseColor.rgb=mix(diffuseColor.rgb,uCol2,uPearl*pow(1.-fdv,1.6));
-      float sp=0.; vec3 fr=vec3(.5); if(uFlake>0.){ vec3 fp=vOPos*620.; float ff=clamp(1.7-length(fwidth(fp))*.9,0.,1.); fr=mix(vec3(.5),h33(floor(fp)),ff); vec3 fp2=vOPos*230.; float f2=clamp(1.7-length(fwidth(fp2))*.9,0.,1.); vec3 r2=h33(floor(fp2)); fr=mix(fr,r2,f2*step(.72,r2.z)*.6); sp=ff; }
+      vec3 fr=vec3(.5); vec3 fp=vOPos*2400.; float ff=clamp(1.7-length(fwidth(fp))*.9,0.,1.); if(uFlake>0.&&ff>0.) fr=mix(fr,flake(fp),ff); // .4 mm flakes, gone before they reach the pixel size
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.2,.17),uDirt*smoothstep(.75,.0,vOPos.y)*(.35+.65*fbm(vOPos.zy*9.))*.6);`,
     rough: `if(uCarb>.5) roughnessFactor=mix(.42,.30,cw.w); roughnessFactor=mix(roughnessFactor,.75,uDirt*smoothstep(.7,.0,vOPos.y)*.7);`,
     normal: `if(uCarb>.5){ normal=normalize(normal+(viewMatrix*vec4(0.,cw.z*.5,cw.y*.5,0.)).xyz*cw.w*.8); } else if(uFlake>0.) normal=normalize(normal+(fr-.5)*uFlake*.42);`,
@@ -47,13 +49,14 @@ export function setPaint(m, hex, finish, hex2) {
 }
 /** Generic hard surface: {color|'carbon'|'forged'|'wood'|'titan', metal, rough, cc} */
 export function hard(o = {}) {
-  const u = { uCarb: uf(0) };
+  const u = { uCarb: uf(0), uIn: uf(0) };
   const m = new P({ color: o.color || 0x101010, metalness: o.metal ?? 0, roughness: o.rough ?? .4, clearcoat: o.cc ?? 0, clearcoatRoughness: .04 });
   m.userData.u = u; if (o.side) m.side = o.side;
-  return patch(m, { key: 'hard', uniforms: u, head: `uniform float uCarb; ${CARBON}`,
-    color: `if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012); vec4 cw=vec4(0.); if(uCarb>.5&&uCarb<2.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?42.:240.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.02),mix(vec3(.010),vec3(.048),cw.x),cw.w); }
+  return patch(m, { key: 'hard', cabin: 1, uniforms: u, head: `uniform float uCarb; ${CARBON}`,
+    color: `if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012); vec4 cw=vec4(0.); if(uCarb>.5&&uCarb<2.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?38.:400.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.02),mix(vec3(.010),vec3(.048),cw.x),cw.w); }
       else if(uCarb>2.5&&uCarb<3.5){ vec3 q=vOPos*vec3(9.,9.,2.2); float g=fbm(vec2(q.x*2.+fbm(q.zy*1.4)*2.2,q.y*3.+q.z*.6)); float r=.5+.5*sin((q.y+q.x*.3+g*1.3)*34.); diffuseColor.rgb=mix(vec3(.055,.024,.011),vec3(.20,.095,.042),r*.6+g*.4); }
-      else if(uCarb>3.5){ float t=clamp((vOPos.z+2.42)*5.5,0.,1.); vec3 a=vec3(.62,.56,.50),b=vec3(.42,.20,.42),c=vec3(.10,.16,.55),d=vec3(.62,.48,.22); diffuseColor.rgb=t<.33?mix(c,b,t*3.):t<.66?mix(b,d,(t-.33)*3.):mix(d,a,(t-.66)*3.); }`,
+      else if(uCarb>4.5){ vec2 q=carbUV(vOPos,vONor)*vec2(430.,496.); q.x+=mod(floor(q.y),2.)*.5; float fd=clamp(1.5-max(fwidth(q.x),fwidth(q.y))*1.6,0.,1.); diffuseColor.rgb*=1.-.93*mix(.32,smoothstep(.37,.29,length(fract(q)-.5)),fd); }
+      else if(uCarb>3.5){ float t=clamp(vOPos.z*5.5+.5,0.,1.); vec3 a=vec3(.62,.56,.50),b=vec3(.42,.20,.42),c=vec3(.10,.16,.55),d=vec3(.62,.48,.22); diffuseColor.rgb=t<.33?mix(c,b,t*3.):t<.66?mix(b,d,(t-.33)*3.):mix(d,a,(t-.66)*3.); }`,
     normal: `if(uCarb>.5&&uCarb<2.5) normal=normalize(normal+(viewMatrix*vec4(0.,cw.z*.5,cw.y*.5,0.)).xyz*cw.w*.8);` });
 }
 export function setHard(m, c, bodyHex) {
@@ -66,22 +69,23 @@ export function setHard(m, c, bodyHex) {
 }
 /** Leather / alcantara with triplanar grain, optional quilting. mode: 0 plain 1 diamond 2 honeycomb 3 perforated 4 alcantara 5 sport stripes */
 export function leather(o = {}) {
-  const u = { tTriN: uf(TX.leatherN), tTriR: uf(TX.leatherR), uTri: uf(o.scale || 5), uMode: uf(o.mode || 0), uStitch: uf(new THREE.Color('#a01010')), uAccent: uf(new THREE.Color('#a01010')), uAtlas: uf(o.atlas ? 1 : 0), uAlc: uf(0) };
-  const m = new P({ color: o.color || 0x161618, roughness: .55, metalness: 0, sheen: .25, sheenRoughness: .5, sheenColor: new THREE.Color(.25, .25, .25), map: o.map || null });
+  const u = { tTriN: uf(TX.leatherN), tTriR: uf(TX.leatherR), uTri: uf(o.scale || 5), uMode: uf(o.mode || 0), uStitch: uf(new THREE.Color('#a01010')), uAccent: uf(new THREE.Color('#a01010')), uAtlas: uf(o.atlas ? 1 : 0), uAlc: uf(0), uIn: uf(0) };
+  const m = new P({ color: o.color || 0x2b2b2d, roughness: .55, metalness: 0, sheen: .25, sheenRoughness: .5, sheenColor: new THREE.Color(.25, .25, .25), map: o.map || null });
   m.userData.u = u; if (o.side) m.side = o.side;
-  return patch(m, { key: 'leather' + (o.map ? 'M' : ''), uniforms: u,
+  return patch(m, { key: 'leather' + (o.map ? 'M' : ''), cabin: 1, uniforms: u,
     head: `${TRI} uniform float uMode,uAtlas,uAlc; uniform vec3 uStitch,uAccent;
       // quilting: x = groove depth, yz = tilt, w = stitch
       vec4 quilt(vec3 p, vec3 n, float mode){ if(mode<.5||mode>3.5) return vec4(0.); vec3 a=abs(n); vec2 q=a.y>.75?p.xz:(a.z>a.x?p.xy:p.zy); if(a.x>.8) return vec4(0.);
-        if(mode<1.5){ vec2 r=vec2(q.x+q.y,q.x-q.y)*14.; vec2 f=fract(r)-.5; vec2 d=.5-abs(f); float g=min(d.x,d.y); float s=smoothstep(.10,.0,g); float w=step(g,.055)*step(.02,g)*step(.45,fract((d.x<d.y?r.y:r.x)*7.)); vec2 t=d.x<d.y?vec2(sign(f.x),sign(f.x)):vec2(sign(f.y),-sign(f.y)); return vec4(s,t*s*.55+vec2(f.x+f.y,f.x-f.y)*.28,w); }
-        if(mode<2.5){ vec2 r=q*vec2(17.,17.); const vec2 s=vec2(1.,1.732); vec2 ha=mod(r,s)-s*.5, hb=mod(r-s*.5,s)-s*.5; vec2 g=dot(ha,ha)<dot(hb,hb)?ha:hb; vec2 ag=abs(g); float d=.5-max(dot(ag,normalize(s)),ag.x); float e=smoothstep(.09,.0,d); vec2 t=normalize(g+1e-4)*e*.6+g*.3; return vec4(e,t,step(d,.05)*step(.018,d)*step(.4,fract(atan(g.y,g.x)*6.))); }
-        vec2 r=q*150.; vec2 c=mod(floor(r).yx,2.)*0.; vec2 f=fract(r+vec2(mod(floor(r.y),2.)*.5,0.))-.5; float h=smoothstep(.26,.16,length(f)); return vec4(h,0.,0.,0.); }`,
+        if(mode<1.5){ vec2 r=vec2(q.x+q.y,q.x-q.y)*23.; vec2 f=fract(r)-.5; vec2 d=.5-abs(f); float g=min(d.x,d.y); float s=smoothstep(.10,.0,g); float w=step(g,.055)*step(.02,g)*step(.45,fract((d.x<d.y?r.y:r.x)*7.)); vec2 t=d.x<d.y?vec2(sign(f.x),sign(f.x)):vec2(sign(f.y),-sign(f.y)); return vec4(s,t*s*.55+vec2(f.x+f.y,f.x-f.y)*.28,w); }
+        if(mode<2.5){ vec2 r=q*25.; const vec2 s=vec2(1.,1.732); vec2 ha=mod(r,s)-s*.5, hb=mod(r-s*.5,s)-s*.5; vec2 g=dot(ha,ha)<dot(hb,hb)?ha:hb; vec2 ag=abs(g); float d=.5-max(dot(ag,normalize(s)),ag.x); float e=smoothstep(.09,.0,d); vec2 t=normalize(g+1e-4)*e*.6+g*.3; return vec4(e,t,step(d,.05)*step(.018,d)*step(.4,fract(atan(g.y,g.x)*6.))); }
+        vec2 r=q*210.; vec2 c=mod(floor(r).yx,2.)*0.; vec2 f=fract(r+vec2(mod(floor(r.y),2.)*.5,0.))-.5; float h=smoothstep(.26,.16,length(f)); return vec4(h,0.,0.,0.); }`,
     color: `vec3 base=diffuse; float isAcc=0.;
       #ifdef USE_MAP
       { vec3 tx=sampledDiffuseColor.rgb; float sat=max(tx.r,max(tx.g,tx.b))-min(tx.r,min(tx.g,tx.b)); float red=smoothstep(.12,.3,tx.r-max(tx.g,tx.b)); float l=dot(tx,vec3(.333));
         base=mix(diffuse*clamp(l/.021,.35,1.6),vec3(l),smoothstep(.16,.3,l)); base=mix(base,uAccent,red); isAcc=red; if(sat>.2&&red<.5) base=tx; }
       #endif
-      vec4 ql=quilt(vOPos,vONor,uMode); float tw=clamp(1.4-length(fwidth(vOPos))*160.,0.,1.);
+      vec4 ql=quilt(vOPos,vONor,uMode); ql*=1.-isAcc; if(uIn>.5){ vec3 cq=(uCarInv*vec4(vWPos,1.)).xyz; if(cq.z>.18&&cq.y>.8) ql=vec4(0.); } // seats are quilted, sun visors are not
+      float tw=clamp(1.4-length(fwidth(vOPos))*160.,0.,1.);
       if(uMode>4.5){ float s=smoothstep(.05,.052,abs(abs(vOPos.x)-.375)); vec3 st=mix(uAccent,base,smoothstep(.018,.0185,abs(abs(abs(vOPos.x)-.375)-.035))); if(vONor.z>.2||vONor.y>.6) base=st; }
       base*=1.-ql.x*(uMode>2.5?.8:.45); base=mix(base,uStitch,ql.w*step(uMode,2.5)*tw);
       diffuseColor.rgb=base; `,
@@ -109,7 +113,12 @@ export function glass(o = {}) {
 export function emitter(color, base = 0x101010) {
   return new THREE.MeshStandardMaterial({ color: base, emissive: new THREE.Color(color), emissiveIntensity: 0, roughness: .25, metalness: 0 });
 }
+/** Indicator lamps: left and right are lit separately; `sweep` runs the light outwards like the RS6 sequential units. */
+export function indicator() {
+  const u = { uSide: uf(new THREE.Vector2()), uSweep: uf(1), uSpan: uf(new THREE.Vector2(0, 1)) }, m = emitter('#ff7a08', 0x5a3208); m.userData.u = u;
+  return patch(m, { key: 'indicator', uniforms: u, head: 'uniform vec2 uSide,uSpan; uniform float uSweep;', emissive: 'totalEmissiveRadiance*=(vOPos.x>0.?uSide.x:uSide.y)*(1.-smoothstep(-.04,.04,(abs(vOPos.x)-uSpan.x)/(uSpan.y-uSpan.x)-uSweep*1.08));' });
+}
 export function rubber() {
-  return patch(new THREE.MeshStandardMaterial({ color: 0x111112, roughness: .86 }), { key: 'rubber', color: `{ float r=length(vOPos.yz); float side=smoothstep(.985,.96,r); float gr=vn(vec2(atan(vOPos.y,vOPos.z)*220.,vOPos.x*90.)); diffuseColor.rgb*=mix(.75+.5*gr,1.,side); diffuseColor.rgb+=vec3(.012)*smoothstep(.96,1.,r)*vn(vOPos.yz*30.); }` });
+  return patch(new THREE.MeshStandardMaterial({ color: 0x1c1c1d, roughness: .86 }), { key: 'rubber', color: `{ float r=length(vOPos.yz); float side=smoothstep(.985,.96,r); float gr=vn(vec2(atan(vOPos.y,vOPos.z)*220.,vOPos.x*90.)); diffuseColor.rgb*=mix(.75+.5*gr,1.,side); diffuseColor.rgb+=vec3(.012)*smoothstep(.96,1.,r)*vn(vOPos.yz*30.); }` });
 }
 export const cache = {};
