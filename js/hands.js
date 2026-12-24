@@ -31,7 +31,10 @@ export class Arms {
   update(dt, steer, o = {}) {
     if (!this.car) return; const T = new V(), rad = new V(); const other = (A) => this.sides[A === this.sides[0] ? 1 : 0];
     for (const A of this.sides) { // angle 0 = driver's left (9 o'clock), PI/2 = top, PI = right
-      const wa = A.grip - steer; const off = wa - A.base; if (A.tr >= 1 && other(A).tr >= .75 && Math.abs(off) > 1.28) { A.from = A.grip; A.to = A.base + steer + Math.sign(steer - (this.ps ?? steer)) * .55; A.tr = 0; } if (A.tr < 1) { A.tr = Math.min(1, A.tr + dt / .30); if (A.tr >= 1) A.grip = A.to; } const e = smooth(0, 1, A.tr), ang = (A.tr < 1 ? lerp(A.from, A.to, e) : A.grip) - steer, lift = A.tr < 1 ? Math.sin(Math.PI * A.tr) : 0; A.flick = Math.max(0, A.flick - dt * 5); this.pose(A, ang, lift, T, rad); }
+      // a hand holds the rim between seven and eleven o'clock (mirrored on the right). Past that it lets go and takes the rim again; if the other hand is busy it slides along the rim.
+      const m = A.s === 'l' ? 1 : -1, lo = m > 0 ? -1.25 : Math.PI - 1.0, hi = m > 0 ? 1.0 : Math.PI + 1.25; let ang = A.grip - steer;
+      if (A.tr >= 1 && (ang < lo || ang > hi)) { if (other(A).tr >= .7) { A.from = clamp(ang, lo, hi); A.to = clamp(A.base + (ang < lo ? 1 : -1) * .60, lo + .15, hi - .15); A.tr = 0; } else { ang = clamp(ang, lo, hi); A.grip = ang + steer; } }
+      const lift = A.tr < 1 ? Math.sin(Math.PI * A.tr) : 0; if (A.tr < 1) { A.tr = Math.min(1, A.tr + dt / .26); ang = lerp(A.from, A.to, smooth(0, 1, A.tr)); A.grip = ang + steer; } A.ang = ang; A.flick = Math.max(0, A.flick - dt * 5); this.pose(A, ang, lift, T, rad); }
     this.ps = lerp(this.ps ?? steer, steer, .2); void o;
   }
   pose(A, ang, lift) {

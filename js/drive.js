@@ -5,19 +5,20 @@ import { Traffic } from './traffic.js';
 import { FX } from './fx.js';
 import { Controls } from './controls.js';
 import { Rig, CAMS } from './cameras.js';
+import { Easy, laneHelp } from './sim/easy.js';
 export { CAMS };
 const V = THREE.Vector3;
 export const SPOTS = [{ id: 'port', n: 'Port Hercule', s: 1440 }, { id: 'casino', n: 'Monte-Carlo', s: 40 }, { id: 'corniche', n: 'Basse Corniche', s: 5250 }, { id: 'eze', n: 'Èze', s: 11950 }, { id: 'grande', n: 'Grande Corniche', s: 13700 }, { id: 'turbie', n: 'La Turbie', s: 15700 }, { id: 'descente', n: 'Descente sur Monaco', s: 20050 }];
 export class Drive {
   constructor(app) {
-    this.app = app; this.ctl = new Controls(app); const w = app.world; this.R = w.road; this.v = new Vehicle(w.road); this.traffic = new Traffic(w.road, w.props); this.fx = new FX(); this.group = new THREE.Group(); this.group.add(this.traffic.group, this.fx.group); app.scene.add(this.group); this.group.visible = false; this.rig = new Rig(this); this.t = 0; this.wheelA = 0; this.pops = 0; this.auto = load('auto', true); this.lightsOn = null; this.street = ''; this.pd = 1; this.expK = 1; this.dist = 0; this.dash = {}; Object.assign(this.v.modeIds, load('modes', {})); this.v.custom = load('custom', {});
+    this.app = app; this.ctl = new Controls(app); const w = app.world; this.R = w.road; this.v = new Vehicle(w.road); this.traffic = new Traffic(w.road, w.props); this.fx = new FX(); this.group = new THREE.Group(); this.group.add(this.traffic.group, this.fx.group); app.scene.add(this.group); this.group.visible = false; this.rig = new Rig(this); this.t = 0; this.wheelA = 0; this.pops = 0; this.auto = load('auto', true); this.lightsOn = null; this.street = ''; this.pd = 1; this.expK = 1; this.dist = 0; this.dash = {}; Object.assign(this.v.modeIds, load('modes', {})); this.v.custom = load('custom', {}); this.ez = new Easy(); this.easy = load('easy', true); this.help = load('help', true);
     this.spot = new THREE.SpotLight(0xf3f0ea, 0, 120, .50, .85, 1.6); this.spot.target.position.set(0, 0, 40); this.spot.name = 'headlight'; this.wm = new THREE.Matrix4(); this.box = { inv: new THREE.Matrix4(), half: new V(1.25, .74, 2.85) }; this.off = new THREE.Matrix4().makeTranslation(0, -.80, 0); this.makeRoute();
   }
   get camId() { return this.rig.id; }
   makeRoute() { const p = new Path2D(), R = this.R; for (let i = 0; i <= R.M; i += 4) { const k = R.i(i); i ? p.lineTo(R.x[k], R.z[k]) : p.moveTo(R.x[k], R.z[k]); } this.route = p; }
   /** Put the car on the road. The engine comes as the garage left it: running, or off with the driver to start it. */
   begin(car, s, dir = 1, eng) {
-    const a = this.app, v = this.v; this.car = car; car.cluster.route = this.route; v.setCar(car.type, car.power, car.spec); if (!this.auto) v.auto = false; if (eng?.live) { v.engine = v.box.E = eng; eng.ev.length = 0; } a.audio.setEngine(v.engine); this.group.visible = true; car.body.add(this.spot, this.spot.target); const f = car.spec.f; this.spot.position.set(0, .66, f.z + .75); this.spot.target.position.set(-.4, -.6, f.z + 32); this.fx.cu.t.value = a.garage.conTex; this.fx.cu.m.value.copy(a.garage.conVP); car.root.add(this.fx.decal); this.fx.decal.position.y = .012; this.t = 0; this.lightsOn = null; this.move(s, dir);
+    const a = this.app, v = this.v; this.car = car; this.ez.reset(); car.cluster.route = this.route; v.setCar(car.type, car.power, car.spec); if (!this.auto) v.auto = false; if (eng?.live) { v.engine = v.box.E = eng; eng.ev.length = 0; } a.audio.setEngine(v.engine); this.group.visible = true; car.body.add(this.spot, this.spot.target); const f = car.spec.f; this.spot.position.set(0, .66, f.z + .75); this.spot.target.position.set(-.4, -.6, f.z + 32); this.fx.cu.t.value = a.garage.conTex; this.fx.cu.m.value.copy(a.garage.conVP); car.root.add(this.fx.decal); this.fx.decal.position.y = .012; this.t = 0; this.lightsOn = null; this.move(s, dir);
   }
   /** Same car, same engine state, another place. */
   move(s, dir = 1) { const v = this.v, u = this.app.world.terrain.u; v.wet = G.uWet.value > .3 ? 1 : 0; this.dir = this.pd = dir; v.place(s, 1.9, dir); this.traffic.reset(s); this.fx.clear(); this.wheelA = 0; this.rig.snap = true; u.uTc.value = this.R.tunnelPath(v.P.i, this.pd, u.uTn.value); this.sync(0); this.camera(0, true); }
@@ -25,16 +26,18 @@ export class Drive {
   say(t, ms) { this.app.ui?.toast(t, ms); }
   /** Buttons and paddles. Every refusal says why. */
   commands(inp) {
-    const v = this.v, arms = this.app.arms; if (inp.start) { const why = v.button(inp.brake); if (why) this.say(why); }
-    if (inp.up || inp.down) { arms.flick(!!inp.up); this.app.audio.event('paddle', inp.up ? 1 : -1); v.paddle(inp.up ? 1 : -1); } for (const k of ['D', 'N', 'R', 'P']) if (inp['sel' + k]) v.select(k);
+    const v = this.v, arms = this.app.arms; const ez = this.easy; if (inp.start && !ez) { const why = v.button(inp.brake); if (why) this.say(why); }
+    if (inp.up || inp.down) { arms.flick(!!inp.up); this.app.audio.event('paddle', inp.up ? 1 : -1); if (!ez || (v.sel === 'D' && !(inp.down && v.gear === 1 && v.speed < 2))) v.paddle(inp.up ? 1 : -1); } if (!ez) for (const k of ['D', 'N', 'R', 'P']) if (inp['sel' + k]) v.select(k);
     if (inp.auto && v.setAuto(!v.auto)) { this.auto = v.auto; save('auto', this.auto); this.say(v.auto ? 'Boîte automatique' : 'Boîte manuelle, palettes'); } if (inp.mode) this.setMode(); if (inp.esc) { v.nextEsc(); this.say({ on: 'ESC actif', sport: 'ESC Sport', off: 'ESC désactivé' }[v.esc]); }
     if (inp.cam) { this.rig.next(); this.say('Caméra : ' + this.rig.name); } if (inp.cine) { this.rig.cinema(); this.say('Caméra : ' + this.rig.name); }
     if (inp.lights) { const on = this.lightsOn ?? this.autoLight; if (on && !this.ctl.high && inp.last === 'pad') this.ctl.high = true; else { this.lightsOn = !on; this.ctl.high = false; } } this.ctl.read(inp, this.wheelA); if (inp.reset) { v.place(v.P.s, 1.9, this.pd); this.rig.snap = true; this.say('Véhicule replacé'); }
   }
+  setEasy(on) { this.easy = on; save('easy', on); this.ez.reset(); }
+  setHelp(on) { this.help = on; save('help', on); }
   setMode(id) { const v = this.v, m = id ? v.setMode(id) : v.nextMode(); save('modes', v.modeIds); this.say('Mode ' + m.n); return m; }
   setCam(id) { this.rig.use(id); }
   update(dt, inp) {
-    const v = this.v, a = this.app; this.t += dt; this.commands(inp); v.step(dt, inp); this.dist += v.speed * dt;
+    const v = this.v, a = this.app; this.t += dt; this.commands(inp); let go = inp; v.lc.easy = this.easy; if (this.easy) { go = this.ez.update(dt, inp, v); if (this.help && v.launch === 'off') go.steer = laneHelp(v, this.R, this.pd, go.steer, .8); } v.step(dt, go); this.dist += v.speed * dt;
     const P = v.P, fw = Math.sin(v.yaw) * P.tx + Math.cos(v.yaw) * P.tz; if (v.speed > 2) this.pd = fw > 0 ? 1 : -1; this.traffic.update(dt, { s: P.s, lat: P.lat, v: v.speed, x: v.x, z: v.z }, this.pd); this.traffic.collide(v);
     { const u = a.world.terrain.u; u.uTc.value = this.R.tunnelPath(P.i, this.pd, u.uTn.value); } this.sync(dt); this.effects(dt, inp); this.camera(dt, false, inp); this.sound(dt, inp);
   }
@@ -45,7 +48,7 @@ export class Drive {
   }
   /** What the driver should do next, in words, or nothing once the car is under way. */
   coach(n) {
-    const v = this.v, e = v.engine, L = v.launch; if (L === 'armed') return 'Launch Control : régime en montée'; if (L === 'ready') return 'Launch Control prêt : lâche le frein'; if (L === 'go') return 'Launch Control actif'; if (v.lc.why && v.speed < .4 && v.brake > .45 && v.throttle > .88) return 'Launch Control : ' + v.lc.why;
+    const v = this.v, e = v.engine, L = v.launch; if (this.easy) { if (L === 'armed') return 'Launch Control : régime en montée'; if (L === 'ready') return `Launch Control prêt : lâche ${n('brake')}`; if (L === 'go') return 'Launch Control actif'; if (this.app.ui?.demo?.on) return ''; if (e.state === 'stalled') return `Moteur calé : appuie sur ${n('gas')}`; if (e.state === 'off' || e.state === 'ignition') return `Appuie sur ${n('gas')} pour partir`; return ''; } if (L === 'armed') return 'Launch Control : régime en montée'; if (L === 'ready') return 'Launch Control prêt : lâche le frein'; if (L === 'go') return 'Launch Control actif'; if (v.lc.why && v.speed < .4 && v.brake > .45 && v.throttle > .88) return 'Launch Control : ' + v.lc.why;
     if (e.state === 'stalled') return `Moteur calé. Frein (${n('brake')}) et démarrage (${n('start')})`; if (e.state === 'off' || e.state === 'ignition') return `Maintiens le frein (${n('brake')}) et démarre (${n('start')})`; if (e.state === 'starting') return ''; if (e.state === 'stopping') return '';
     if ((v.sel === 'P' || v.sel === 'N') && v.speed < 1) return `Maintiens le frein, palette droite (${n('up')}) pour D, gauche (${n('down')}) pour R`; if (v.sel === 'D' && v.speed < .5 && v.throttle < .05 && this.t > 4 && v.odo < .02) return `Accélère (${n('gas')})`; return '';
   }
@@ -53,7 +56,7 @@ export class Drive {
     const v = this.v, o3 = v.view, c = this.car, s = c.spec, D = v.D, r = c.root; const o = s.f.z - D.a, sn = Math.sin(o3.yaw), cs = Math.cos(o3.yaw); r.rotation.order = 'YXZ'; r.position.set(o3.x - sn * o, o3.y + Math.sin(o3.np) * -o, o3.z - cs * o); r.rotation.set(-o3.np, o3.yaw, o3.nr); const b = c.body; b.rotation.set(o3.pitch, 0, o3.roll);
     const n = this.t, buzz = smooth(2, 40, v.speed) * .0009 + (v.rough > .2 ? v.rough * .006 * smooth(1, 14, v.speed) : 0), shiver = v.engine.live && v.rpm > 60 ? .0004 * smooth(1800, 300, v.rpm) * (v.engine.running ? 1 : 3) : 0; b.position.y = -(c.cfg.height || 0) / 100 + o3.heave + Math.sin(n * 71) * (buzz + shiver) + Math.sin(n * 47.3) * buzz; b.rotation.z += Math.sin(n * 63) * shiver * 1.6;
     c.wheels.forEach((w, i) => { const lx = i < 2 ? D.a : -(D.L - D.a), ly = (i % 2 ? -1 : 1) * D.tw / 2; const pl = o3.y + Math.sin(o3.np) * lx + Math.sin(o3.nr) * ly; w.hub.position.y = damp(w.hub.position.y, w.a.y + clamp(v.wh[i] - pl, -.06, .06), 40, dt); w.steer.rotation.y = i < 2 ? o3.steer : o3.steerR; w.spin.rotation.x = (w.spin.rotation.x + o3.w[i] * dt) % (Math.PI * 2); });
-    const tgt = 5.2 * Math.tanh(o3.steer * D.str / 5.2); this.wheelA = damp(this.wheelA, tgt, 22, dt || 1); c.setSteer(this.wheelA); r.updateMatrixWorld(true); this.app.arms.update(dt || .016, this.wheelA); this.box.inv.copy(c.body.matrixWorld).invert().premultiply(this.off); G.uCarPos.value.copy(r.position); G.uCarDir.value.set(sn, 0, cs);
+    const tgt = 2.9 * Math.tanh(o3.steer * D.str / 2.9); this.wheelA = damp(this.wheelA, tgt, 15, dt || 1); /* true ratio around the centre, held under half a turn at full lock: a stick goes from side to side far faster than two hands */ c.setSteer(this.wheelA); r.updateMatrixWorld(true); this.app.arms.update(dt || .016, this.wheelA); this.box.inv.copy(c.body.matrixWorld).invert().premultiply(this.off); G.uCarPos.value.copy(r.position); G.uCarDir.value.set(sn, 0, cs);
     const night = G.uNight.value, live = v.engine.live; this.autoLight = live && (night > .3 || !!v.P.tun || G.uWet.value > .3); const on = this.lightsOn ?? this.autoLight; const L = c.lights; L.drl = damp(L.drl, live ? 1 : 0, 9, dt || 1); L.low = damp(L.low, on ? 1 : 0, 12, dt || 1); this.ctl.step(dt, L, { kw: v.engine.running ? (this.powerNow || 0) * .7355 : 0, speed: v.speed, on: L.low, tank: c.type === 'rs6' ? 73 : 85 }); L.brake = v.brake > .03 || v.lc.holding ? 1 : 0; L.rev = v.sel === 'R' && live ? 1 : 0; c.updateLights(Math.max(night, v.P.tun ? .6 : 0)); this.spot.intensity = L.low * (night > .3 || v.P.tun ? 1350 : 160) * (1 + L.high * 1.9); this.spot.angle = .50 + L.high * .08; this.spot.distance = 120 + L.high * 170; this.spot.target.position.y = -.6 + L.high * .75; this.spot.visible = true;
     if (this.t - (this.st ?? -9) > .5 || this.t < (this.st || 0)) { this.st = this.t; this.street = this.R.place(v.P.i); } c.cluster.update(dt, this.instruments(dt));
   }
