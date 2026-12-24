@@ -97,7 +97,7 @@ let aux = 0, mirDirty = true;
 export function frame(dt) {
   G.uTime.value += dt; G.uFrame.value = (G.uFrame.value + 1) % 64; input.poll(dt, app.mode === 'drive' ? app.drive.v.speed : 0); app.ui.input(input, dt); const w = app.world, drv = app.mode === 'drive';
   if (drv) { if (camera.view) { camera.clearViewOffset(); } if (!app.paused) app.drive.update(dt, input); } else garageCam(dt);
-  sun.intensity = sky.si * (drv ? 1 : .27); const p = camera.position; G.uCam.value.copy(p); w.sea.position.set(p.x, 0, p.z); w.sea.updateMatrix(); sky.dome.position.copy(p); w.veg.update(p); if (((aux++) & 15) === 0) { w.boats.userData.update(p); w.lamps.userData.update(p); }
+  sun.intensity = sky.si * (drv ? 1 : .27); const p = camera.position; G.uCam.value.copy(p); w.sea.position.set(p.x, 0, p.z); w.sea.updateMatrix(); sky.dome.position.copy(p); w.veg.update(p); if (drv) w.city.update(p); if (((aux++) & 15) === 0) { w.boats.userData.update(p); w.lamps.userData.update(p); }
   renderer.info.reset(); const car = app.car; car.root.updateMatrixWorld(true); G.uCarInv.value.copy(car.body.matrixWorld).invert();
   if (drv && !app.paused) { const c = car.root.position; if (app.drive.camId === 'cockpit' && (aux & 1)) { app.arms.root.visible = false; car.root.visible = false; app.live.mirror(car, w.terrain); car.root.visible = true; app.arms.root.visible = true; } else if (Q.cube || (aux & 7) === 0) { car.root.visible = false; const t = app.live.step(c.x, c.y + 1.0, c.z, w.terrain, false); car.root.visible = true; void t; } }
   w.terrain.update(camera, drv ? 1 : .8);
