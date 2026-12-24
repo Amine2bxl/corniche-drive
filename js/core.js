@@ -32,6 +32,9 @@ export const G = {
 
 // ---- global shader chunk overrides: aerial perspective instead of plain fog
 const C = THREE.ShaderChunk;
+// The soft shadow filter turns its sample disk by a fixed per-pixel noise, which stays on screen as a dot pattern.
+// Shift it with the sub-pixel camera jitter (it lives in the projection) so the temporal pass averages it out.
+{ const from = 'interleavedGradientNoise( gl_FragCoord.xy ) * PI2', k = C.shadowmap_pars_fragment; if (!k.includes(from)) console.warn('Shadow filter changed in three.js: temporal shadow noise is off'); C.shadowmap_pars_fragment = '#ifndef USE_TRANSMISSION\nuniform mat4 projectionMatrix;\n#endif\n' + k.replaceAll(from, '( interleavedGradientNoise( gl_FragCoord.xy ) + fract( projectionMatrix[ 2 ][ 0 ] * 91733. + projectionMatrix[ 2 ][ 1 ] * 37171. ) ) * PI2'); }
 C.fog_pars_vertex = `#ifdef USE_FOG
 varying vec3 vFogV;
 #endif`;

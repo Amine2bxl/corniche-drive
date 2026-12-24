@@ -46,7 +46,7 @@ export class Car {
     const rs = this.type === 'rs6';
     const m = {
       paint: M.paint(), roof: M.paint(), hoodc: M.paint(), trimExt: M.hard({ rough: .14, cc: 1 }), black: M.hard({ color: 0x070708, rough: .16, cc: 1 }), matte: M.hard({ color: 0x161617, rough: .62 }), grille: M.hard({ color: 0x08080a, rough: .3, metal: .3 }),
-      badge: M.hard({ color: 0x0c0c0d, rough: .18, metal: .8 }), red: M.hard({ color: 0x9a0a0c, rough: .25, cc: 1 }), chrome: M.hard({ color: 0x9fa2a6, metal: 1, rough: .1 }), mirror: M.hard({ color: 0xdfe3e6, metal: 1, rough: .02 }), mcap: M.paint(),
+      badge: M.hard({ color: 0x0c0c0d, rough: .18, metal: .8 }), crest: M.hard({ color: 0xd0a24a, rough: .24, metal: 1 }), icrest: M.hard({ color: 0xd0a24a, rough: .3, metal: 1 }), ibadge: M.hard({ color: 0x0b0b0c, rough: .22, cc: 1 }), red: M.hard({ color: 0x9a0a0c, rough: .25, cc: 1 }), chrome: M.hard({ color: 0x9fa2a6, metal: 1, rough: .1 }), mirror: M.hard({ color: 0xdfe3e6, metal: 1, rough: .02 }), mcap: M.paint(),
       rails: M.hard({ color: 0x0a0a0b, rough: .22, cc: 1 }), exh: M.hard({ metal: 1, rough: .2 }), plate: new THREE.MeshStandardMaterial({ roughness: .45 }),
       glass: M.glass({ opacity: .3, rain: 1 }), glassR: M.glass({ opacity: .6 }), lens: M.glass({ opacity: .08 }), lensR: M.glass({ color: 0x3a0204, opacity: .55 }),
       lf: M.emitter('#e8f1ff', 0x9aa0a6), lr: M.emitter('#ff1206', 0x3a0406), lb: M.emitter('#ff1a08', 0x3a0406), li: M.indicator(), lv: M.emitter('#f4f6ff', 0x88888c), lg: M.emitter('#e8f1ff', 0x9aa0a6), refl: M.hard({ color: 0x5a0508, rough: .2, cc: 1 }),
@@ -61,14 +61,14 @@ export class Car {
   }
   matFor(k, src) {
     const m = this.mats, [g, c] = k.split('|');
-    if (g === 'body') return { paint: m.paint, accent: m.trimExt, carbon: m.trimExt, gloss: m.black, grille: m.grille, chrome: m.badge, badge: m.badge, badge_red: m.red, wintrim: m.black, mirrorcap: m.mcap, mirror: m.mirror, plastic: m.matte, dark: m.matte, reflector: m.refl, light_front: m.lf, light_rear: m.lr, light_brake: m.lb, light_ind: m.li, light_fog: m.lg, light_rev: m.lv, glass_light: m.lens, glass_red: m.lensR, lens: m.mirror, flag_g: m.fg, flag_w: m.fw, flag_r: m.fr }[c] || m.matte;
+    if (g === 'body') return { paint: m.paint, accent: m.trimExt, carbon: m.trimExt, gloss: m.black, grille: m.grille, chrome: m.badge, badge: m.badge, crest: m.crest, badge_red: m.red, wintrim: m.black, mirrorcap: m.mcap, mirror: m.mirror, plastic: m.matte, dark: m.matte, reflector: m.refl, light_front: m.lf, light_rear: m.lr, light_brake: m.lb, light_ind: m.li, light_fog: m.lg, light_rev: m.lv, glass_light: m.lens, glass_red: m.lensR, lens: m.mirror, flag_g: m.fg, flag_w: m.fw, flag_r: m.fr }[c] || m.matte;
     if (g === 'hood') return this.type === 'svj' ? m.hoodc : m.paint; if (g === 'spoiler') return m.paint; if (g === 'roof') return m.roof; if (g === 'ehood') return c === 'paint' ? m.paint : m.trimExt; if (g === 'wing') return m.trimExt; if (g === 'rails') return m.rails;
     if (g === 'roofpanel') return c === 'paint' ? m.roof : c === 'leather' ? m.head : c === 'metal' ? m.ichrome : m.black;
     if (g === 'glassF') return m.glass; if (g.startsWith('glass')) return m.glassR; if (g.startsWith('exh') || c === 'exhaust') return m.exh; if (g.startsWith('kit')) return c === 'gloss' ? m.black : m.trimExt; if (g.startsWith('plate')) return m.plate;
     if (g === 'WF' || g === 'WR') return c === 'caliper' ? m.cal : m.calm;
     if (g === 'seats' && c === 'metal') return m.trim;
     const map = src.map || null, at = (n, scale) => { if (!map) return m[n]; const key = n + 'M'; if (!m[key]) { map.anisotropy = maxAniso; m[key] = M.leather({ map, scale }); (this.mapped ||= {})[key] = n; } return m[key]; };
-    if (g === 'seats') return at('seat', 7); if (g === 'steer') return { chrome: m.ichrome, gloss: m.gloss, plastic: m.plastic, print: m.print, printr: m.printr }[c] || (c === 'screen' ? this.screenMat(src) : at('wheel', 9));
+    if (g === 'seats') return at('seat', 7); if (g === 'steer') return { crest: m.icrest, badge: m.ibadge, chrome: m.ichrome, gloss: m.gloss, plastic: m.plastic, print: m.print, printr: m.printr }[c] || (c === 'screen' ? this.screenMat(src) : at('wheel', 9));
     if (g === 'int') {
       if (c === 'screen') return this.screenMat(src);
       if (c === 'engine') return m.engine ||= new THREE.MeshStandardMaterial({ map: src.map, roughness: .4, metalness: .35 });

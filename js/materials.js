@@ -23,16 +23,18 @@ vec4 twill(vec2 uv){ float fade=clamp(1.6-max(fwidth(uv.x),fwidth(uv.y))*2.2,0.,
 vec4 forged(vec2 uv){ float best=9.; vec2 id=vec2(0.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),c=floor(uv)+g; vec2 o=vec2(h12(c),h12(c+7.3)); float an=h12(c+3.1)*6.283; vec2 d=g+o-fract(uv); d=mat2(cos(an),-sin(an),sin(an),cos(an))*d; float q=max(abs(d.x)*.55,abs(d.y)*1.5); if(q<best){best=q;id=c;} }
   float a=h12(id+1.7)*6.283; float fade=clamp(1.5-fwidth(uv.x)*1.5,0.,1.); return vec4(h12(id+5.5),cos(a)*.55,sin(a)*.55,fade); }`;
 
+/** Orientation of the nearest aluminium flake: jittered cells, so the grains are irregular instead of cubes. */
+const FLAKE = `vec3 flake(vec3 p){ vec3 b=floor(p-.5),id=vec3(.5); float m=9.; for(int i=0;i<8;i++){ vec3 c=b+vec3(float(i&1),float((i>>1)&1),float(i>>2)),h=h33(c),q=c+.5+(h-.5)*.95-p; float d=dot(q,q); if(d<m){ m=d; id=h; } } return fract(id*vec3(7.31,11.17,5.93)); }`;
 export function paint() {
   const u = { uFlake: uf(.5), uCol2: uf(new THREE.Color()), uPearl: uf(0), uCarb: uf(0), uDirt: uf(0) };
   const m = new P({ color: 0x888888, metalness: .5, roughness: .35, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1 });
   m.userData.u = u;
   return patch(m, { key: 'paint', uniforms: u,
-    head: `uniform float uFlake,uPearl,uCarb,uDirt; uniform vec3 uCol2; ${CARBON}`,
+    head: `uniform float uFlake,uPearl,uCarb,uDirt; uniform vec3 uCol2; ${CARBON} ${FLAKE}`,
     color: `vec4 cw=vec4(0.); if(uCarb>.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?34.:400.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.021),mix(vec3(.010),vec3(.045),cw.x),cw.w); }
       if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012); float fdv=abs(dot(normalize(vViewPosition),normalize(vNormal)));
       if(uPearl>0.) diffuseColor.rgb=mix(diffuseColor.rgb,uCol2,uPearl*pow(1.-fdv,1.6));
-      float sp=0.; vec3 fr=vec3(.5); if(uFlake>0.){ vec3 fp=vOPos*620.; float ff=clamp(1.7-length(fwidth(fp))*.9,0.,1.); fr=mix(vec3(.5),h33(floor(fp)),ff); vec3 fp2=vOPos*230.; float f2=clamp(1.7-length(fwidth(fp2))*.9,0.,1.); vec3 r2=h33(floor(fp2)); fr=mix(fr,r2,f2*step(.72,r2.z)*.6); sp=ff; }
+      vec3 fr=vec3(.5); vec3 fp=vOPos*2400.; float ff=clamp(1.7-length(fwidth(fp))*.9,0.,1.); if(uFlake>0.&&ff>0.) fr=mix(fr,flake(fp),ff); // .4 mm flakes, gone before they reach the pixel size
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.2,.17),uDirt*smoothstep(.75,.0,vOPos.y)*(.35+.65*fbm(vOPos.zy*9.))*.6);`,
     rough: `if(uCarb>.5) roughnessFactor=mix(.42,.30,cw.w); roughnessFactor=mix(roughnessFactor,.75,uDirt*smoothstep(.7,.0,vOPos.y)*.7);`,
     normal: `if(uCarb>.5){ normal=normalize(normal+(viewMatrix*vec4(0.,cw.z*.5,cw.y*.5,0.)).xyz*cw.w*.8); } else if(uFlake>0.) normal=normalize(normal+(fr-.5)*uFlake*.42);`,

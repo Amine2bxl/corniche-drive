@@ -29,7 +29,7 @@ export class Garage {
     this.floor = add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), fm, 0, 0, 0); this.floor.castShadow = false;
     // walls: back (-z) concrete panels, left (-x) wood slats, right (+x) & front glass onto the bay
     add(BX(w + .6, h, .3), conc, 0, h / 2, -d / 2 - .15); for (let i = 0; i < 4; i++) add(RB(4.225, h - .34, .05, .006), conc, -6.36 + i * 4.24, h / 2 + .02, -d / 2 + .03);
-    add(BX(.3, h, d), stone, -w / 2 - .15, h / 2, 0); const slat = RB(.055, h - .26, .062, .004), sl = new THREE.InstancedMesh(slat, wood, 118), mm = new THREE.Matrix4(); for (let i = 0; i < 118; i++) { mm.makeTranslation(-w / 2 + .06, h / 2, -d / 2 + .45 + i * .1); sl.setMatrixAt(i, mm); } sl.receiveShadow = sl.castShadow = true; g.add(sl);
+    add(BX(.3, h, d), stone, -w / 2 - .15, h / 2, 0); const slat = RB(.055, h - .26, .062, .004), sl = new THREE.InstancedMesh(slat, wood, 118), mm = new THREE.Matrix4(); for (let i = 0; i < 118; i++) { mm.makeTranslation(-w / 2 + .06, h / 2, -d / 2 + .45 + i * .1); sl.setMatrixAt(i, mm); } sl.receiveShadow = true; /* slats casting on themselves gave a moire of arcs in the spot shadow maps */ g.add(sl);
     add(BX(w + 1.6, .32, d + 2.2), plaster, 0, h + .16, .8); // roof slab with overhang
     const post = BX(.07, h, .14); for (let i = 0; i <= 6; i++) add(post, black, -w / 2 + i * w / 6, h / 2, d / 2); for (let i = 0; i <= 4; i++) add(BX(.14, h, .07), black, w / 2, h / 2, -d / 2 + i * d / 4);
     add(BX(w, .08, .16), black, 0, .04, d / 2); add(BX(w, .1, .16), black, 0, h - .05, d / 2); add(BX(.16, .08, d), black, w / 2, .04, 0); add(BX(.16, .1, d), black, w / 2, h - .05, 0);

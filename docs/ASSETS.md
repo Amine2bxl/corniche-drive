@@ -1,0 +1,38 @@
+# Fichiers 3D et textures
+
+## Organisation
+
+    assets/models/   voitures, garage, mains, circulation (.glb)
+    assets/tex/      matières (.webp)
+    assets/env/      ciels
+    assets/world/    relief, routes, bâtiments
+    tools/assets/    scripts qui fabriquent et allègent les modèles
+
+## Noms
+
+- Modèles : `voiture.glb`, version haute définition `voiture_hd.glb`, pièces ajoutées `voiture_cabin.glb`.
+- Pièces dans un modèle : `groupe|matière`, par exemple `int|chrome` ou `WF|caliper`. Le jeu choisit la matière d'après ce nom.
+- Textures : `nom_diff`, `nom_nor`, `nom_rough`, suffixe `_hd` pour la version 2K.
+
+## Formats et limites
+
+| Élément | Règle |
+|---|---|
+| Modèle | GLB, compression meshopt, positions quantifiées |
+| Axes | mètres, avant +Z, haut +Y, gauche +X |
+| Texture | WebP, côtés en puissance de deux, 4 096 au maximum |
+| Voiture standard | RS6 770 000 triangles, SVJ 520 000 |
+| Voiture haute définition | 1 250 000 triangles |
+| Pièces d'habitacle | 110 000 triangles |
+
+`tests/assets.test.mjs` vérifie ces règles.
+
+## Ajouter ou modifier un modèle
+
+1. Vérifier la licence. Refuser tout fichier sans licence claire.
+2. Préparer le modèle dans Blender avec les noms ci-dessus. `rs6_cabin.py` et `garage.py` montrent la méthode. Le dossier de travail est donné par la variable `ASSET_WORK`.
+3. Alléger avec `tools/assets/optimize.mjs`. Contrôler de près les petits emblèmes : l'allègement peut les détruire. `copy-mesh.mjs` les reprend depuis la version haute définition.
+4. Lancer `node tools/manifest.mjs`, puis les tests.
+5. Ajouter l'auteur et la licence dans les crédits du jeu.
+
+Les scripts d'allègement demandent `@gltf-transform/core`, `@gltf-transform/extensions`, `@gltf-transform/functions`, `meshoptimizer` et `sharp`. Les modèles sources complets ne sont pas dans le dépôt à cause de leur taille.
