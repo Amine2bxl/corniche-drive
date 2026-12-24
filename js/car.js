@@ -1,5 +1,5 @@
 // Car assembly: binds GLB parts to materials, applies a configuration, animates wheels/lights/steering/screens.
-import { THREE, G, Q, TX, maxAniso, loadGLB, clamp, lerp, damp, patch } from './core.js';
+import { THREE, G, Q, TX, maxAniso, loadGLB, clamp, lerp, damp, smooth, patch } from './core.js';
 import * as M from './materials.js';
 import { PAINTS, RIM_COL, RIMS, CALIPERS, TIRE_TXT, TRIM_EXT, LEATHER, TRIMS, BELTS, AMBIENT, EXH, TINT, PACKS, DEFAULT, byId } from './catalog.js';
 import { Cluster, PRINT } from './screens.js';
@@ -7,7 +7,7 @@ import { Cluster, PRINT } from './screens.js';
 export const SPEC = {
   rs6: { f: { x: .975, y: .369, z: 1.575, R: .300, T: .369, W: .285 }, r: { x: .975, y: .369, z: -1.352, R: .300, T: .369, W: .285 }, disc: .212, discX: .905,
     eye: [.372, 1.150, .035], look: [.355, .985, 1.4], hood: [0, 1.17, 1.42], wheelR: .183, wheelN: [0, .383, -.924], pivot: [.375, .944, .502], cab: { a: [.74, .935, 1.33], c: [.43, -1.9, 1.1, .32] }, len: 4.995, wid: 1.96, hgt: 1.48, seatShoulder: [[.55, 1.02, -.16], [.19, 1.02, -.16]], exh: [[.66, .33, -2.42], [-.66, .33, -2.42]] },
-  svj: { f: { x: 1.05, y: .3235, z: 1.212, R: .270, T: .3235, W: .265 }, r: { x: 1.045, y: .356, z: -1.452, R: .300, T: .356, W: .355 }, disc: .202, discX: .955,
+  svj: { f: { x: .980, y: .3235, z: 1.212, R: .270, T: .3235, W: .265 }, r: { x: 1.006, y: .356, z: -1.452, R: .300, T: .356, W: .355 }, disc: .202, discX: .871,
     eye: [.372, .900, .015], look: [.35, .805, 1.4], hood: [0, .97, 1.45], wheelR: .177, wheelN: [.028, .224, -.974], pivot: [.380, .812, .391], cab: { a: [.72, .72, 1.075], c: [.42, -.42, 1.25, .18] }, len: 4.943, wid: 2.098, hgt: 1.136, seatShoulder: [[.55, .80, -.24], [.19, .80, -.24]], exh: [[.17, .60, -2.40], [-.17, .60, -2.40]] },
 };
 const lib = {};
@@ -37,7 +37,7 @@ export class Car {
       let b = null, w = 0; for (const o of steer) { o.geometry.computeBoundingBox(); const g = o.geometry.boundingBox, hx = (g.max.x - g.min.x) / 2 * o.scale.x; if (hx > w) { w = hx; b = o; } } const g = b.geometry.boundingBox, hz = (g.max.z - g.min.z) / 2 * b.scale.z, n = new V3(0, 1, 0).applyQuaternion(b.userData.q0).normalize(), up = new V3(0, 1, 0); up.addScaledVector(n, -up.dot(n)).normalize(); this.rim = { n, up, R: w - .0165, c: g.getCenter(new V3()).multiply(b.scale).applyQuaternion(b.quaternion).add(b.position).addScaledVector(up, -(w - hz)) }; for (const o of steer) o.userData.p0 = o.position.clone(); }
     this.paddleSetup(); this.wheels = []; this.buildCorners();
     const pr = lib.proxy.scene.getObjectByName('sh_' + type), sm = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); pr.updateMatrixWorld(true); const sh = new THREE.Mesh(pr.geometry, sm); pr.matrixWorld.decompose(sh.position, sh.quaternion, sh.scale); sh.castShadow = true; sh.name = 'shadowproxy'; sh.renderOrder = -5; const dm = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); dm.polygonOffset = true; dm.polygonOffsetFactor = 2; dm.polygonOffsetUnits = 400; sh.customDepthMaterial = dm; this.body.add(sh);
-    for (const w of this.wheels) { const c = new THREE.Mesh(new THREE.CylinderGeometry(w.a.T * .985, w.a.T * .985, w.a.W * .9, 28).rotateZ(Math.PI / 2), sm); c.position.x = (w.left ? -1 : 1) * w.a.W * .52; c.castShadow = true; c.name = 'shadowproxy'; c.customDepthMaterial = dm; w.steer.add(c); }
+    for (const w of this.wheels) { const c = new THREE.Mesh(new THREE.CylinderGeometry(w.a.T * .96, w.a.T * .96, w.a.W * .74, 28).rotateZ(Math.PI / 2), sm); c.position.x = (w.left ? -1 : 1) * w.a.W * .57; /* well inside the tyre: any closer and the sidewall shadows itself in a ragged ring */ c.castShadow = true; c.name = 'shadowproxy'; c.customDepthMaterial = dm; w.steer.add(c); }
     if (type === 'rs6') this.mats.li.userData.u.uSpan.value.set(.5, .95); this.cluster = new Cluster(type); this.applyScreens();
     this.mirrorSetup(); this.sideSetup();
     this.ambient = new THREE.Color();
@@ -104,8 +104,11 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
       // tyre: remap radii so the bead meets the rim
       const w = { ax, left, a, hub, steer, spin, face, rim: null }; const rin = a.R / a.T;
       for (const o of this.rimSrc.tire) { const g = o.geometry.clone(), p = g.attributes.position, n = p.count, arr = new Float32Array(n * 3); const let_ = keyOf(o).endsWith('letter'); const v = new V3();
-        for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const r = Math.hypot(v.y, v.z), r2 = lerp(rin - .012, 1, clamp((r - .835) / .165, 0, 1)), k = r2 / r * a.T; arr[i * 3] = v.x * (let_ ? a.T * .62 : a.W / .977) + (let_ ? .002 : 0); arr[i * 3 + 1] = v.y * k; arr[i * 3 + 2] = v.z * k; }
-        g.setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, let_ ? this.mats.letter : this.mats.tire); m.receiveShadow = true; if (let_) { m.renderOrder = 2; w.letter = m; } face.add(m); }
+        for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const r = Math.hypot(v.y, v.z), r2 = lerp(rin - .012, 1, clamp((r - .835) / .165, 0, 1)), k = r2 / r * a.T; arr[i * 3] = v.x * (let_ ? a.T * .62 : a.W / .977) + (let_ ? .002 : 0); arr[i * 3 + 1] = v.y * k; arr[i * 3 + 2] = v.z * k * (let_ ? -1 : 1); } /* the lettering reads backwards in the source: mirror it, faces included */
+        if (let_) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const q = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = q; } }
+        g.setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, let_ ? this.mats.letter : this.mats.tire); m.receiveShadow = true; if (let_) { m.renderOrder = 2; w.letter = m; } face.add(m);
+        if (let_) { // the source tyre has no outer sidewall under the lettering, only a hole: close it with rubber of the same shape, tucked under the tread edge
+          const q = g.clone(), a2 = q.attributes.position.array; for (let i = 0; i < a2.length; i += 3) { const r = Math.hypot(a2[i + 1], a2[i + 2]) / a.T, k = 1 + .012 * smooth(.905, .925, r); a2[i] -= .0026 + .002 * smooth(.905, .925, r); a2[i + 1] *= k; a2[i + 2] *= k; } const wall = new THREE.Mesh(q, this.mats.tire); wall.receiveShadow = true; face.add(wall); } }
       const hot = w.disc = M.hard({ color: 0x4a4b4e, metal: .85, rough: .42 }), brake = new THREE.Group(); if (!left) brake.rotation.y = Math.PI; spin.add(brake);
       for (const o of this.rimSrc.disc) { const m = new THREE.Mesh(o.geometry, keyOf(o).endsWith('hat') ? this.mats.hat : hot); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld).premultiply(new THREE.Matrix4().makeScale(s.disc * .55, s.disc, s.disc)).premultiply(new THREE.Matrix4().makeTranslation(s.discX - a.x, 0, 0)); brake.add(m); }
       this.wheels.push(w);
@@ -130,7 +133,7 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
     M.setHard(m.trimExt, byId(TRIM_EXT, cfg.trimExt), hex); if (cfg.trimExt === 'body') { m.trimExt.metalness = m.paint.metalness; m.trimExt.roughness = m.paint.roughness; m.trimExt.clearcoat = m.paint.clearcoat; m.trimExt.clearcoatRoughness = m.paint.clearcoatRoughness; }
     M.setHard(m.badge, cfg.badge === 'chrome' ? { c: '#b9bcc0', m: 1, r: .12 } : { c: '#0b0b0c', m: .4, r: .2 }, hex);
     M.setHard(m.rimMain, byId(RIM_COL, cfg.rimMain), hex); M.setHard(m.rimAcc, byId(RIM_COL, cfg.rimAcc), hex); if (cfg.rim === 'bbs' && cfg.rimAcc === cfg.rimMain) M.setHard(m.rimAcc, byId(RIM_COL, 'poli'), hex);
-    M.setHard(m.cal, byId(CALIPERS, cfg.caliper), hex); const tt = byId(TIRE_TXT, cfg.tire); if (tt.c) m.letter.color.set(tt.c); for (const w of this.wheels) w.letter.visible = !!tt.c;
+    M.setHard(m.cal, byId(CALIPERS, cfg.caliper), hex); const tt = byId(TIRE_TXT, cfg.tire); m.letter.color.set(tt.c || '#2b2b2c'); m.letter.roughness = tt.c ? .7 : .45; /* no colour: the same marks, moulded in black */
     M.setHard(m.exh, byId(EXH, cfg.exh), hex); m.glassR.opacity = byId(TINT, cfg.tint).v; m.glass.opacity = .16;
     this.setRim(cfg.rim);
     const L = byId(LEATHER, cfg.leather).c, A = byId(LEATHER, cfg.accent).c, S = byId(LEATHER, cfg.stitch).c; const L2 = (mat, hexc, mode) => mat && M.setLeather(mat, hexc, S, A, mode);

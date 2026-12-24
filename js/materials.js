@@ -121,6 +121,6 @@ export function indicator() {
   return patch(m, { key: 'indicator', uniforms: u, head: 'uniform vec2 uSide,uSpan; uniform float uSweep;', emissive: 'totalEmissiveRadiance*=(vOPos.x>0.?uSide.x:uSide.y)*(1.-smoothstep(-.04,.04,(abs(vOPos.x)-uSpan.x)/(uSpan.y-uSpan.x)-uSweep*1.08));' });
 }
 export function rubber() {
-  return patch(new THREE.MeshStandardMaterial({ color: 0x1c1c1d, roughness: .86 }), { key: 'rubber', lamps: 1, color: `{ float r=length(vOPos.yz); float side=smoothstep(.985,.96,r); float gr=vn(vec2(atan(vOPos.y,vOPos.z)*220.,vOPos.x*90.)); diffuseColor.rgb*=mix(.75+.5*gr,1.,side); diffuseColor.rgb+=vec3(.012)*smoothstep(.96,1.,r)*vn(vOPos.yz*30.); }` });
+  return patch(new THREE.MeshStandardMaterial({ color: 0x171718, roughness: .8 }), { key: 'rubber', lamps: 1, color: `{ float side=smoothstep(.35,.7,abs(normalize(vONor).x)); float gr=vn(vec2(atan(vOPos.y,vOPos.z)*220.,vOPos.x*260.)), du=vn(vec2(atan(vOPos.y,vOPos.z)*9.,vOPos.x*30.)); diffuseColor.rgb*=mix(.8+.5*gr,.92+.16*du,side); diffuseColor.rgb+=vec3(.010,.0095,.0085)*(1.-side)*du; /* tread: grain and road dust, sidewall: plain rubber */ }` });
 }
 export const cache = {};
