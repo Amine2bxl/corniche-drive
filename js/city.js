@@ -3,6 +3,7 @@ import { THREE, TX, patch, rng, clamp } from './core.js';
 import { LAMP, STEP } from './road.js';
 import { TYPE, KIND, grid, plan, level, byte, facadeMaterial } from './facade.js';
 import { Geo, PROF, Pieces, mitres, sweep } from './ornament.js';
+import { streetKinds, furnish } from './street.js';
 
 /** sRGB swatches to linear, greyed by k: sun-bleached paint is far less vivid than a colour card. */
 const lin = (l, k = 0) => l.map((c) => { const v = c.map((x) => x ** 2.2), g = v[0] * .3 + v[1] * .55 + v[2] * .15; return v.map((x) => x + (g - x) * k); });
@@ -30,9 +31,9 @@ class RoadGrid {
 }
 
 export class City {
-  constructor(R, bbuf, vbuf, T) {
+  constructor(R, bbuf, vbuf, T, { street, cars, carMat, trees }) {
     this.R = R; this.T = T; this.group = new THREE.Group(); this.group.name = 'city'; this.boxes = []; this.pieces = new Pieces(); this.roads = new RoadGrid(R); this.P = {}; this.cells = new Map(); this.sd = 1;
-    const L = this.list = this.read(new Float32Array(bbuf), new Int16Array(vbuf)); this.index(L); R.setFronts(this.fronts(L)); for (const b of L) this.raise(b);
+    const L = this.list = this.read(new Float32Array(bbuf), new Int16Array(vbuf)); this.index(L); R.setFronts(this.fronts(L)); streetKinds(this.pieces, street, cars, carMat); for (const b of L) this.raise(b); this.plants = furnish(R, this.pieces, trees);
     const fm = facadeMaterial(), rm = roofMaterial(), tm = trimMaterial(); for (const c of this.cells.values()) { this.group.add(wallMesh(c.w, fm)); if (c.r.i.length) this.group.add(c.r.build(rm, 'roof')); if (c.t.i.length) this.group.add(c.t.build(tm, 'trim')); }
     this.group.add(this.pieces.build()); this.cells = null;
   }
@@ -52,6 +53,8 @@ export class City {
   }
   /** Ground at a point: the road verge where there is one, the terrain elsewhere. */
   ground(x, z, k) { const { R, P, T } = this; if (k >= 0) { R.project(x, z, k, P); if (!P.tun && Math.abs(P.lat) - P.w / 2 < 16.5) return R.surf(P); } return T.h(x, z); }
+  /** Is the point under a building? */
+  covers(x, z) { return this.neighbour(null, x, z) > -1e8; }
   cell(x, z) { const k = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL); let c = this.cells.get(k); if (!c) this.cells.set(k, c = { w: { p: [], n: [], u: [], f: [], e: [], k: [], c: [], d: [], i: [] }, r: new Geo(), t: new Geo() }); return c; }
 
   raise(b) {
@@ -82,7 +85,7 @@ export class City {
           if (o.k === KIND.french && f >= 0 && w.face > -.1 && !(long && f === 0)) { const d = ty === 1 ? .62 : .95, bal = ty === 0 || (f < 2 ? b2 < .72 : b2 < .4); if (bal && room(d, y0)) this.balcony(put, w, u, y0, Math.min(bw - .25, hw * 2 + (ty === 1 ? .7 : 1.3)), d, ty === 1 && va > .72 && f === 0 ? 'stone' : 'iron', trim, 0); else { put('iron', u, y0 + .02, .06, hw * 2, 1, .35, IRON); put('railfar', u, y0 + .02, .07, hw * 2, 1, .28, IRON); } } }
         if (o.k === KIND.shop && w.face > -.1) { const sw = bw * .92, r = byte(o.h, 4), h = Math.min(.46, sw / 6); if (r < .75) put('sign', u, 3.02, .02, sw, h, .09, [((o.h >>> 9) & 15) / 255, 0, 0]); if (b2 < .52 && b3 >= .13 && room(1.1, 2.4)) put('awning', u, 2.32, .06, sw, .72, 1.25, cloth); }
         if (o.k === KIND.ribbon) put('sill', u, y - .07, 0, hw * 2 + .1, .07, .12, CONC);
-        if (ty === TYPE.punched && f >= 0 && b2 > .84) put('box', u + (hw + .02) * .3, y - .72, .06, .84, .58, .30, [.70, .70, .68]); } }
+        if (ty === TYPE.punched && f >= 0 && b2 > .84) put('ac', u + hw * .3, y - .98, .24, 1, 1, 1, [1, 1, 1]); } }
     if (ty < 2) { for (const u of w.L > 14 ? [.25, w.L - .25] : sd & 1 ? [.25] : [w.L - .25]) { const e = ge(u / w.L) + .02; if (H - e > 3) put('pipe', u, e, .07, .085, H - e - (ty === 1 ? .9 : .1), .085, va < .5 ? [.30, .29, .27] : trim.map((v) => v * .8)); } }
     if (ty === TYPE.belle) { const n = Math.floor(w.L / .62); for (let i = 0; i < n; i++) put('bracket', (i + .5) * w.L / n, H - .80, .09, .13, .36, .30, trim); }
   }
