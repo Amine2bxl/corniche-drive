@@ -7,12 +7,13 @@ export { THREE };
 
 // pix: internal render budget in megapixels; out: ceiling of the image sent to the screen (8.3 = 4K).
 // The temporal pass rebuilds the full output size, so pix can sit below it without visible pixels.
+// ssr: steps of the reflection march, cs: contact shadows, vol: scattered light.
 export const QUALITY = {
-  low:    { name: 'Performance', pix: .95, out: 2.1, msaa: 0, shadow: 1024, ao: 0, cube: 0,  veg: .35, dist: .6, bloom: 1, ortho: 'lo', reflect: 0 },
-  medium: { name: 'Équilibré',   pix: 2.1, out: 3.7, msaa: 0, shadow: 2048, ao: 1, cube: 64, veg: .65, dist: .8, bloom: 1, ortho: 'lo', reflect: 1, refl: .6 },
-  high:   { name: 'Élevé',       pix: 3.7, out: 8.3, msaa: 2, shadow: 2048, ao: 1, cube: 128, veg: 1, dist: 1, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1 },
-  ultra:  { name: 'Ultra 4K',    pix: 8.3, out: 8.3, msaa: 2, shadow: 4096, ao: 1, cube: 256, veg: 1, dist: 1.3, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1 },
-  cine:   { name: 'Cinéma 4K',   pix: 8.3, out: 8.3, msaa: 4, shadow: 4096, ao: 1, cube: 512, veg: 1, dist: 1.6, bloom: 1, ortho: 'hi', reflect: 1, refl: 1, hd: 1, fixed: 1 },
+  low:    { name: 'Performance', pix: .95, out: 2.1, msaa: 0, shadow: 1024, ao: 0, cube: 0,  veg: .35, dist: .6, bloom: 1, ortho: 'lo', reflect: 0, ssr: 0, cs: 0, vol: 0 },
+  medium: { name: 'Moyen',       pix: 2.1, out: 3.7, msaa: 0, shadow: 2048, ao: 1, cube: 64, veg: .65, dist: .8, bloom: 1, ortho: 'lo', reflect: 1, refl: .6, ssr: 16, cs: 1, vol: 0 },
+  high:   { name: 'Élevé',       pix: 3.7, out: 8.3, msaa: 2, shadow: 2048, ao: 1, cube: 128, veg: 1, dist: 1, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1, ssr: 26, cs: 1, vol: 1 },
+  ultra:  { name: 'Ultra réaliste', pix: 8.3, out: 8.3, msaa: 2, shadow: 4096, ao: 1, cube: 256, veg: 1, dist: 1.3, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1, ssr: 40, cs: 1, vol: 1 },
+  cine:   { name: 'Cinéma, images fixes', pix: 8.3, out: 8.3, msaa: 4, shadow: 4096, ao: 1, cube: 512, veg: 1, dist: 1.6, bloom: 1, ortho: 'hi', reflect: 1, refl: 1, hd: 1, fixed: 1, ssr: 64, cs: 1, vol: 1 },
 };
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
 export const save = (k, v) => { try { store?.setItem('drive.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
@@ -28,13 +29,19 @@ export const G = {
   uHead: { value: 0 }, uFrame: { value: 0 },
   // cabin openings in car space: A = half width, belt line, roof; C = windscreen header z, rear z, front z, floor
   uCarInv: { value: new THREE.Matrix4() }, uCabA: { value: new THREE.Vector3(.74, .93, 1.33) }, uCabC: { value: new THREE.Vector4(.43, -1.9, 1.1, .32) }, uAmb: { value: new THREE.Color(0, 0, 0) },
+  // street or tunnel lamps closest to the car (world position, strength), their colour, and the light its rear lamps throw on the road
+  uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uLampCol: { value: new THREE.Color(1, .72, .42) }, uTail: { value: 0 },
 };
+/** Direct light of the nearest lamps on a physical material: moving highlights on paint, glass and metal at night. Needs the `lamps` flag of patch(). */
+const LAMPLIGHT = { head: 'uniform vec4 uLamps[6]; uniform vec3 uLampCol;', after: `for(int i=0;i<6;i++){ if(uLamps[i].w<=0.) continue; vec3 ld=uLamps[i].xyz-vWPos; float lq=dot(ld,ld); directLight.color=uLampCol*uLamps[i].w/(lq+.3); directLight.direction=normalize((viewMatrix*vec4(ld,0.)).xyz); RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); }` };
 
 // ---- global shader chunk overrides: aerial perspective instead of plain fog
 const C = THREE.ShaderChunk;
 // The soft shadow filter turns its sample disk by a fixed per-pixel noise, which stays on screen as a dot pattern.
 // Shift it with the sub-pixel camera jitter (it lives in the projection) so the temporal pass averages it out.
 { const from = 'interleavedGradientNoise( gl_FragCoord.xy ) * PI2', k = C.shadowmap_pars_fragment; if (!k.includes(from)) console.warn('Shadow filter changed in three.js: temporal shadow noise is off'); C.shadowmap_pars_fragment = '#ifndef USE_TRANSMISSION\nuniform mat4 projectionMatrix;\n#endif\n' + k.replaceAll(from, '( interleavedGradientNoise( gl_FragCoord.xy ) + fract( projectionMatrix[ 2 ][ 0 ] * 91733. + projectionMatrix[ 2 ][ 1 ] * 37171. ) ) * PI2'); }
+// The sun glancing off a window can reach tens of thousands. One such pixel in the live reflection map would light the whole car, so cap it where bloom already saturates.
+C.opaque_fragment += '\ngl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 64. ) );\n';
 C.fog_pars_vertex = `#ifdef USE_FOG
 varying vec3 vFogV;
 #endif`;
@@ -85,6 +92,7 @@ float cabVis(vec3 p,vec3 r,float s){ r+=vec3(1e-4); vec3 q=vec3(r.x>0.?uCabA.x:-
 };
 export function patch(mat, o) {
   if (o.cabin) { (o.uniforms ||= {}).uIn ||= { value: 0 }; o.head = (o.head || '') + CABIN.head; o.after = (o.after || '') + CABIN.after; }
+  if (o.lamps) { o.head = (o.head || '') + LAMPLIGHT.head; o.after = (o.cabin ? LAMPLIGHT.after.replace('if(uLamps[i].w<=0.)', 'if(uLamps[i].w<=0.||uIn>.5)') : LAMPLIGHT.after) + (o.after || ''); }
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, o.uniforms || {});
     s.vertexShader = s.vertexShader

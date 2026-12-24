@@ -6,6 +6,7 @@ import { FX } from './fx.js';
 import { Controls } from './controls.js';
 import { Rig, CAMS } from './cameras.js';
 import { Easy, laneHelp } from './sim/easy.js';
+import { LAMP } from './road.js';
 export { CAMS };
 const V = THREE.Vector3;
 export const SPOTS = [{ id: 'port', n: 'Port Hercule', s: 1440 }, { id: 'casino', n: 'Monte-Carlo', s: 40 }, { id: 'corniche', n: 'Basse Corniche', s: 5250 }, { id: 'eze', n: 'Èze', s: 11950 }, { id: 'grande', n: 'Grande Corniche', s: 13700 }, { id: 'turbie', n: 'La Turbie', s: 15700 }, { id: 'descente', n: 'Descente sur Monaco', s: 20050 }];
@@ -22,7 +23,7 @@ export class Drive {
   }
   /** Same car, same engine state, another place. */
   move(s, dir = 1) { const v = this.v, u = this.app.world.terrain.u; v.wet = G.uWet.value > .3 ? 1 : 0; this.dir = this.pd = dir; v.place(s, 1.9, dir); this.traffic.reset(s); this.fx.clear(); this.wheelA = 0; this.rig.snap = true; u.uTc.value = this.R.tunnelPath(v.P.i, this.pd, u.uTn.value); this.sync(0); this.camera(0, true); }
-  end() { this.group.visible = false; this.app.world.terrain.u.uTc.value = 0; const c = this.car; if (!c) return; c.body.remove(this.spot, this.spot.target); c.root.remove(this.fx.decal); c.body.rotation.set(0, 0, 0); c.body.position.y = -(c.cfg.height || 0) / 100; c.setSteer(0); c.wheels.forEach((w) => { w.hub.position.y = w.a.y; w.steer.rotation.y = 0; }); Object.assign(c.lights, { low: 0, brake: 0, left: 0, right: 0, rev: 0, high: 0, drl: 1 }); this.ctl.reset(); }
+  end() { this.group.visible = false; for (const a of G.uLamps.value) a.w = 0; G.uTail.value = 0; this.app.world.terrain.u.uTc.value = 0; const c = this.car; if (!c) return; c.body.remove(this.spot, this.spot.target); c.root.remove(this.fx.decal); c.body.rotation.set(0, 0, 0); c.body.position.y = -(c.cfg.height || 0) / 100; c.setSteer(0); c.wheels.forEach((w) => { w.hub.position.y = w.a.y; w.steer.rotation.y = 0; }); Object.assign(c.lights, { low: 0, brake: 0, left: 0, right: 0, rev: 0, high: 0, drl: 1 }); this.ctl.reset(); }
   say(t, ms) { this.app.ui?.toast(t, ms); }
   /** Buttons and paddles. Every refusal says why. */
   commands(inp) {
@@ -58,7 +59,14 @@ export class Drive {
     c.wheels.forEach((w, i) => { const lx = i < 2 ? D.a : -(D.L - D.a), ly = (i % 2 ? -1 : 1) * D.tw / 2; const pl = o3.y + Math.sin(o3.np) * lx + Math.sin(o3.nr) * ly; w.hub.position.y = damp(w.hub.position.y, w.a.y + clamp(v.wh[i] - pl, -.06, .06), 40, dt); w.steer.rotation.y = i < 2 ? o3.steer : o3.steerR; w.spin.rotation.x = (w.spin.rotation.x + o3.w[i] * dt) % (Math.PI * 2); });
     const tgt = 2.9 * Math.tanh(o3.steer * D.str / 2.9); this.wheelA = damp(this.wheelA, tgt, 15, dt || 1); /* true ratio around the centre, held under half a turn at full lock: a stick goes from side to side far faster than two hands */ c.setSteer(this.wheelA); r.updateMatrixWorld(true); this.app.arms.update(dt || .016, this.wheelA); this.box.inv.copy(c.body.matrixWorld).invert().premultiply(this.off); G.uCarPos.value.copy(r.position); G.uCarDir.value.set(sn, 0, cs);
     const night = G.uNight.value, live = v.engine.live; this.autoLight = live && (night > .3 || !!v.P.tun || G.uWet.value > .3); const on = this.lightsOn ?? this.autoLight; const L = c.lights; L.drl = damp(L.drl, live ? 1 : 0, 9, dt || 1); L.low = damp(L.low, on ? 1 : 0, 12, dt || 1); this.ctl.step(dt, L, { kw: v.engine.running ? (this.powerNow || 0) * .7355 : 0, speed: v.speed, on: L.low, tank: c.type === 'rs6' ? 73 : 85 }); L.brake = v.brake > .03 || v.lc.holding ? 1 : 0; L.rev = v.sel === 'R' && live ? 1 : 0; c.updateLights(Math.max(night, v.P.tun ? .6 : 0)); this.spot.intensity = L.low * (night > .3 || v.P.tun ? 1350 : 160) * (1 + L.high * 1.9); this.spot.angle = .50 + L.high * .08; this.spot.distance = 120 + L.high * 170; this.spot.target.position.y = -.6 + L.high * .75; this.spot.visible = true;
+    this.lamps(night, L);
     if (this.t - (this.st ?? -9) > .5 || this.t < (this.st || 0)) { this.st = this.t; this.street = this.R.place(v.P.i); } c.cluster.update(dt, this.instruments(dt));
+  }
+  /** The six lamps nearest to the car, where the road draws them: posts alternate sides every 26 m, tunnel lights hang in two rows every 8 m. */
+  lamps(night, L) {
+    const R = this.R, v = this.v, P = v.P, A = G.uLamps.value, tun = !!P.tun, q = this._lp ||= new V(); G.uTail.value = (L.low * .10 * Math.max(night, tun ? .6 : 0) + L.brake * .9) * lerp(.35, 1, Math.max(night, G.uWet.value * .5, tun ? .8 : 0)); G.uLampCol.value.setRGB(1, tun ? .80 : .72, tun ? .55 : .42);
+    for (let i = 0; i < 6; i++) { const a = A[i]; if (tun) { const n = Math.floor(P.s / 8) + (i >> 1) - 1; R.pos(n * 8 + 4, i & 1 ? 2.4 : -2.4, q); a.set(q.x, q.y + 4.6, q.z, 40); } else { const n = Math.floor(P.s / LAMP + .5) + i - 3 + (this.pd > 0 ? 1 : 0), j = R.i(Math.round(n * LAMP / 2)); R.pos(n * LAMP, (((n % 2) + 2) % 2 ? 1 : -1) * (R.w[j] / 2 + .6), q); a.set(q.x, q.y + 3.75, q.z, night > .3 && !R.tun[j] ? 107 * G.uNight.value * R.urb[j] : 0); } }
+    const m = this.car.mats.plate; m.emissive.setRGB(1, .96, .9); if (m.map && m.emissiveMap !== m.map) { m.emissiveMap = m.map; m.needsUpdate = true; } m.emissiveIntensity = L.low * .10 * night;
   }
   effects(dt, inp) {
     const v = this.v, c = this.car, fx = this.fx, r = c.root; const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw); let mx = 0; const p = this._p ||= new V(); const wet = G.uWet.value;
@@ -71,6 +79,12 @@ export class Drive {
     const lit = lerp(.55, .05, night); fx.update(dt, [sc.r * .05 + lit, sc.g * .05 + lit, sc.b * .05 + lit]);
    
     this.app.input.rumble(clamp(mx * .5 + v.rough * .25 * smooth(2, 15, v.speed) + v.scrape * .7, 0, 1), clamp(mx * .6 + (v.abs ? .5 : 0) + (v.limiter ? .5 : 0) + inp.throttle * .06, 0, 1));
+  }
+  /** What the image needs to know about the car: lamps in body space, hot gas at the tips, spin of each wheel. */
+  lens() {
+    const c = this.car, v = this.v, L = c.lights, o = this.lx ||= { inv: new THREE.Matrix4(), lamp: new V(), lampC: new V(1, .98, .93), heat: [new THREE.Vector4(), new THREE.Vector4()], wheels: [0, 1, 2, 3].map(() => ({ m: new THREE.Matrix4(), w: 0, R: 0, W: 0 })) }, night = Math.max(G.uNight.value, v.P.tun ? .55 : 0);
+    o.inv.copy(c.body.matrixWorld).invert(); o.lamp.set(c.type === 'rs6' ? .70 : .76, c.type === 'rs6' ? .70 : .60, c.spec.f.z + .62); o.low = L.low; o.high = L.high; o.tun = !!v.P.tun; o.haze = night * (.55 + 2.4 * G.uWet.value + (v.P.tun ? .3 : 0)); const e = v.engine, hot = e.running ? clamp(.22 + v.rpm / v.D.red * .5 + v.throttle * .55, 0, 1) * smooth(26, 3, v.speed) : 0;
+    const x = c.exhPos || c.spec.exh; o.heat.forEach((h, i) => { const p = x[i === 0 ? 0 : x.length - 1]; const q = this._hp ||= new V(); q.set(p[0], p[1] + .05, p[2] - .22).applyMatrix4(c.body.matrixWorld); h.set(q.x, q.y, q.z, hot); }); c.wheels.forEach((w, i) => { const q = o.wheels[i]; q.m.copy(w.steer.matrixWorld); q.w = v.view.w[i]; q.R = w.a.T * 1.01; q.W = w.a.W * .62; }); return o;
   }
   bang(k) { this.app.audio.pop(k); const c = this.car, p = new V(), d = new V(0, .12, -1).transformDirection(c.body.matrixWorld); if (!this.rig.inside && this.camId !== 'hood') for (const e of c.exhPos || c.spec.exh) { if (Math.random() < .75) { p.set(...e).applyMatrix4(c.body.matrixWorld); this.fx.fire(p, d, k); } } }
   sound(dt, inp) {

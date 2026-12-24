@@ -73,7 +73,7 @@ export const PACKS = {
 export const DEFAULT = {
   rs6: { car: 'rs6', pack: 'stock', paint: 'nardo', custom: null, finish: null, rim: 'rs', rimMain: 'noir', rimAcc: 'noir', rimSize: 1, caliper: 'rouge', tire: 'off', trimExt: 'noir', roof: 'body', mirrors: 'noir', badge: 'noir', tint: 'usine', exh: 'noir', height: 0,
     leather: 'noir', accent: 'rouge', stitch: 'rouge', seat: 'nid', trim: 'carbone', belts: 'noir', ambient: 'rouge', wheel: 'noir', plate: 'RS6 MC', drl: 'blanc' },
-  svj: { car: 'svj', pack: 'stock', paint: 'alceo', custom: null, finish: null, rim: 'leirion', rimMain: 'noir', rimAcc: 'noir', rimSize: 1, caliper: 'vert', tire: 'blanc', trimExt: 'carbmat', roof: 'body', mirrors: 'carbone', badge: 'noir', tint: 'clair', exh: 'titane', height: 0,
+  svj: { car: 'svj', pack: 'stock', paint: 'mantis', custom: null, finish: null, rim: 'leirion', rimMain: 'noir', rimAcc: 'noir', rimSize: 1, caliper: 'vert', tire: 'blanc', trimExt: 'carbmat', roof: 'body', mirrors: 'carbone', badge: 'noir', tint: 'clair', exh: 'titane', height: 0,
     leather: 'noir', accent: 'vert', stitch: 'vert', seat: 'losange', trim: 'carbone', belts: 'vert', ambient: 'vert', wheel: 'noir', plate: 'SVJ 63', drl: 'blanc' },
 };
 export const byId = (l, id) => l.find((x) => x.id === id) || l[0];
