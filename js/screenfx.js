@@ -30,5 +30,5 @@ export const volume = (mk, DEPTH, rev, uPI) => mk(`varying vec2 vUv; uniform vec
 
 /** Scene + reflections + scattered light, before the temporal pass so that the noise of both is averaged out. */
 export const merge = (mk) => mk(`varying vec2 vUv; uniform sampler2D tC,tS,tV; uniform vec2 uH; uniform float uS,uV;
-  void main(){ vec4 c=texelFetch(tC,ivec2(gl_FragCoord.xy),0); vec3 o=c.rgb; float g=1.-c.a; if(uS>.5&&g>.02){ float r=.8+3.2*(1.-g); vec4 s=texture2D(tS,vUv)*2.; s+=texture2D(tS,vUv+vec2(r,.35)*uH)+texture2D(tS,vUv-vec2(r,.35)*uH)+texture2D(tS,vUv+vec2(-.35,r)*uH)+texture2D(tS,vUv-vec2(-.35,r)*uH); s/=6.; o=o*(1.-s.a)+s.rgb; } if(uV>.5) o+=texture2D(tV,vUv).rgb; gl_FragColor=vec4(o,1.); }`,
+  void main(){ vec4 c=texelFetch(tC,ivec2(gl_FragCoord.xy),0); vec3 o=c.rgb; float g=1.-c.a; if(uS>.5&&g>.02){ float r=1.+2.4*(1.-g); vec4 s=vec4(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture2D(tS,vUv+vec2(x,y)*r*uH); s/=9.; /* three by three: the period over which the sampling noise averages out */ o=o*(1.-s.a)+s.rgb; } if(uV>.5) o+=texture2D(tV,vUv).rgb; gl_FragColor=vec4(o,1.); }`,
   { tC: u(null), tS: u(null), tV: u(null), uH: u(new V2()), uS: u(0), uV: u(0) });

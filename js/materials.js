@@ -104,11 +104,11 @@ export function setLeather(m, hex, stitch, accent, mode) {
 export function glass(o = {}) {
   const m = new P({ color: o.color || 0x050607, metalness: 0, roughness: o.rough ?? .02, transparent: true, opacity: o.opacity ?? .35, envMapIntensity: 1, side: o.side ?? THREE.FrontSide, depthWrite: false });
   m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-  const u = { uRain: uf(0) }; m.userData.u = u;
+  const u = { uRain: uf(0), uSeat: uf(0) }; m.userData.u = u; // uSeat: 1 when looking out from the seat. A pane then mirrors the dark cabin, not the sky; only the drops on it still catch the light.
   return patch(m, { key: 'glass' + (o.rain ? 'R' : ''), lamps: 1, uniforms: u,
-    head: 'uniform float uRain;', 
-    normal: o.rain ? `if(uRain>0.){ vec2 q=vOPos.xy*vec2(1.,1.)*55.; vec2 c=floor(q); float r=h12(c+floor(uTime*.4+h12(c)*9.)); vec2 f=fract(q)-.5-(vec2(h12(c+3.),h12(c+5.))-.5)*.6; float d=length(f); float s=smoothstep(.24,.1,d)*step(1.-uRain*.6,r); normal=normalize(normal+vec3(f*s*3.,0.)); }` : '',
-    out: `vec3 gsp=totalSpecular; float gf=pow(1.-saturate(abs(dot(normal,normalize(vViewPosition)))),4.); float ga=mix(diffuseColor.a,1.,gf*.55);`,
+    head: 'uniform float uRain,uSeat; float gDrop=0.;',
+    normal: o.rain ? `if(uRain>0.){ vec2 q=vOPos.xy*vec2(1.,1.)*55.; vec2 c=floor(q); float r=h12(c+floor(uTime*.4+h12(c)*9.)); vec2 f=fract(q)-.5-(vec2(h12(c+3.),h12(c+5.))-.5)*.6; float d=length(f); float s=smoothstep(.24,.1,d)*step(1.-uRain*.6,r); normal=normalize(normal+vec3(f*s*3.,0.)); gDrop=s; }` : '',
+    out: `vec3 gsp=totalSpecular*mix(1.,max(.07,gDrop*.8),uSeat); float gf=pow(1.-saturate(abs(dot(normal,normalize(vViewPosition)))),4.); float ga=mix(diffuseColor.a,1.,gf*.55);`,
     outEnd: `gl_FragColor=vec4(totalDiffuse*ga+gsp+totalEmissiveRadiance,ga);` });
 }
 /** Lamp lens/emitter. Intensity is driven every frame through .emissiveIntensity */

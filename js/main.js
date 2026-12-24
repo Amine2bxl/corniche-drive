@@ -3,7 +3,7 @@ import { THREE, G, Q, TX, setQuality, load, save, expect, progress, loadTex, set
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { MANIFEST } from './manifest.js';
 import { Post } from './post.js';
-import { Sky, TIMES } from './sky.js';
+import { Sky, TIMES, DAY } from './sky.js';
 import { Garage } from './garage.js';
 import { Car, loadCars } from './car.js';
 import { DEFAULT, PACKS } from './catalog.js';
@@ -30,7 +30,7 @@ export const app = window.app = { renderer, THREE, Q, G, TX, mode: 'load', ready
 const scene = app.scene = new THREE.Scene(), camera = app.camera = new THREE.PerspectiveCamera(38, 1, .06, 16000), post = app.post = new Post(renderer), sky = app.sky = new Sky(); scene.add(sky.dome);
 const sun = app.sun = new SunLight(0xffffff, 1); sun.shadow = new SunLightShadow(); scene.add(sun); const input = app.input = new Input(), audio = app.audio = new Audio(), V3 = THREE.Vector3;
 export const GP = new V3(1976, 0, -834); // villa terrace 260 m above the harbour
-app.cfg = { rs6: { ...DEFAULT.rs6, ...load('cfg.rs6', {}) }, svj: { ...DEFAULT.svj, ...load('cfg.svj', {}) } }; app.pilot = load('pilot', { outfit: 'noir', skin: 'clair', watch: true }); app.time = params.get('t') || load('time', 'gold'); app.wet = 0; app.scale = 1;
+app.cfg = { rs6: { ...DEFAULT.rs6, ...load('cfg.rs6', {}) }, svj: { ...DEFAULT.svj, ...load('cfg.svj', {}) } }; app.pilot = load('pilot', { outfit: 'noir', skin: 'clair', watch: true }); app.time = params.get('t') || load('time', 'gold'); if (!TIMES[app.time] && app.time !== 'cycle') app.time = 'gold'; app.wet = 0; app.scale = 1;
 
 async function boot(hot) {
   expect(MANIFEST); progress.cb = (k) => ui.loading(k); const ui = app.ui = new UI(app);
@@ -38,7 +38,7 @@ async function boot(hot) {
   const world = loadWorld(renderer, (s) => ui.loading(null, s), GP); // starts its downloads right away
   await Promise.all([t('leatherN', 'leather_white_nor'), t('leatherR', 'leather_white_rough'), t('tyre', 'tyre'), t('fabric', 'fabric_pattern_05_nor').then(() => TX.fabric.repeat.set(7, 7)), pbr('wood', 'wood_floor_deck'), pbr('oak', 'oak_veneer_01'), loadGLB('assets/models/garage.glb').then((g) => { kit = g; }), pbr('floor', 'concrete_floor_worn_001'), Promise.all([t('svjInt', 'svj_interior', { srgb: true, flipY: false, max: Q.out > 8 ? 4096 : 2048 }), t('svjEng', 'svj_engine', { srgb: true, flipY: false, max: 2048 })]).then(loadCars), loadArms(), audio.preload(), document.fonts?.load('600 30px "Barlow Semi Condensed"').catch((e) => console.warn('Font not ready', e))]);
   const w = app.world = await world; scene.add(w.group); ui.loading(1, 'Garage');
-  await sky.set(app.time, renderer, scene, sun, app.wet); sun.castShadow = true; sun.shadow.camera.far = 220; sun.shadow.normalBias = .04; sun.shadow.bias = -.0004; sun.shadow.mapSize.setScalar(Q.shadow);
+  await sky.set(app.time === 'cycle' ? 'gold' : app.time, renderer, scene, sun, app.wet); sun.castShadow = true; sun.shadow.camera.far = 220; sun.shadow.normalBias = .04; sun.shadow.bias = -.0004; sun.shadow.mapSize.setScalar(Q.shadow);
   GP.y = garageHeight(w.terrain); const garage = app.garage = new Garage(kit); garage.group.position.copy(GP); garage.key.target.updateMatrixWorld(); scene.add(garage.group); garage.group.updateMatrixWorld(true);
   app.cars = { rs6: new Car('rs6'), svj: new Car('svj') }; app.arms = new Arms(); app.arms.makeWatch(); app.arms.makeSleeves(); app.live = new LiveEnv(renderer, scene, sky.pmrem, sky); app.drive = new Drive(app); app.live.mark(w.group, sky.dome, [sun]); app.live.mark(app.drive.group, sky.dome, [sun]); garage.group.traverse((o) => { if (o.isMesh && o !== garage.floor) o.layers.enable(1); }); for (const k in app.cars) app.cars[k].cluster.route = app.drive.route; for (const k in app.cars) splitMats(app.cars[k]);
   app.setPilot(app.pilot); app.setCar(hot?.car || params.get('car') || load('car', 'rs6'), true); lamps(); bakeRoom(); resize(); enterGarage(); ui.loading(1, 'Moteur graphique'); await new Promise((r) => setTimeout(r, 30));
@@ -62,7 +62,9 @@ function wake(e) { e.ignition(true); e.ev.length = 0; app.eng = e; app.engT = 0;
 function contact() { app.garage.bakeContact(renderer, app.car, post); app.car.root.updateMatrixWorld(true); app.garage.placeContact(app.car.root); app.drive.fx.cu.t.value = app.garage.conTex; }
 app.setCfg = (k, v) => { const c = app.cfg[app.carId]; if (k === 'paint') { c.custom = null; c.finish = null; } c[k] = v; save('cfg.' + app.carId, c); app.car.apply(c); if (/pack|height|rim$/.test(k)) contact(); if (k === 'pack') { audio.setCar(app.carId, c.pack, c.exh); makeEngine(app.eng); } };
 app.resetCfg = () => { app.cfg[app.carId] = { ...DEFAULT[app.carId] }; save('cfg.' + app.carId, app.cfg[app.carId]); app.car.apply(app.cfg[app.carId]); contact(); };
-app.setTime = async (id) => { app.time = id; save('time', id); await sky.set(id, renderer, scene, sun, app.wet); lamps(); if (app.mode === 'drive') { bakeRoomLater = true; app.live.setup(Q.cube || 64); liveAll(); app.drive.v.wet = app.wet ? 1 : 0; } else { bakeRoom(); envFor(app.roomEnv.texture, .74, 1.35, 1.1); app.car.updateLights(G.uNight.value); } };
+app.setTime = async (id) => { const on = id === 'cycle', going = on && app.time === 'cycle' && sky.day !== null; if (on && !going) app.dayT = Math.max(0, DAY.findIndex((d) => d[0] === sky.id)) + .1; app.time = id; save('time', id); if (!going || !sky.pass(app.dayT, renderer, scene, sun, app.wet, true)) await sky.set(on ? sky.id : id, renderer, scene, sun, app.wet); lamps(); if (app.mode === 'drive') { bakeRoomLater = true; app.live.setup(Q.cube || 64); liveAll(); app.drive.v.wet = app.wet ? 1 : 0; } else { bakeRoom(); envFor(app.roomEnv.texture, .74, 1.35, 1.1); app.car.updateLights(G.uNight.value); } };
+/** The hours go by while driving: about ten minutes for a full day. Light and shadows move every frame, the ambient light is baked again every second or so. */
+let bakeT = 0; function dayStep(dt) { if (app.time !== 'cycle') return; app.dayT = (app.dayT || 0) + dt / 75; bakeT += dt; const k0 = app.dayT % 1, bake = k0 > .30 && bakeT > 1.1; if (k0 < .30 && sky.day !== null && k0 > .02) return; if (sky.pass(app.dayT, renderer, scene, sun, app.wet, bake)) { if (bake) bakeT = 0; lamps(); } }
 app.setWet = (w) => { app.wet = w ? 1 : 0; return app.setTime(app.time); };
 app.setQuality = (id) => { const ortho = Q.ortho, hd = Q.hd; setQuality(id); app.scale = 1; sun.shadow.mapSize.setScalar(Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; resize(true); if (app.mode === 'drive') { app.live.setup(Q.cube || 64); liveAll(); } if (ortho !== Q.ortho || hd !== Q.hd) app.ui.toast('Modèles et textures de ce niveau chargés à la prochaine ouverture'); };
 let bakeRoomLater = false, snapCam = true, last = 0;
@@ -102,19 +104,26 @@ function resize(force) {
 }
 addEventListener('resize', () => resize());
 let aux = 0, mirDirty = true;
+/** Door mirrors on the frames where the interior mirror rests, and only the ones in the picture. */
+const mp = new THREE.Vector3();
+function sides(car, w) { const hi = Q.cube >= 128 && Q.id !== 'medium', turn = hi ? (aux & 1 ? -1 : (aux >> 1) % 3 === 2 ? 1 : 0) : (aux & 3) === 0 ? 0 : (aux & 7) === 2 ? 1 : -1; if (turn < 0) return; mp.copy(car.sides[turn].c).applyMatrix4(car.body.matrixWorld).project(camera); if (mp.z > 1 || Math.abs(mp.x) > 1.12 || Math.abs(mp.y) > 1.12) return; app.arms.root.visible = false; car.sideMesh.visible = false; app.live.side(car, turn, w.terrain); car.sideMesh.visible = true; app.arms.root.visible = true; }
 export function frame(dt) {
   G.uTime.value += dt; G.uFrame.value = (G.uFrame.value + 1) % 64; input.poll(dt, app.mode === 'drive' ? app.drive.v.speed : 0); app.ui.input(input, dt); const w = app.world, drv = app.mode === 'drive';
-  if (drv) { if (camera.view) { camera.clearViewOffset(); } if (!app.paused) { app.drive.update(dt, input); if (app.drive.rig.cutNow) post.first = true; } } else garageCam(dt);
+  if (drv) { if (camera.view) { camera.clearViewOffset(); } if (!app.paused) { app.drive.update(dt, input); if (!app.drive.rig.frozen) dayStep(dt); if (app.drive.rig.cutNow) post.first = true; } } else garageCam(dt);
   if (app.blind) { app.ui.hud(dt); return; } // tests: run the car without drawing
   sun.intensity = sky.si * (drv ? 1 : .27); const p = camera.position; G.uCam.value.copy(p); w.sea.position.set(p.x, 0, p.z); w.sea.updateMatrix(); sky.dome.position.copy(p); w.veg.update(p); if (drv) w.city.update(p); if (((aux++) & 15) === 0) { w.boats.userData.update(p); w.lamps.userData.update(p); }
   renderer.info.reset(); const car = app.car; car.root.updateMatrixWorld(true); G.uCarInv.value.copy(car.body.matrixWorld).invert();
+  car.sideMode(drv && app.drive.rig.inside && Q.cube > 0, p); car.seat(0); if (drv && app.drive.rig.inside && Q.cube && car.sides && !app.paused) sides(car, w);
   if (drv && !app.paused) { const c = car.root.position; if (app.drive.rig.inside && (aux & 1)) { app.arms.root.visible = false; car.root.visible = false; app.live.mirror(car, w.terrain); car.root.visible = true; app.arms.root.visible = true; } else if (Q.cube || (aux & 7) === 0) { car.root.visible = false; const t = app.live.step(c.x, c.y + 1.0, c.z, w.terrain, false); car.root.visible = true; void t; } }
   w.terrain.update(camera, drv ? 1 : .8);
   app.arms.root.visible = drv || app.view !== 'seats';
   if (!drv && VIEWS[app.view].in && ((aux & 15) === 1 || mirDirty)) { mirDirty = false; app.arms.root.visible = car.root.visible = false; app.live.mirror(car, null); car.root.visible = true; app.arms.root.visible = app.view !== 'seats'; }
   if (!drv) { const wv = w.group.visible, off = w.group.children.filter((c) => c.visible && !/^(sea|terrain|ring)$/.test(c.name)); w.group.visible = !!Q.hd; /* high tiers mirror the sea and hills in the floor, never the city or trees */ for (const c of off) c.visible = false; app.garage.renderReflection(renderer, scene, camera, post.w, post.h); for (const c of off) c.visible = true; w.group.visible = wv; }
-  renderer.shadowMap.needsUpdate = true; post.world = drv ? app.drive.lens() : null; post.fx.cut = drv ? app.drive.rig.cutNow : false; post.jitter(camera); renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(scene, camera); post.run(camera, Math.max(dt, .004), G.uTime.value, drv ? app.drive.box : null); app.ui.hud(dt);
+  renderer.shadowMap.needsUpdate = true; post.world = drv ? app.drive.lens() : null; post.fx.cut = drv ? app.drive.rig.cutNow : false; post.jitter(camera); car.seat(drv ? app.drive.rig.inside : VIEWS[app.view].in); renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(scene, camera); post.run(camera, Math.max(dt, .004), G.uTime.value, drv ? app.drive.box : null); if (app.shoot) { app.shoot = false; snapshot(); } app.ui.hud(dt);
 }
+/** Saves the picture on screen, at the resolution of the screen, without the interface. */
+app.photo = () => { app.shoot = true; };
+function snapshot() { renderer.domElement.toBlob((b) => { if (!b) { app.ui.toast('Photo impossible dans ce navigateur'); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `corniche-${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); app.lastPhoto = b.size; app.ui.toast('Photo enregistrée'); }, 'image/png'); }
 let acc = 0, cnt = 0, slow = 0; app.fps = 60;
 function loop(t) { requestAnimationFrame(loop); if (document.hidden) { last = t; return; } let dt = (t - last) / 1000; last = t; if (dt <= 0) return; acc += dt; cnt++; if (acc > 1) { app.fps = cnt / acc; if (app.auto !== false && !Q.fixed) { if (app.fps < 42) slow++; else if (app.fps > 57) slow = Math.min(0, slow) - .34; else slow = 0; if (slow >= 2 && app.scale > .6) { app.scale = Math.max(.6, app.scale - .1); slow = 0; resize(); } else if (slow <= -4 && app.scale < 1) { app.scale = Math.min(1, app.scale + .05); slow = 0; resize(); } } acc = 0; cnt = 0; } frame(Math.min(dt, .05)); }
 app.frame = frame; app.resize = resize; app.G = G; app.GP = GP; app.goal = goal; app.camS = cam;

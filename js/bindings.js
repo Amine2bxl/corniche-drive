@@ -10,7 +10,7 @@ export const ACTIONS = [
     ['start', 'Démarrer, couper le moteur', ['=i', 'Enter'], 'b0'], ['up', 'Rapport supérieur (palette droite)', ['KeyE'], 'b5'], ['down', 'Rapport inférieur (palette gauche)', ['KeyQ'], 'b4'], ['selD', 'Sélecteur sur D', ['=f'], ''], ['selN', 'Sélecteur sur N', ['=n'], ''], ['selR', 'Sélecteur sur R', ['=r'], ''], ['selP', 'Parking', ['=p'], ''], ['auto', 'Automatique ou manuel', ['=x'], 'b1L'],
   ]],
   ['Électronique', [['mode', 'Mode de conduite', ['=m'], 'b1'], ['esc', 'Contrôle de stabilité : ON, SPORT, OFF', ['=o'], 'b13']]],
-  ['Caméra', [['cam', 'Caméra suivante', ['=c', 'Tab'], 'b3'], ['cine', 'Vue cinéma', ['=v'], 'b3L'], ['back', 'Regarder derrière', ['=b'], 'b11'], ['lookL', 'Regarder à gauche', ['=k'], ''], ['lookR', 'Regarder à droite', ['=l'], '']]],
+  ['Caméra', [['cam', 'Caméra suivante', ['=c', 'Tab'], 'b3'], ['cine', 'Vue cinéma', ['=v'], 'b3L'], ['free', 'Caméra libre', ['=u'], 'b12L'], ['shot', 'Prendre une photo (caméra libre)', ['=t'], 'b2'], ['back', 'Regarder derrière', ['=b'], 'b11'], ['lookL', 'Regarder à gauche', ['=k'], ''], ['lookR', 'Regarder à droite', ['=l'], '']]],
   ['Éclairage et signaux', [['lights', 'Phares', ['=h'], 'b12'], ['high', 'Pleins phares', ['=j'], ''], ['indL', 'Clignotant gauche', ['Digit1'], ''], ['indR', 'Clignotant droit', ['Digit3'], ''], ['hazard', 'Feux de détresse', ['Digit2'], 'b8'], ['horn', 'Klaxon', ['=g'], 'b10']]],
   ['Partie', [['reset', 'Replacer la voiture', ['Backspace'], 'b8L'], ['menu', 'Pause', ['Escape'], 'b9']]],
 ];
