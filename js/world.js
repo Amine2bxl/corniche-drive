@@ -1,0 +1,30 @@
+// World assembly: loads the surveyed data set and builds every static layer.
+import { THREE, G, TX, Q, fetchBuf, loadTex, loadGLB } from './core.js';
+import { Road, roadMaterials, buildRoad, STEP } from './road.js';
+import { Terrain, buildSea, buildQuays, buildBoats } from './terrain.js';
+import { City, buildLamps } from './city.js';
+import { Veg } from './veg.js';
+const W = 'assets/world/';
+const idle = () => new Promise((r) => setTimeout(r, 0));
+export async function loadWorld(renderer, onStep = () => {}, villa) {
+  const pbr = async (n, f) => { [TX[n + '_d'], TX[n + '_n'], TX[n + '_r']] = await Promise.all([loadTex(`assets/tex/${f}_diff.webp`, { srgb: true }), loadTex(`assets/tex/${f}_nor.webp`), loadTex(`assets/tex/${f}_rough.webp`)]); };
+  const B = (n) => fetchBuf(W + n + '.bin'); const maxT = renderer.capabilities.maxTextureSize;
+  const [meta, terr, hole, road, strip, bld, bldv, trees, boats, quay, quayn, ortho, yacht, lamp, props, proxy] = await Promise.all([fetchBuf(W + 'world.json').then((b) => JSON.parse(new TextDecoder().decode(b))), B('terrain'), B('hole'), B('road'), B('strip'), B('bld'), B('bldv'), B('trees'), B('boats'), B('quay'), B('quayn'), loadTex(W + (Q.ortho === 'hi' && maxT >= 8192 ? 'ortho.webp' : 'ortho_lo.webp'), { srgb: true, repeat: false, flipY: false }), loadGLB('assets/models/yacht.glb'), loadGLB('assets/models/lamp.glb'), loadGLB('assets/models/props.glb'), loadGLB('assets/models/proxy.glb'),
+    pbr('asphalt', 'asphalt_02'), pbr('stone', 'stone_brick_wall_001'), pbr('wall', 'concrete_wall_008'), pbr('rock', 'rock_face_03'), pbr('grass', 'aerial_grass_rock'), pbr('dry', 'dry_ground_rocks'), loadTex('assets/tex/white_plaster_02_nor.webp').then((t) => { TX.plaster_n = t; }), loadTex('assets/tex/leaf.webp', { srgb: false }).then((t) => { TX.leaf = t; })]);
+  const w = { meta, props: props.scene, group: new THREE.Group() }; w.group.name = 'world'; onStep('Routes'); await idle();
+  w.road = new Road(road, strip, meta, new Float32Array(bld)); const mats = w.mats = roadMaterials(ortho); w.terrain = new Terrain(meta, terr, hole, mats); w.group.add(w.terrain.group); w.roadGroup = buildRoad(w.road, mats); w.group.add(w.roadGroup); onStep('Mer et ports'); await idle();
+  w.sea = buildSea(w.terrain); w.group.add(w.sea); w.group.add(buildQuays(w.terrain, quay, quayn, mats)); props.scene.updateMatrixWorld(true); w.propMat = vehicleMat(); let boat = null; props.scene.traverse((o) => { if (o.isMesh) { o.material = w.propMat; if (o.name.startsWith('boat')) boat = o; } }); w.group.add(w.boats = buildBoats(boats, yacht.scene, boat, proxy.scene.getObjectByName('boat_lo'), w.propMat)); onStep('Ville'); await idle();
+  w.city = new City(w.road, bld, bldv, mats, w.terrain); w.group.add(w.city.group); w.lamps = buildLamps(w.road, lamp.scene); w.group.add(w.lamps); if (villa) w.city.boxes.push([villa.x + 2, villa.z + 3, 18, 16, 0, 0, 999, villa.x + 2, villa.z + 3]); onStep('Végétation'); await idle();
+  w.veg = new Veg(trees, renderer, w.terrain, w.road, w.city.boxes); w.group.add(w.veg.group); w.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
+  return w;
+}
+// Vertex-coloured vehicles: COLOR_0 = rgb + class id, TEXCOORD_0 = (roughness, metalness)
+export function vehicleMat() {
+  const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: .04, vertexColors: false });
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, G);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 color; attribute vec4 aTint; varying vec4 vK; varying vec2 vRM; varying vec4 vTi;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=color; vRM=uv; vTi=aTint;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vK; varying vec2 vRM; varying vec4 vTi; uniform float uNight;').replace('#include <color_fragment>', 'float cls=floor(vK.a*255./40.+.5); diffuseColor.rgb=cls==1.?vTi.rgb:cls==2.?vec3(.008,.010,.012):vK.rgb;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=cls==2.?.04:cls==1.?.35:max(vRM.x,.08);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=cls==1.?.35:cls==2.?0.:vRM.y;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(cls==3.) totalEmissiveRadiance+=vec3(1.,.95,.85)*mix(1.4,7.,uNight); if(cls==4.) totalEmissiveRadiance+=vec3(1.,.03,.01)*(mix(.15,1.6,uNight)+max(vTi.a-1.,0.)*7.);').replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>').replace('material.clearcoat = clearcoat;', 'material.clearcoat = clearcoat;'); };
+  m.customProgramCacheKey = () => 'vehicle'; return m;
+}
+void STEP;

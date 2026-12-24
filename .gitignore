@@ -1,0 +1,9 @@
+# Source assets the game does not load
+assets/env/studio.hdr
+assets/tex/asphalt_track_*
+assets/tex/cliff_side_*
+assets/tex/fabric_pattern_05_rough.webp
+assets/tex/leather_white_diff.webp
+assets/tex/white_plaster_02_diff.webp
+assets/tex/white_plaster_02_rough.webp
+vendor/three/addons/loaders/HDRLoader.js

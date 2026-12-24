@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Corniche RS6 &amp; SVJ</title>
+<meta name="claude:search" content="Jeu de conduite 3D dans le navigateur : on configure une Audi RS6 Avant et une Lamborghini Aventador SVJ dans un garage (peinture, jantes, étriers, sellerie, préparations ABT, MTM, Gintani, Roadster), puis on les conduit à la manette ou au clavier sur une boucle ouverte de 23 km autour de Monaco, vue cockpit avec mains au volant. Rendu sombre et réaliste, façon configurateur constructeur et open world driving game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="./css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-label="Vue 3D"></canvas>
+<div id="load"><div class="lb"><h1>Corniche</h1><p>RS6 Avant et Aventador SVJ, 23 km de route ouverte au&#8209;dessus de Monaco.</p><div class="bar"><i id="lbar"></i></div><p id="lmsg">Chargement</p><button id="enter" class="main" hidden>Entrer dans le garage</button></div></div>
+<main id="garage" hidden>
+  <header>
+    <div class="cars" role="tablist" aria-label="Voiture"><button id="c-rs6" data-car="rs6" role="tab">RS6 Avant</button><button id="c-svj" data-car="svj" role="tab">Aventador SVJ</button></div>
+    <div class="acts"><button id="b-engine">Démarrer le moteur</button><button id="b-menu">Réglages</button><button id="b-drive" class="main">Prendre la route</button></div>
+  </header>
+  <section id="ident"><h2 id="i-name"></h2><p id="i-by"></p><dl id="i-spec"></dl></section>
+  <aside id="panel" aria-label="Options"></aside>
+  <nav id="cats" aria-label="Catégories"></nav>
+</main>
+<section id="hud" hidden>
+  <div id="h-place"></div>
+  <canvas id="h-map" width="360" height="360"></canvas>
+  <div id="h-dash"><canvas id="h-rev" width="640" height="300"></canvas></div>
+  <button id="h-menu" aria-label="Pause">Pause</button>
+  <div id="touch" hidden><div id="t-steer"><i></i></div><button id="t-brk">Frein</button><button id="t-gas">Gaz</button><button id="t-cam">Vue</button></div>
+</section>
+<div id="menu" hidden role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+<div id="toast" role="status"></div><div id="fade"></div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

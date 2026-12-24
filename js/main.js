@@ -1,0 +1,103 @@
+// Boot, render loop, garage / drive modes.
+import { THREE, G, Q, TX, setQuality, load, save, expect, progress, loadTex, setAniso, fetchBuf, clamp, damp, lerp, smooth } from './core.js';
+import { SunLight } from 'three/addons/lights/SunLight.js';
+import { MANIFEST } from './manifest.js';
+import { Post } from './post.js';
+import { Sky, TIMES } from './sky.js';
+import { Garage } from './garage.js';
+import { Car, loadCars } from './car.js';
+import { DEFAULT, PACKS } from './catalog.js';
+import { loadWorld } from './world.js';
+import { SunLightShadow } from './sunshadow.js';
+import { Arms, loadArms } from './hands.js';
+import { LiveEnv } from './env.js';
+import { Drive, SPOTS } from './drive.js';
+import { Input } from './input.js';
+import { Audio } from './audio.js';
+import { UI } from './ui.js';
+
+const params = new URLSearchParams(location.search), TEST = params.has('test'); const canvas = document.getElementById('gl');
+const guess = () => { const m = matchMedia('(pointer:coarse)').matches; return m ? 'low' : (navigator.hardwareConcurrency || 8) >= 8 ? 'high' : 'medium'; };
+setQuality(params.get('q') || load('quality', guess()));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, alpha: false, stencil: false });
+renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false; setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+if (!TEST) renderer.debug.checkShaderErrors = false;
+export const app = window.app = { renderer, THREE, Q, G, TX, mode: 'load', ready: false, paused: false, TIMES, SPOTS, PACKS };
+const scene = app.scene = new THREE.Scene(), camera = app.camera = new THREE.PerspectiveCamera(38, 1, .06, 16000), post = app.post = new Post(renderer), sky = app.sky = new Sky(); scene.add(sky.dome);
+const sun = app.sun = new SunLight(0xffffff, 1); sun.shadow = new SunLightShadow(); scene.add(sun); const input = app.input = new Input(), audio = app.audio = new Audio(), V3 = THREE.Vector3;
+export const GP = new V3(1976, 0, -834); // villa terrace 260 m above the harbour
+app.cfg = { rs6: { ...DEFAULT.rs6, ...load('cfg.rs6', {}) }, svj: { ...DEFAULT.svj, ...load('cfg.svj', {}) } }; app.pilot = load('pilot', { outfit: 'noir', skin: 'clair', watch: true }); app.time = params.get('t') || load('time', 'gold'); app.wet = 0; app.scale = 1;
+
+async function boot(hot) {
+  expect(MANIFEST); progress.cb = (k) => ui.loading(k); const ui = app.ui = new UI(app);
+  const t = (n, f, o) => loadTex(`assets/tex/${f}.webp`, o).then((x) => { TX[n] = x; }), pbr = (n, f) => Promise.all([t(n + '_d', f + '_diff', { srgb: true }), t(n + '_n', f + '_nor'), t(n + '_r', f + '_rough')]);
+  const world = loadWorld(renderer, (s) => ui.loading(null, s), GP); // starts its downloads right away
+  await Promise.all([t('leatherN', 'leather_white_nor'), t('leatherR', 'leather_white_rough'), t('tyre', 'tyre'), t('fabric', 'fabric_pattern_05_nor').then(() => TX.fabric.repeat.set(7, 7)), pbr('concrete', 'brushed_concrete'), pbr('wood', 'wood_floor_deck'), pbr('marble', 'marble_01'), pbr('floor', 'concrete_floor_worn_001'), loadCars(), loadArms(), audio.preload(), document.fonts?.load('600 30px "Barlow Semi Condensed"').catch(() => {})]);
+  const w = app.world = await world; scene.add(w.group); ui.loading(1, 'Garage');
+  await sky.set(app.time, renderer, scene, sun, app.wet); sun.castShadow = true; sun.shadow.camera.far = 220; sun.shadow.normalBias = .04; sun.shadow.bias = -.0004; sun.shadow.mapSize.setScalar(Q.shadow);
+  GP.y = garageHeight(w.terrain); const garage = app.garage = new Garage(); garage.group.position.copy(GP); garage.key.target.updateMatrixWorld(); scene.add(garage.group); garage.group.updateMatrixWorld(true);
+  app.cars = { rs6: new Car('rs6'), svj: new Car('svj') }; app.arms = new Arms(); app.arms.makeWatch(); app.arms.makeSleeves(); app.live = new LiveEnv(renderer, scene, sky.pmrem); app.drive = new Drive(app); app.live.mark(w.group, sky.dome, [sun]); app.live.mark(app.drive.group, sky.dome, [sun]); for (const k in app.cars) splitMats(app.cars[k]);
+  app.setPilot(app.pilot); app.setCar(hot?.car || params.get('car') || load('car', 'rs6'), true); lamps(); bakeRoom(); resize(); enterGarage(); ui.loading(1, 'Moteur graphique'); await new Promise((r) => setTimeout(r, 30));
+  if (!TEST) { try { await renderer.compileAsync(scene, camera); } catch { /* compiled on first use instead */ } }
+  app.ready = true; ui.ready(); last = performance.now(); if (!TEST) requestAnimationFrame(loop);
+}
+function garageHeight(T) { let m = -1e9; for (let x = -10; x <= 14; x += 2) for (let z = -8; z <= 14; z += 2) m = Math.max(m, T.h(GP.x + x, GP.z + z)); return m + .35; }
+// Interior surfaces receive less ambient light because the live reflections do not know about the roof.
+const INT = ['seat', 'dash', 'dash2', 'wheel', 'plastic', 'gloss', 'head', 'belt', 'ichrome', 'trim', 'carpet', 'panel', 'seatM', 'dashM', 'wheelM', 'screen'];
+function splitMats(car) { car.intMats = INT.map((k) => car.mats[k]).filter(Boolean); const s = new Set(car.intMats); car.extMats = [...new Set(Object.values(car.mats))].filter((m) => m && m.isMeshStandardMaterial && !s.has(m)); }
+function envFor(tex, kExt, kInt) { const kI = app.mode === 'drive' ? kInt * (1 + G.uNight.value * .5 + 8.5 * Math.max(0, G.uNight.value * 5 - 4)) : kInt; /* cabin contour lighting keeps wheel and hands readable at night */ const f = (m, k) => { if (m.envMap !== tex) { if (!m.envMap) m.needsUpdate = true; m.envMap = tex; } m.envMapIntensity = k; }; for (const c of Object.values(app.cars)) { c.extMats.forEach((m) => f(m, kExt)); c.intMats.forEach((m) => f(m, kI)); } for (const m of [app.arms.mat, app.arms.cloth, ...app.arms.wmats]) f(m, kI * 1.15); }
+const cubeRT = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cubeCam = new THREE.CubeCamera(.3, 8000, cubeRT);
+function bakeRoom() { const vis = [app.car.root.visible, app.world.group.visible, app.garage.group.visible]; app.car.root.visible = false; app.world.group.visible = true; app.garage.group.visible = true; app.garage.fu.uRefK.value = 0; const n = G.uNight.value; app.garage.setEnv(sky.env.texture, lerp(.5, .12, n)); cubeCam.position.copy(GP).add(new V3(0, 1, 0)); const f = new THREE.PerspectiveCamera(170, 1, 1, 9000); f.position.copy(cubeCam.position); app.world.terrain.update(f, .5); renderer.shadowMap.needsUpdate = true; cubeCam.update(renderer, scene); const old = app.roomEnv; app.roomEnv = sky.pmrem.fromCubemap(cubeRT.texture, old || null); app.garage.setEnv(app.roomEnv.texture, .7); [app.car.root.visible, app.world.group.visible, app.garage.group.visible] = vis; }
+function lamps() { const n = G.uNight.value; const b = app.world.lamps.userData.bulb; b.color.setRGB(22 * n, 14 * n, 7 * n); }
+app.setPilot = (p) => { app.pilot = { ...app.pilot, ...p }; save('pilot', app.pilot); app.arms.setOutfit(app.pilot.outfit, app.pilot.skin); app.arms.watch.visible = app.pilot.watch; };
+app.setCar = (id, quiet) => { if (app.car) { if (app.car.type === id && !quiet) return; scene.remove(app.car.root); } const c = app.car = app.cars[id]; app.carId = id; save('car', id); c.root.position.copy(GP); c.root.rotation.set(0, 0, 0); c.apply(app.cfg[id]); scene.add(c.root); c.setSteer(0); c.updateLights(G.uNight.value); c.root.updateMatrixWorld(true); app.arms.attach(c); app.arms.update(.016, 0); contact(); audio.setCar(id, app.cfg[id].pack, app.cfg[id].exh); app.eng = { on: false, rpm: 0 }; if (!quiet) app.ui.sync(); snapCam = true; };
+function contact() { app.garage.bakeContact(renderer, app.car, post); app.car.root.updateMatrixWorld(true); app.garage.placeContact(app.car.root); app.drive.fx.cu.t.value = app.garage.conTex; }
+app.setCfg = (k, v) => { const c = app.cfg[app.carId]; if (k === 'paint') { c.custom = null; c.finish = null; } c[k] = v; save('cfg.' + app.carId, c); app.car.apply(c); if (/pack|height|rim$/.test(k)) contact(); if (k === 'pack') audio.setCar(app.carId, c.pack, c.exh); };
+app.resetCfg = () => { app.cfg[app.carId] = { ...DEFAULT[app.carId] }; save('cfg.' + app.carId, app.cfg[app.carId]); app.car.apply(app.cfg[app.carId]); contact(); };
+app.setTime = async (id) => { app.time = id; save('time', id); await sky.set(id, renderer, scene, sun, app.wet); lamps(); if (app.mode === 'drive') { bakeRoomLater = true; app.live.setup(Q.cube || 64); liveAll(); app.drive.v.wet = app.wet ? 1 : 0; } else { bakeRoom(); envFor(app.roomEnv.texture, .74, .95); app.car.updateLights(G.uNight.value); } };
+app.setWet = (w) => { app.wet = w ? 1 : 0; return app.setTime(app.time); };
+app.setQuality = (id) => { const ortho = Q.ortho; setQuality(id); app.scale = 1; sun.shadow.mapSize.setScalar(Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; resize(true); if (app.mode === 'drive') { app.live.setup(Q.cube || 64); liveAll(); } if (ortho !== Q.ortho) app.ui.toast('Relief haute définition au prochain chargement'); };
+let bakeRoomLater = false, snapCam = true, last = 0;
+function liveAll() { const p = app.car.root.position; const v = app.car.root.visible; app.car.root.visible = false; let tex = app.live.step(p.x, p.y + 1.0, p.z, app.world.terrain, true); app.car.root.visible = v; if (tex) envFor(tex, 1, app.carId === 'svj' ? 1.35 : .7); }
+function enterGarage() { app.mode = 'garage'; app.garage.group.visible = true; app.drive.group.visible = false; const c = app.car; c.root.position.copy(GP); c.root.rotation.set(0, 0, 0); c.root.updateMatrixWorld(true); app.garage.placeContact(c.root); app.arms.update(.016, 0); if (bakeRoomLater) { bakeRoomLater = false; bakeRoom(); } envFor(app.roomEnv.texture, .74, .95); c.updateLights(G.uNight.value); app.eng = { on: false, rpm: 0 }; snapCam = true; const cam = camera; cam.position.copy(GP).add(new V3(4, 1.5, 6)); cam.updateMatrixWorld(true); app.world.veg.update(cam.position, true); app.world.boats.userData.update(cam.position); G.uCarPos.value.set(0, -1e4, 0); }
+app.toDrive = async (spotId) => { if (app.mode !== 'garage') return; const sp = SPOTS.find((s) => s.id === spotId) || SPOTS[0]; app.spot = sp.id; save('spot', sp.id); app.ui.busy(true); await audio.start().catch(() => {}); await app.ui.fade(1); app.mode = 'drive'; app.paused = false; app.garage.group.visible = false; app.drive.begin(app.car, sp.s, sp.d || 1); app.live.setup(Q.cube || 64); app.world.veg.update(camera.position, true); app.world.boats.userData.update(camera.position); liveAll(); app.ui.setMode('drive'); if (!TEST) { try { await renderer.compileAsync(scene, camera); } catch { /* first frame compiles */ } } audio.startup(app.carId); post.first = true; last = performance.now(); app.ui.busy(false); await app.ui.fade(0); };
+app.toGarage = async () => { if (app.mode !== 'drive') return; await app.ui.fade(1); app.drive.end(); app.paused = false; enterGarage(); app.ui.setMode('garage'); post.first = true; await app.ui.fade(0); };
+app.jump = async (id) => { const sp = SPOTS.find((s) => s.id === id); await app.ui.fade(1); app.spot = id; app.drive.begin(app.car, sp.s, sp.d || 1); app.world.veg.update(camera.position, true); app.world.boats.userData.update(camera.position); liveAll(); app.paused = false; app.ui.setMode('drive'); await app.ui.fade(0); };
+
+// ---------------------------------------------------------------- garage camera
+export const VIEWS = {
+  front: { az: .62, el: .13, d: 6.6, t: [0, .55, .2], fov: 38 }, side: { az: 1.571, el: .10, d: 6.9, t: [0, .55, 0], fov: 38 }, rear: { az: 2.52, el: .15, d: 6.6, t: [0, .6, -.2], fov: 38 }, exh: { az: 2.95, el: .05, d: 3.9, t: [0, .5, -2.0], fov: 36 }, wheel: { az: 1.18, el: .06, d: 2.3, t: [.98, .37, 'fz'], fov: 34 }, nose: { az: .28, el: .10, d: 4.6, t: [0, .5, 1.9], fov: 36 }, roof: { az: .9, el: .62, d: 6.0, t: [0, .7, 0], fov: 36 },
+  cockpit: { in: 1, p: 'eye', yaw: 0, pit: -.12, fov: 66 }, seats: { in: 1, p: 'seat', yaw: 2.72, pit: -.34, fov: 68 }, hands: { in: 1, p: 'eye', yaw: .10, pit: -.33, fov: 52 },
+};
+app.view = 'front'; const cam = { az: .62, el: .13, d: 6.6, t: new V3(), yaw: 0, pit: 0, idle: 0, inn: 0, fov: 38, p: new V3() }, goal = { az: .62, el: .13, d: 6.6, t: new V3(), yaw: 0, pit: 0, fov: 38, p: new V3() };
+app.setView = (id) => { const v = VIEWS[id]; if (!v) return; const was = VIEWS[app.view]; app.view = id; const c = app.car, s = c.spec; if (v.in) { goal.p.set(...(v.p === 'eye' ? s.eye : [s.eye[0] - .36, s.eye[1] - .10, s.eye[2] + .52])); goal.yaw = v.yaw; goal.pit = v.pit; } else { let a = v.az; while (a - cam.az > Math.PI) a -= Math.PI * 2; while (a - cam.az < -Math.PI) a += Math.PI * 2; goal.az = a; goal.el = v.el; goal.d = v.d * (innerWidth < innerHeight ? 1.5 : 1); goal.t.set(v.t[0], v.t[1], v.t[2] === 'fz' ? s.f.z : v.t[2]); } goal.fov = v.fov; cam.idle = 0; if (!!was?.in !== !!v.in) { snapCam = true; app.ui?.cut(); } };
+app.orbit = (dx, dy) => { cam.idle = 0; if (VIEWS[app.view].in) { goal.yaw += dx * .0032; goal.pit = clamp(goal.pit + dy * .003, -1.2, .7); } else { goal.az -= dx * .006; goal.el = clamp(goal.el + dy * .004, .015, .95); } }; app.zoom = (k) => { cam.idle = 0; if (VIEWS[app.view].in) goal.fov = clamp(goal.fov * k, 28, 80); else goal.d = clamp(goal.d * k, 1.7, 8.2); };
+function garageCam(dt) {
+  const v = VIEWS[app.view], k = snapCam ? 1e3 : 3.6; cam.idle += dt; if (input.lookX || input.lookY) app.orbit(-input.lookX * dt * 520, input.lookY * dt * 380); if (!v.in && cam.idle > 9 && !app.still) goal.az += dt * .045; for (const q of ['az', 'el', 'd', 'yaw', 'pit', 'fov']) cam[q] = damp(cam[q], goal[q], k, dt || .016); cam.t.lerp(goal.t, snapCam ? 1 : 1 - Math.exp(-k * dt)); cam.p.lerp(goal.p, snapCam ? 1 : 1 - Math.exp(-k * dt)); const p = camera.position; camera.up.set(0, 1, 0);
+  if (v.in) { p.copy(cam.p).add(GP); camera.lookAt(p.x + Math.sin(cam.yaw) * Math.cos(cam.pit), p.y + Math.sin(cam.pit), p.z + Math.cos(cam.yaw) * Math.cos(cam.pit)); camera.near = .05; post.fx.dof = 0; }
+  else { const sx = Math.sin(cam.az) * Math.cos(cam.el), sz = Math.cos(cam.az) * Math.cos(cam.el); let d = cam.d; const bx = 7.9, bz = 6.0; const lim = (o, s, b) => s > 1e-4 ? (b - o) / s : s < -1e-4 ? (-b - o) / s : 99; d = Math.min(d, lim(cam.t.x, sx, bx), lim(cam.t.z, sz, bz)); p.set(cam.t.x + sx * d, clamp(cam.t.y + Math.sin(cam.el) * d, .22, 3.35), cam.t.z + sz * d).add(GP); camera.lookAt(cam.t.x + GP.x, cam.t.y + GP.y, cam.t.z + GP.z); camera.near = .1; post.fx.dof = app.view === 'wheel' || app.view === 'exh' ? .022 : .009; post.fx.focus = Math.max(.6, d - (d < 3 ? .1 : app.view === 'exh' ? .45 : 1.1)); }
+  const pan = app.ui?.shift || [0, 0]; camera.setViewOffset(innerWidth, innerHeight, pan[0], pan[1], innerWidth, innerHeight); camera.fov = innerWidth < innerHeight && !v.in ? Math.min(74, cam.fov * 1.6) : cam.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); snapCam = false; const n = G.uNight.value; post.exposure = lerp(.78, .95, n); post.fx.blur = 0;
+  const e = app.eng; if (e.on) { const t = input.throttle, red = app.carId === 'rs6' ? 6750 : 8650, idle = app.carId === 'rs6' ? 720 : 950; e.t += dt; const go = e.t < 1.3 ? 0 : e.t < 1.9 ? idle * 2.1 : idle + t * (red - idle); e.rpm = damp(e.rpm, go, t > .1 ? 4.5 : 2.6, dt); const lim = e.rpm > red * .985; if (e.pt > .4 && t < .15 && e.rpm > red * .5) e.pop = 1; if (e.pop > 0) { e.pop -= dt; if (Math.random() < dt * 11) audio.pop(.8); } e.pt = t; audio.update(dt, { rpm: Math.max(e.rpm, 200), thr: .12 + t * .75, speed: 0, slip: 0, tunnel: true, cockpit: !!v.in, open: false, boost: t * .5, rough: 0, scrape: 0, limiter: lim, wet: false, sea: 0 }); app.car.cluster.update(dt, { rpm: e.rpm, speed: 0, gear: 'P', redline: red, mode: 'START', time: sky.T.clock, odo: 0, x: GP.x, z: GP.z, yaw: 0, street: 'Garage', power: 0, torque: 0 }); if (t > .05) input.rumble(t * .15, t * .3); } else if (audio.ready && e.off > 0) { e.off -= dt; audio.update(dt, { off: 1, rpm: 700, thr: 0, speed: 0, slip: 0, boost: 0, rough: 0, scrape: 0, sea: 0 }); }
+}
+app.engine = async () => { await audio.start().catch(() => {}); const e = app.eng; e.on = !e.on; if (e.on) { audio.setCar(app.carId, app.cfg[app.carId].pack); audio.startup(app.carId); e.t = 0; e.rpm = 0; e.pt = 0; e.pop = 0; app.car.lights.low = 1; } else { e.off = 1; app.car.lights.low = 0; } app.car.updateLights(G.uNight.value); app.ui.sync(); };
+
+// ---------------------------------------------------------------- frame
+function resize(force) { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, 2), mx = Q.px >= 2 ? 2 : Q.px, s = Math.min(pr, mx) * app.scale; const W = Math.max(2, Math.round(w * s)), H = Math.max(2, Math.round(h * s)); if (force || canvas.width !== W || canvas.height !== H) { renderer.setPixelRatio(1); renderer.setSize(W, H, false); post.setSize(W, H); post.first = true; } camera.aspect = w / h; camera.updateProjectionMatrix(); app.ui?.layout(); }
+addEventListener('resize', () => resize());
+let aux = 0, gN = 0;
+export function frame(dt) {
+  G.uTime.value += dt; input.poll(dt, app.mode === 'drive' ? app.drive.v.speed : 0); app.ui.input(input, dt); const w = app.world, drv = app.mode === 'drive';
+  if (drv) { if (camera.view) { camera.clearViewOffset(); } if (!app.paused) app.drive.update(dt, input); } else garageCam(dt);
+  sun.intensity = sky.si * (drv ? 1 : .27); const p = camera.position; G.uCam.value.copy(p); w.sea.position.set(p.x, 0, p.z); w.sea.updateMatrix(); sky.dome.position.copy(p); w.veg.update(p); if (((aux++) & 15) === 0) { w.boats.userData.update(p); w.lamps.userData.update(p); }
+  renderer.info.reset(); const car = app.car;
+  if (drv && !app.paused) { const c = car.root.position; if (app.drive.camId === 'cockpit' && (aux & 1)) { app.arms.root.visible = false; car.root.visible = false; app.live.mirror(car, w.terrain); car.root.visible = true; app.arms.root.visible = true; } else if (Q.cube || (aux & 7) === 0) { car.root.visible = false; const t = app.live.step(c.x, c.y + 1.0, c.z, w.terrain, false); car.root.visible = true; void t; } }
+  w.terrain.update(camera, drv ? 1 : .8);
+  app.arms.root.visible = drv || app.view !== 'seats';
+  if (!drv) { w.group.visible = false; if (gN++ % 1 === 0) app.garage.renderReflection(renderer, scene, camera, post.w, post.h); w.group.visible = true; }
+  renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(scene, camera); post.run(camera, Math.max(dt, .004), G.uTime.value, drv ? app.drive.box : null); app.ui.hud(dt);
+}
+let acc = 0, cnt = 0, slow = 0; app.fps = 60;
+function loop(t) { requestAnimationFrame(loop); if (document.hidden) { last = t; return; } let dt = (t - last) / 1000; last = t; if (dt <= 0) return; acc += dt; cnt++; if (acc > 1) { app.fps = cnt / acc; if (app.auto !== false) { if (app.fps < 42) slow++; else if (app.fps > 57) slow = Math.min(0, slow) - .34; else slow = 0; if (slow >= 2 && app.scale > .55) { app.scale = Math.max(.55, app.scale - .12); slow = 0; resize(); } else if (slow <= -4 && app.scale < 1) { app.scale = Math.min(1, app.scale + .06); slow = 0; resize(); } } acc = 0; cnt = 0; } frame(Math.min(dt, .05)); }
+app.frame = frame; app.resize = resize; app.G = G; app.GP = GP; app.goal = goal; app.camS = cam;
+const go = (d) => boot(d || {}).catch((e) => { console.error(e); document.title = 'ERR ' + e.message; app.ui?.fail(e); }); const H = window.claude?.hot; H?.snapshot?.(() => ({ car: app.carId, time: app.time })); if (H?.ready) H.ready(go); else go(H?.data);
+void smooth;
