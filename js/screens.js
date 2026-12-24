@@ -23,6 +23,9 @@ const ICON = {
   high: (x) => { x.beginPath(); x.moveTo(1, -8); x.quadraticCurveTo(12, -8, 11, 0); x.quadraticCurveTo(12, 8, 1, 8); x.quadraticCurveTo(-2, 0, 1, -8); x.stroke(); for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(-3, -6 + i * 4); x.lineTo(-11, -6 + i * 4); x.stroke(); } },
   hazard: (x) => { for (const s of [11, 6]) { x.beginPath(); x.moveTo(0, -s); x.lineTo(s * 1.05, s * .75); x.lineTo(-s * 1.05, s * .75); x.closePath(); x.stroke(); } },
   esc: (x) => { rr(x, -7, -9, 14, 9, 3); x.stroke(); x.beginPath(); x.moveTo(-6, 3); x.quadraticCurveTo(-1, 6, -6, 10); x.moveTo(6, 3); x.quadraticCurveTo(1, 6, 6, 10); x.stroke(); },
+  abs: (x) => { x.beginPath(); x.arc(0, 0, 8, 0, 7); x.moveTo(-9.5, -5.5); x.arc(0, 0, 11, 3.67, 2.62, true); x.stroke(); x.beginPath(); x.arc(0, 0, 11, -.52, .52); x.stroke(); T(x, 'ABS', 0, .6, F(700, 7.4), x.fillStyle); },
+  park: (x) => { x.beginPath(); x.arc(0, 0, 8, 0, 7); x.stroke(); x.beginPath(); x.arc(0, 0, 11, 2.62, 3.67); x.stroke(); x.beginPath(); x.arc(0, 0, 11, -.52, .52); x.stroke(); T(x, 'P', 0, .8, F(700, 13), x.fillStyle); },
+  engine: (x) => { x.beginPath(); x.moveTo(-6, -4); x.lineTo(-2, -4); x.lineTo(-2, -7); x.lineTo(-5, -7); x.lineTo(3, -7); x.lineTo(0, -7); x.lineTo(0, -4); x.lineTo(4, -4); x.lineTo(7, -1); x.lineTo(7, 1); x.lineTo(10, 1); x.lineTo(10, -2); x.lineTo(10, 7); x.lineTo(10, 4); x.lineTo(7, 4); x.lineTo(7, 7); x.lineTo(-3, 7); x.lineTo(-6, 4); x.closePath(); x.moveTo(-6, 0); x.lineTo(-10, 0); x.moveTo(-10, -3); x.lineTo(-10, 3); x.stroke(); },
   fan: (x) => { for (let i = 0; i < 4; i++) { x.rotate(Math.PI / 2); x.beginPath(); x.ellipse(0, -5.6, 3.6, 5, .35, 0, 7); x.stroke(); } x.beginPath(); x.arc(0, 0, 1.6, 0, 7); x.fill(); },
   seat: (x) => { x.beginPath(); x.moveTo(-6, -10); x.lineTo(-3, -10); x.lineTo(0, 2); x.lineTo(8, 3); x.quadraticCurveTo(10, 6, 7, 7); x.lineTo(-3, 7); x.quadraticCurveTo(-5, 6, -5.5, 3); x.closePath(); x.stroke(); },
   heat: (x) => { ICON.seat(x); for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(1 + i * 3.4, -8); x.quadraticCurveTo(3 + i * 3.4, -6, 1 + i * 3.4, -4); x.quadraticCurveTo(-1 + i * 3.4, -2, 1 + i * 3.4, 0); x.stroke(); } },
@@ -54,7 +57,15 @@ export class Cluster {
     this.t = 0; this.n = 0; this.route = null; this.coast = null; this.s = { rpm: 0, speed: 0, gear: 'P', redline: rs ? 6800 : 8700, x: 0, z: 0, yaw: 0, street: '' };
     if (rs) { this.drawPrint(); this.drawClimate(this.s); } this.draw(this.s); this.drawMap(this.s);
   }
-  update(dt, s) { this.t += dt; if (this.t < .033) return; this.t = 0; this.s = s; this.draw(s); const n = this.n++; if (n % 3 === 0) this.drawMap(s); const ck = `${s.hazard}|${s.esc}|${s.mode}|${s.amb}`; if (this.aux && ck !== this.ck) { this.ck = ck; this.drawClimate(s); } }
+  update(dt, s) {
+    this.t += dt; this.boot = s.state === 'off' ? 0 : Math.min(9, (this.boot ?? 9) + dt); this.clock = (this.clock || 0) + dt; if (this.t < .033) return; this.t = 0; this.s = s; const dark = s.state === 'off'; if (dark && this.dark) return; this.dark = dark; this.draw(s); const n = this.n++; if (n % 3 === 0 || dark) this.drawMap(s); const ck = `${s.hazard}|${s.esc}|${s.modeId}|${s.amb}|${dark}`; if (this.aux && ck !== this.ck) { this.ck = ck; this.drawClimate(s); }
+  }
+  /** Wake-up: the name of the car, then the instruments fade in. Dark with the ignition off. */
+  wake(g, name) { const b = this.boot ?? 9; if (b > 2.2) return; const x = g.x; x.globalAlpha = clamp(1 - (b - 1.1) / .8, 0, 1); x.fillStyle = '#000'; x.fillRect(0, 0, g.w, g.h); if (name && b > 0) { x.globalAlpha = clamp(b / .35, 0, 1) * clamp((1.5 - b) / .4, 0, 1); T(x, name, g.w / 2, g.h / 2, F(600, g.h * .13), '#fff'); x.fillStyle = this.type === 'rs6' ? RS.red : '#ffb400'; const w = 260 * clamp(b / .9, 0, 1); x.fillRect(g.w / 2 - w / 2, g.h / 2 + g.h * .11, w, 3); } x.globalAlpha = 1; }
+  /** One line of status the driver must see now: launch control first, then the engine, then warnings. */
+  message(s) {
+    if (s.launch === 'armed') return ['Launch Control', 'Régime en montée', '#ffb300']; if (s.launch === 'ready') return ['Launch Control prêt', 'Lâche le frein', '#2fe05a']; if (s.launch === 'go') return ['Launch Control', 'Actif', '#2fe05a']; if (s.state === 'stalled') return ['Moteur calé', 'Frein et START', '#ff3b2c']; if (s.state === 'ignition') return ['Contact', 'Frein et START', '#ffffff']; if (s.state === 'starting') return ['Démarrage', '', '#ffffff']; if (s.warn) return [s.warn, '', '#ffb300']; return null;
+  }
   draw(s) { if (this.type === 'rs6') this.drawRS(s); else this.drawSVJ(s); this.gauge.end(); }
 
   // ---------------------------------------------------------------- Audi virtual cockpit, RS layout
@@ -71,16 +82,23 @@ export class Cluster {
     };
     const red = (s.redline || 6800) / 1000; dial(200, s.rpm / 1000, 8, 1, 5, (v) => Math.round(v), red, String(s.gear), '1/min × 1000'); dial(W - 200, s.speed, 320, 20, 2, (v) => Math.round(v) % 40 ? '' : Math.round(v), 999, String(Math.round(s.speed)), 'km/h');
     // centre column
-    const cx = W / 2; x.fillStyle = '#c4150c'; rr(x, cx - 47, 26, 30, 30, 3); x.fill(); T(x, 'RS', cx - 32, 42, F(700, 22), '#fff'); T(x, s.mode || 'RS1', cx + 14, 42, F(600, 26), '#fff'); line(x, 1.4, RS.line, cx - 92, 70, cx + 92, 70);
+    const cx = W / 2, rs = /^RS/.test(s.mode || ''), name = rs ? s.mode.slice(2) : s.mode || 'Auto'; if (rs) { x.fillStyle = '#c4150c'; rr(x, cx - 31, 26, 38, 30, 3); x.fill(); T(x, 'RS', cx - 12, 42, F(700, 24), '#fff'); T(x, name, cx + 21, 42, F(700, 28), '#fff'); } else T(x, name, cx, 42, F(600, 26), '#fff'); line(x, 1.4, RS.line, cx - 92, 70, cx + 92, 70);
+    ['P', 'R', 'N', 'D'].forEach((c, i) => { const on = s.sel === c || (!s.sel && c === 'P'); T(x, c, 200 + (i - 1.5) * 34, 376, F(on ? 700 : 500, on ? 30 : 24), on ? '#fff' : '#59626c'); }); if (s.sel === 'D' && s.auto === false) T(x, 'M', 200 + 2.5 * 34, 376, F(700, 30), RS.red);
     const bar = (y, lab, v, mx, txt) => { T(x, lab, cx - 92, y, F(500, 18), RS.dim, 'left'); T(x, txt, cx + 92, y, F(600, 22), '#fff', 'right'); x.fillStyle = '#1b2026'; x.fillRect(cx - 92, y + 15, 184, 5); x.fillStyle = v / mx > .85 ? RS.red : '#e9edf2'; x.fillRect(cx - 92, y + 15, 184 * clamp(v / mx, 0, 1), 5); };
     bar(92, 'Puissance', s.power || 0, s.pmax || 600, `${Math.max(0, s.power || 0) | 0} ch`); bar(132, 'Couple', s.torque || 0, s.tmax || 800, `${Math.max(0, s.torque || 0) | 0} Nm`); bar(172, 'Pression', s.boost || 0, 1.6, `${(s.boost || 0).toFixed(1)} bar`);
-    const gy = 272; for (const r of [22, 44, 66]) arc(x, r === 66 ? 1.8 : 1, r === 66 ? '#6b747f' : '#343b44', cx, gy, r, 0, 7); line(x, 1, '#343b44', cx - 66, gy, cx + 66, gy); line(x, 1, '#343b44', cx, gy - 66, cx, gy + 66); const gx = clamp((s.gx || 0) * 44, -66, 66), gz = clamp((s.gz || 0) * 44, -66, 66); x.fillStyle = RS.red; x.beginPath(); x.arc(cx + gx, gy + gz, 7, 0, 7); x.fill(); T(x, `${Math.hypot(s.gx || 0, s.gz || 0).toFixed(1)} g`, cx + 92, gy + 58, F(500, 18), RS.mid, 'right');
+    const msg = this.message(s); if (msg) { x.fillStyle = '#0d1115'; rr(x, cx - 96, 212, 192, 122, 6); x.fill(); x.fillStyle = msg[2]; x.fillRect(cx - 96, 212, 192, 4); const sz = msg[0].length > 15 ? 22 : 26; T(x, msg[0], cx, msg[1] ? 256 : 276, F(700, sz), '#fff'); if (msg[1]) T(x, msg[1], cx, 294, F(600, 22), msg[2]); }
+    else { const gy = 272; for (const r of [22, 44, 66]) arc(x, r === 66 ? 1.8 : 1, r === 66 ? '#6b747f' : '#343b44', cx, gy, r, 0, 7); line(x, 1, '#343b44', cx - 66, gy, cx + 66, gy); line(x, 1, '#343b44', cx, gy - 66, cx, gy + 66); const gx = clamp((s.gx || 0) * 44, -66, 66), gz = clamp((s.gz || 0) * 44, -66, 66); x.fillStyle = RS.red; x.beginPath(); x.arc(cx + gx, gy + gz, 7, 0, 7); x.fill(); T(x, `${Math.hypot(s.gx || 0, s.gz || 0).toFixed(1)} g`, cx + 92, gy + 58, F(500, 18), RS.mid, 'right'); }
     // footer: temperature, clock, odometer, fuel
     line(x, 1.4, RS.line, cx - 92, 356, cx + 92, 356); T(x, s.time || '19:42', cx - 92, 378, F(600, 24), '#fff', 'left'); T(x, `${s.amb ?? 21} °C`, cx + 92, 378, F(500, 22), RS.mid, 'right'); T(x, `${(s.odo || 0).toFixed(1)} km`, cx, 408, F(500, 20), RS.dim);
     const seg = (px, dir, v, ic, warn) => { for (let i = 0; i < 8; i++) { x.fillStyle = i < Math.ceil(v * 8 - .01) ? (warn ? RS.red : '#e9edf2') : '#22282f'; x.fillRect(px + dir * (i * 13) - (dir < 0 ? 10 : 0), 434, 10, 6); } icon(x, ic, px - dir * 20, 436, 22, warn ? RS.red : RS.mid); }; seg(42, 1, clamp(((s.cool ?? 88) - 50) / 80, .02, 1), 'temp', (s.cool ?? 0) > 118); seg(W - 42, -1, clamp(s.fuel ?? 1, 0, 1), 'fuel', (s.fuel ?? 1) < .12);
-    this.telltales(x, [[438, 24], [W - 438, 24], [408, 436], [376, 436], [cx, 436]], s);
+    this.telltales(x, [[438, 24], [W - 438, 24], [408, 436], [376, 436], [cx, 437, 36]], s); this.wake(g, 'RS 6');
   }
-  telltales(x, p, s) { if (s.left) icon(x, 'arrowL', p[0][0], p[0][1], 32, '#2fe05a'); if (s.right) icon(x, 'arrowR', p[1][0], p[1][1], 32, '#2fe05a'); if (s.low) icon(x, 'low', p[2][0], p[2][1], 23, '#2fe05a', 2); if (s.high) icon(x, 'high', p[3][0], p[3][1], 23, '#3f8cff', 2); if (s.esc === 0) { icon(x, 'esc', p[4][0] - 18, p[4][1], 20, '#ffb300', 2); T(x, 'OFF', p[4][0] + 12, p[4][1], F(700, 16), '#ffb300'); } }
+  /** Lamps. With the ignition on and the engine not yet running they all light up, as the bulb check of a real car does. */
+  telltales(x, p, s) {
+    if (s.left) icon(x, 'arrowL', p[0][0], p[0][1], 32, '#2fe05a'); if (s.right) icon(x, 'arrowR', p[1][0], p[1][1], 32, '#2fe05a'); if (s.low) icon(x, 'low', p[2][0], p[2][1], 23, '#2fe05a', 2); if (s.high) icon(x, 'high', p[3][0], p[3][1], 23, '#3f8cff', 2);
+    const test = s.state === 'ignition' || s.state === 'starting' || s.state === 'stalled', blink = Math.sin((this.clock || 0) * 24) > 0, A = '#ffb300', L = []; if (test || s.abs) L.push(['abs', A]); if (test || ((s.esp || s.tc) && blink)) L.push(['esc', A]); else if (s.esc === 'off') L.push(['esc', A, 'OFF']); else if (s.esc === 'sport') L.push(['esc', A, 'SPORT']); if (test) L.push(['engine', A], ['oil', '#ff3b2c']); if (s.epb || s.sel === 'P') L.push(['park', '#ff3b2c']);
+    const [cx, y, st] = p[4]; let w = L.reduce((q, l) => q + st + (l[2] ? l[2].length * 9 + 4 : 0), 0), q = cx - w / 2; for (const [ic, col, txt] of L) { icon(x, ic, q + st / 2, y, 25, col, 2); q += st; if (txt) { T(x, txt, q - 2, y + 1, F(700, 17), col, 'left'); q += txt.length * 9 + 4; } }
+  }
 
   // ---------------------------------------------------------------- Aventador SVJ cluster, Corsa layout
   drawSVJ(s) {
@@ -89,13 +107,14 @@ export class Cluster {
     band(0, 10, 0, 30, '#141414'); const gr = x.createLinearGradient(cx - rx, 0, cx + rx, 0); gr.addColorStop(0, '#8a5a00'); gr.addColorStop(.5, '#ffb400'); gr.addColorStop(.8, '#ff6a00'); gr.addColorStop(1, '#ff1c0c'); if (f > .01) band(0, f, 0, 30, hot ? '#ff1c0c' : gr); band(red, 10, -9, -4, '#ff1c0c'); band(0, red, -9, -6, '#7d6a34');
     for (let v = 0; v <= 100; v++) { const q = v / 10, M = v % 10 === 0, h = v % 5 === 0, a = P(q, 30), b = P(q, M ? 50 : h ? 42 : 37); line(x, M ? 4 : 1.8, q >= red ? '#ff2a1a' : M ? '#fff' : '#8c8c8c', ...a, ...b); if (M) T(x, String(q), ...P(q, 74), F(700, 36), q >= red - .3 ? '#ff2a1a' : '#fff'); }
     const nb = P(f, -10), nt = P(f, 56); line(x, 6, '#fff', ...nb, ...nt); line(x, 2.5, '#ff2a1a', ...nb, ...nt);
-    T(x, String(s.gear), cx, 206, F(700, 140), hot ? '#ff2a1a' : '#fff'); T(x, s.mode || 'CORSA', cx - 118, 318, F(700, 24), '#ff2a1a'); 
-    T(x, String(Math.round(s.speed)), cx, 314, F(700, 88), '#fff'); T(x, 'km/h', cx, 364, F(500, 22), '#a9a9a9'); T(x, `${(s.odo || 0).toFixed(1)} km`, cx, 392, F(500, 18), '#8a8a8a');
+    T(x, String(s.gear), cx, 206, F(700, 140), hot ? '#ff2a1a' : '#fff'); const mc = { strada: '#7fd6ff', sport: '#ffb400', corsa: '#ff2a1a', ego: '#c9a7ff' }[s.modeId] || '#ff2a1a'; T(x, (s.mode || 'Corsa').toUpperCase(), cx - 124, 318, F(700, 25), mc); T(x, s.sel === 'D' ? (s.auto === false ? 'MAN' : 'AUTO') : s.sel === 'R' ? 'R' : 'N', cx + 124, 318, F(700, 25), '#cfcfcf');
+    T(x, String(Math.round(s.speed)), cx, 314, F(700, 88), '#fff'); T(x, 'km/h', cx, 360, F(500, 22), '#a9a9a9'); const msg = this.message(s); if (!msg) T(x, `${(s.odo || 0).toFixed(1)} km`, cx, 390, F(500, 18), '#8a8a8a');
     // left and right wings
     const wing = (px, al, d) => { const col = (y, lab, val, u, k, warn) => { T(x, lab, px, y, F(500, 17), '#8f8f8f', al); T(x, val, px, y + 25, F(700, 28), warn ? '#ff2a1a' : '#fff', al); T(x, u, px + d * (x.measureText(val).width + 5), y + 27, F(500, 17), '#a9a9a9', al); x.fillStyle = '#1d1d1d'; x.fillRect(d > 0 ? px : px - 78, y + 45, 78, 5); x.fillStyle = warn ? '#ff2a1a' : '#ffb400'; const w = 78 * clamp(k, 0, 1); x.fillRect(d > 0 ? px : px - w, y + 45, w, 5); }; return col; };
     const L = wing(96, 'left', 1), R = wing(W - 96, 'right', -1); L(188, 'Huile', String(Math.round(s.oil ?? 84)), '°C', ((s.oil ?? 84) - 40) / 110, (s.oil ?? 0) > 138); L(262, 'Eau', String(Math.round(s.cool ?? 82)), '°C', ((s.cool ?? 82) - 40) / 90, (s.cool ?? 0) > 118);
     R(188, 'Puissance', String(Math.max(0, s.power || 0) | 0), 'ch', (s.power || 0) / (s.pmax || 770)); R(262, 'Essence', String(Math.round((s.fuel ?? 1) * 85)), 'L', s.fuel ?? 1, (s.fuel ?? 1) < .12); T(x, s.time || '19:42', 112, 342, F(600, 23), '#fff', 'left'); T(x, `${s.amb ?? 21} °C`, W - 112, 342, F(500, 22), '#cfcfcf', 'right');
-    this.telltales(x, [[250, 372], [W - 250, 372], [300, 386], [336, 386], [W - 316, 386]], s);
+    this.telltales(x, [[250, 372], [W - 250, 372], [300, 386], [336, 386], [cx - 118, 196, 40]], s);
+    if (msg) { const t = msg[1] ? `${msg[0]} : ${msg[1].toLowerCase()}` : msg[0]; x.font = F(700, 24); const w = x.measureText(t).width + 40; x.fillStyle = msg[2]; rr(x, cx - w / 2, 374, w, 32, 4); x.fill(); T(x, t, cx, 391, F(700, 24), '#000'); } this.wake(g, 'AVENTADOR SVJ');
   }
 
   // ---------------------------------------------------------------- navigation
@@ -117,7 +136,7 @@ export class Cluster {
       const v = (y, lab, val, u) => { T(x, lab, px + 34, y, F(500, 20), '#9a9a9a', 'left'); T(x, val, W - 56, y, F(700, 30), '#fff', 'right'); T(x, u, W - 50, y + 3, F(500, 17), '#9a9a9a', 'left'); }; v(82, 'Puissance', String(Math.max(0, s.power || 0) | 0), 'ch'); v(126, 'Couple', String(Math.max(0, s.torque || 0) | 0), 'Nm'); v(170, 'Huile', String(Math.round(s.oil ?? 84)), '°C'); v(214, 'Latéral', Math.abs(s.gx || 0).toFixed(1), 'g');
       x.fillStyle = 'rgba(0,0,0,.72)'; x.fillRect(0, H - 40, px - 8, 40); T(x, s.street || 'Monaco', 18, H - 19, F(600, 24), '#fff', 'left');
     }
-    g.end();
+    this.wake(g, ''); g.end();
   }
 
   // ---------------------------------------------------------------- RS6 lower touch panel
@@ -131,8 +150,8 @@ export class Cluster {
     for (const px of [cx - 44, cx + 44]) { x.fillStyle = RS.red; x.fillRect(px - 32, 452, 64, 3); T(x, 'AUTO', px, 471, F(600, 24), '#fff'); }
     line(x, 2.2, '#aeb6bf', L, 492, R, 492); const cells = ['heat', 'fan', 'A/C', 'MAX', '•••', 'OFF', 'recirc', 'fan', 'heat']; cells.forEach((c, i) => { const q = w / 9, px = L + (i + .5) * q; if (i) line(x, 1.4, '#4a525b', L + i * q, 498, L + i * q, 536); if (ICON[c]) icon(x, c, px, 517, 26, '#fff', 1.5); else T(x, c, px, 517, F(600, 22), '#fff'); if (c === 'A/C') { x.fillStyle = RS.red; x.fillRect(px - 22, 492, 44, 3); } });
     line(x, 5, '#8b939c', L + 2, 560, R - 2, 560); line(x, 1.4, '#e8edf2', L + 2, 558, R - 2, 558);
-    const y = 602; line(x, 2.6, '#fff', L + 24, y - 6, L + 34, y - 15, L + 44, y - 6); line(x, 2.6, '#fff', L + 90, y - 15, L + 100, y - 6, L + 110, y - 15); T(x, 'drive select', L + 67, y + 11, F(600, 19), '#fff'); icon(x, 'esc', L + 176, y - 10, 25, s.esc === 0 ? '#ffb300' : '#fff'); T(x, 'OFF', L + 176, y + 12, F(600, 14), s.esc === 0 ? '#ffb300' : '#fff'); x.shadowColor = '#ff2010'; x.shadowBlur = (s.hazard ? 26 : 4) * g.k; icon(x, 'hazard', cx + 14, y - 3, 42, s.hazard ? '#ff5a48' : '#ff3626', 1.9); x.shadowBlur = 0; icon(x, 'front', R - 122, y - 10, 25); T(x, 'MAX', R - 122, y + 12, F(600, 14), '#fff'); icon(x, 'rear', R - 62, y - 10, 25); T(x, 'REAR', R - 62, y + 12, F(600, 14), '#fff');
-    g.end();
+    const y = 602; line(x, 2.6, '#fff', L + 24, y - 6, L + 34, y - 15, L + 44, y - 6); line(x, 2.6, '#fff', L + 90, y - 15, L + 100, y - 6, L + 110, y - 15); T(x, 'drive select', L + 67, y + 11, F(600, 19), '#fff'); const ec = s.esc && s.esc !== 'on' ? '#ffb300' : '#fff'; icon(x, 'esc', L + 176, y - 10, 25, ec); T(x, s.esc === 'sport' ? 'SPORT' : 'OFF', L + 176, y + 12, F(600, 14), ec); x.shadowColor = '#ff2010'; x.shadowBlur = (s.hazard ? 26 : 4) * g.k; icon(x, 'hazard', cx + 14, y - 3, 42, s.hazard ? '#ff5a48' : '#ff3626', 1.9); x.shadowBlur = 0; icon(x, 'front', R - 122, y - 10, 25); T(x, 'MAX', R - 122, y + 12, F(600, 14), '#fff'); icon(x, 'rear', R - 62, y - 10, 25); T(x, 'REAR', R - 62, y + 12, F(600, 14), '#fff');
+    if (s.state === 'off') { x.fillStyle = 'rgba(3,3,4,.94)'; x.fillRect(0, 0, W, 640); } g.end();
   }
 
   // ---------------------------------------------------------------- RS6 static print: dash blade, badge strip, light switch, wheel keys
