@@ -9,8 +9,9 @@ Chaque étape laisse le jeu jouable et passe les tests avant la mise en ligne.
 - [x] Peinture, cuir, métal perforé, carbone, écrans revus
 - [x] Pièces intérieures de la RS6, emblème et compteurs de la SVJ
 - [x] Clignotants, feux de détresse, pleins phares et températures reliés à la voiture
-- [ ] Rétroviseurs extérieurs avec vraie vue arrière
-- [ ] Gestes des mains pour les palettes, les commodos et l'écran
+- [x] Rétroviseurs extérieurs avec vraie vue arrière
+- [x] Palettes mobiles dans l'habitacle
+- [ ] Gestes des mains pour les commodos et l'écran
 - [ ] Sièges SVJ : coutures et arrondis plus fins
 - [ ] Comparaison avec des photos de référence dont l'usage est autorisé
 - [ ] Niveau de détail à distance pour les voitures
@@ -25,6 +26,15 @@ Chaque étape laisse le jeu jouable et passe les tests avant la mise en ligne.
 - [ ] Relief et végétation plus variés
 - [ ] Garage privé à étages et collection de voitures
 
+## Étape 2 bis : lumière et effets ([détail](RENDU.md))
+
+- [x] Réflexions en espace écran, ombres de contact, lumière diffusée par l'air
+- [x] Exposition qui suit la luminosité, comme l'œil
+- [x] Fumée, poussière, eau et vapeur éclairées, reliées à la simulation
+- [x] Heures qui passent, nuages qui dérivent
+- [ ] Nuages en volume
+- [ ] Mesure de fluidité sur de vraies cartes graphiques
+
 ## Étape 3 : conduite, son, cinéma
 
 - [x] Moteur, boîtes, pneus, freins et aides simulés, propres à chaque voiture ([détail](CONDUITE.md))
@@ -33,7 +43,10 @@ Chaque étape laisse le jeu jouable et passe les tests avant la mise en ligne.
 - [x] Sept caméras, souris, molette, stick droit, commandes modifiables
 - [ ] Réglage du son à l'oreille, essai avec une manette physique
 - [ ] Enregistrements autorisés d'une RS6 C8 et d'une Aventador SVJ
-- [ ] Mode photo
+- [x] Manette : lecture universelle, prise en main simple, dessin en direct, démonstration
+- [x] Caméra libre et photo
+- [x] Son des véhicules voisins, des freins et des suspensions, obstacles au son
+- [ ] Immeubles qui font obstacle au son
 - [ ] Circulation plus réaliste
 
 ## Plus tard
