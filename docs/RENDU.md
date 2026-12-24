@@ -14,7 +14,7 @@ Le jeu tourne dans un navigateur, sans installation. Ce document dit ce que ce c
 2. Ombres du soleil sur deux cascades.
 3. Scène en HDR, avec profondeur. La route et les surfaces mouillées écrivent leur brillance dans le canal alpha.
 4. Occlusion ambiante et ombres de contact (marche dans la profondeur vers le soleil).
-5. Réflexions en espace écran : marche en perspective, puis dichotomie. Filtre 3 × 3 pour éliminer le bruit.
+5. Réflexions en espace écran : marche en perspective, puis dichotomie. Filtre 3 × 3 pour éliminer le bruit, échantillon isolé trop brillant ramené à ses voisins.
 6. Lumière diffusée par l'air : rayons entre les immeubles et les arbres, faisceaux des phares.
 7. Nuages de particules à demi-résolution, fondus au contact du décor.
 8. Anti-crénelage temporel vers la résolution native, avec suivi séparé de la carrosserie.
@@ -48,7 +48,9 @@ Le ciel vient de panoramas photographiés, pas de nuages en volume. Les matins r
 
 ## Caméras
 
-Sept vues, plus une caméra libre (touche U, ou appui long sur Select). Elle arrête le temps ou laisse la voiture rouler seule dans sa voie. Zoom de 8 à 95°, photo enregistrée en PNG à la définition de l'écran (T, ou X à la manette).
+Sept vues, plus une caméra libre (touche U, ou appui long sur Select). Elle arrête le temps ou laisse la voiture rouler seule dans sa voie. Zoom de 8 à 95°, photo enregistrée en PNG à la définition de l'écran (T, ou X à la manette). En conduite simple, elle s'ouvre par le bouton Photo du menu.
+
+**Ralenti de la question** : la composition disperse 30 échantillons en spirale, étirés depuis le centre et plus larges vers les bords, puis comble avec le premier niveau du bloom. Couleurs, lumière et son baissent avec le même coefficient (`post.fx.slow`, `audio.slow`).
 
 ## Son des alentours
 

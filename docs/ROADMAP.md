@@ -11,6 +11,7 @@ Chaque étape laisse le jeu jouable et passe les tests avant la mise en ligne.
 - [x] Clignotants, feux de détresse, pleins phares et températures reliés à la voiture
 - [x] Rétroviseurs extérieurs avec vraie vue arrière
 - [x] Palettes mobiles dans l'habitacle
+- [x] Roues, disques et étriers remis dans l'axe
 - [ ] Gestes des mains pour les commodos et l'écran
 - [ ] Sièges SVJ : coutures et arrondis plus fins
 - [ ] Comparaison avec des photos de référence dont l'usage est autorisé
@@ -45,6 +46,8 @@ Chaque étape laisse le jeu jouable et passe les tests avant la mise en ligne.
 - [ ] Enregistrements autorisés d'une RS6 C8 et d'une Aventador SVJ
 - [x] Manette : lecture universelle, prise en main simple, dessin en direct, démonstration
 - [x] Caméra libre et photo
+- [x] Film du garage à Monaco, choix de la vitesse au ralenti, prise du volant
+- [x] Conduite simple ramenée à cinq commandes
 - [x] Son des véhicules voisins, des freins et des suspensions, obstacles au son
 - [ ] Immeubles qui font obstacle au son
 - [ ] Circulation plus réaliste

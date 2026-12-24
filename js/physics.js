@@ -32,6 +32,11 @@ export class Vehicle {
   }
   /** Ready to drive at once: used by tests and by jumps to another place. */
   warm(sel = 'D') { const e = this.engine; e.state = STATE.running; e.w = e.S.idle / RPM; e.idleI = 20; this.box.sel = sel; this.box.engage(sel === 'D' ? 1 : sel === 'R' ? -1 : 0); this.epb = false; e.ev.length = 0; }
+  /** Already on its way at v0 (m/s) in D, wheels, gearbox and engine turning at the matching speeds: the player takes over a car that was driving itself. */
+  moving(v0) {
+    this.warm('D'); this.vx = v0; this.vy = this.r = 0; const b = this.box, S = this.spec; for (let i = 0; i < 4; i++) { this.w[i] = v0 / (i < 2 ? S.f.T : S.r.T); this.slip[i] = this.slipA[i] = this.kap[i] = 0; }
+    if (v0 > .5) { const ws = this.shaft; let g = 1; while (g < b.n && b.rpmIn(g + 1, ws) > this.D.idle * 1.75) g++; b.engage(g); this.engine.w = Math.max(b.rpmIn(g, ws), this.D.idle) / RPM; if ('wt' in b) { b.wt = this.engine.w; b.k = 1; } else b.closed = true; } this.logic.reset(); this.keep(this.prev); this.keep(this.view);
+  }
   select(to) { const b = this.box; if (to === 'P' && !this.C.limits.park) { if (this.speed < .6) { b.select('N', 0, 0, 1); this.epb = true; this.ev.push('select'); return true; } return b.deny('Arrête la voiture'); } const ok = b.select(to, this.shaft, this.vx, this.brake); if (ok) this.epb = to === 'P'; return ok; }
   /** Selector moved by the car itself in simple driving: the brake interlock is taken care of. */
   shiftTo(to) { const b = this.box; if (b.sel === to) return true; const ok = b.select(to, this.shaft, this.vx, 1); if (ok) this.epb = false; return ok; }

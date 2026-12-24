@@ -15,7 +15,7 @@ export class FreeCam {
   hold() { const R = this.rig.d.R, v = this.rig.d.v, q = this.q, P = this.p; R.project(P.x, P.z, this.hi ?? v.P.i, q); this.hi = q.i; const L = q.tun ? Math.max(.6, (q.lat < 0 ? q.limL : q.limR) - .3) : 45, a = Math.abs(q.lat); if (a > L) { const k = (a - L) * Math.sign(q.lat); P.x += q.tz * k; P.z -= q.tx * k; R.project(P.x, P.z, q.i, q); } const g = R.surf(q); P.y = clamp(P.y, g + .12, q.tun ? q.y + 4.2 : g + 120); }
 }
 /** Holds the lane and a calm pace, slows for bends and for the car ahead. Used while the player is busy with the free camera. */
-export function autopilot(v, R, dir, traffic, steer) {
-  let k = 0; for (let j = 2; j < 36; j += 3) k = Math.max(k, Math.abs(R.k[R.i(v.P.i + j * dir)])); let to = Math.min(22, Math.sqrt(4.2 / Math.max(k, .003))); const L = R.M * 2, s = Math.sin(v.yaw), c = Math.cos(v.yaw); void L; for (const o of traffic) { if (!o.on) continue; const dx = o.x - v.x, dz = o.z - v.z, a = dx * s + dz * c, b = Math.abs(dx * c - dz * s); if (a > 0 && a < 45 && b < 2.2) to = Math.min(to, Math.max(0, (a - 9) * .6)); } const e = to - v.vx;
+export function autopilot(v, R, dir, traffic, steer, top = 22) {
+  let k = 0; for (let j = 2; j < 36; j += 3) k = Math.max(k, Math.abs(R.k[R.i(v.P.i + j * dir)])); let to = Math.min(top, Math.sqrt(4.2 / Math.max(k, .003))); const L = R.M * 2, s = Math.sin(v.yaw), c = Math.cos(v.yaw); void L; for (const o of traffic) { if (!o.on) continue; const dx = o.x - v.x, dz = o.z - v.z, a = dx * s + dz * c, b = Math.abs(dx * c - dz * s); if (a > 0 && a < 45 && b < 2.2) to = Math.min(to, Math.max(0, (a - 9) * .6)); } const e = to - v.vx;
   return { steer, throttle: clamp(e * .16, 0, .55), brake: clamp(-e * .10 - .05, 0, .8), hand: 0 };
 }

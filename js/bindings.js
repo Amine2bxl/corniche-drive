@@ -14,6 +14,9 @@ export const ACTIONS = [
   ['Éclairage et signaux', [['lights', 'Phares', ['=h'], 'b12'], ['high', 'Pleins phares', ['=j'], ''], ['indL', 'Clignotant gauche', ['Digit1'], ''], ['indR', 'Clignotant droit', ['Digit3'], ''], ['hazard', 'Feux de détresse', ['Digit2'], 'b8'], ['horn', 'Klaxon', ['=g'], 'b10']]],
   ['Partie', [['reset', 'Replacer la voiture', ['Backspace'], 'b8L'], ['menu', 'Pause', ['Escape'], 'b9']]],
 ];
+/** All there is to know in simple driving: the first five are enough, the paddles and the handbrake are extras. */
+export const ESSENTIAL = [['gas', 'Accélérer'], ['brake', 'Freiner, puis reculer'], ['left', 'Tourner à gauche'], ['right', 'Tourner à droite'], ['cam', 'Changer de vue'], ['menu', 'Pause']], EXTRA = [['up', 'Monter un rapport'], ['down', 'Descendre un rapport'], ['hand', 'Frein à main']];
+export const SIMPLE = new Set([...ESSENTIAL, ...EXTRA].map((x) => x[0]));
 const LIST = ACTIONS.flatMap((g) => g[1]), PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Select', 'Start', 'Stick gauche enfoncé', 'Stick droit enfoncé', 'Croix haut', 'Croix bas', 'Croix gauche', 'Croix droite', 'Guide'], PS = ['Croix', 'Rond', 'Carré', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'Stick gauche enfoncé', 'Stick droit enfoncé', 'Flèche haut', 'Flèche bas', 'Flèche gauche', 'Flèche droite', 'PS'], STICK = { 'a0-': 'Stick gauche ←', 'a0+': 'Stick gauche →', 'a1-': 'Stick gauche ↑', 'a1+': 'Stick gauche ↓', 'a2-': 'Stick droit ←', 'a2+': 'Stick droit →', 'a3-': 'Stick droit ↑', 'a3+': 'Stick droit ↓' };
 const NAMES = { Space: 'Espace', Enter: 'Entrée', Backspace: 'Retour arrière', Escape: 'Échap', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'Maj gauche', ShiftRight: 'Maj droite', ControlLeft: 'Ctrl gauche', ControlRight: 'Ctrl droite', AltLeft: 'Alt', Digit1: '1', Digit2: '2', Digit3: '3' };
 export class Bindings {

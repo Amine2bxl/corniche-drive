@@ -16,7 +16,7 @@ export const ssr = (mk, DEPTH, rev, uPI) => mk(`varying vec2 vUv; uniform sample
     for(int i=0;i<uN;i++){ t=tx*pow((float(i)+.25+.75*j)/fn,1.6); vec3 q=mix(a,b,t); float zr=1./q.z, zs=-vpos(q.xy*.5+.5).z, dz=zr-zs; if(dz>.006+zr*.0012&&dz<.30+abs(zr-zp)*1.6+zr*.012){ hit=true; break; } tp=t; zp=zr; }
     vec2 uv; float w=1.; if(hit){ float lo=tp,hi=t; for(int i=0;i<5;i++){ float m=(lo+hi)*.5; vec3 q=mix(a,b,m); if(1./q.z+vpos(q.xy*.5+.5).z>0.) hi=m; else lo=m; } uv=mix(a,b,hi).xy*.5+.5; }
     else { vec3 q=mix(a,b,tx); uv=q.xy*.5+.5; w=tx<.999?0.:step(1./q.z,-vpos(uv).z); }
-    vec2 ed=smoothstep(vec2(0.),vec2(.07,.05),uv)*smoothstep(vec2(1.),vec2(.93,.90),uv); w*=ed.x*ed.y*F*smoothstep(.02,.22,g)*smoothstep(320.,180.,-p.z); vec3 c=min(textureLod(tC,uv,0.).rgb,vec3(40.)); gl_FragColor=vec4(c*w,w); }`,
+    vec2 ed=smoothstep(vec2(0.),vec2(.07,.05),uv)*smoothstep(vec2(1.),vec2(.93,.90),uv); w*=ed.x*ed.y*F*smoothstep(.02,.22,g)*smoothstep(320.,180.,-p.z); vec3 c=min(textureLod(tC,uv,0.).rgb,vec3(40.)); c*=min(1.,mix(3.,40.,g*g)/max(dot(c,vec3(.33)),1e-3)); /* a lamp seen by a rough surface is spread wide: no single ray may carry all of it */ gl_FragColor=vec4(c*w,w); }`,
   { tC: u(null), tDepth: u(null), uPI, uRev: u(rev), uP: u(new M4()), uIn: u(new V2()), uF: u(0), uN: u(24) });
 
 /** Light scattered by the air: sun shafts between the buildings and trees, and the cones of the car's own headlights. */
@@ -30,5 +30,5 @@ export const volume = (mk, DEPTH, rev, uPI) => mk(`varying vec2 vUv; uniform vec
 
 /** Scene + reflections + scattered light, before the temporal pass so that the noise of both is averaged out. */
 export const merge = (mk) => mk(`varying vec2 vUv; uniform sampler2D tC,tS,tV; uniform vec2 uH; uniform float uS,uV;
-  void main(){ vec4 c=texelFetch(tC,ivec2(gl_FragCoord.xy),0); vec3 o=c.rgb; float g=1.-c.a; if(uS>.5&&g>.02){ float r=1.+2.4*(1.-g); vec4 s=vec4(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture2D(tS,vUv+vec2(x,y)*r*uH); s/=9.; /* three by three: the period over which the sampling noise averages out */ o=o*(1.-s.a)+s.rgb; } if(uV>.5) o+=texture2D(tV,vUv).rgb; gl_FragColor=vec4(o,1.); }`,
+  void main(){ vec4 c=texelFetch(tC,ivec2(gl_FragCoord.xy),0); vec3 o=c.rgb; float g=1.-c.a; if(uS>.5&&g>.02){ float r=1.+2.4*(1.-g); vec4 s=vec4(0.), hi=vec4(0.); float hl=-1.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec4 q=texture2D(tS,vUv+vec2(x,y)*r*uH); float l=dot(q.rgb,vec3(1.)); s+=q; if(l>hl){ hl=l; hi=q; } } s=(s-hi)/8.; hi*=min(1.,(dot(s.rgb,vec3(1.))*2.5+.002)/max(hl,1e-5)); s=(s*8.+hi)/9.; /* three by three: the period over which the sampling noise averages out. A lone bright sample is brought down to its neighbours, or it would show as a dotted square */ o=o*(1.-s.a)+s.rgb; } if(uV>.5) o+=texture2D(tV,vUv).rgb; gl_FragColor=vec4(o,1.); }`,
   { tC: u(null), tS: u(null), tV: u(null), uH: u(new V2()), uS: u(0), uV: u(0) });

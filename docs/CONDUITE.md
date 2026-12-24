@@ -38,6 +38,22 @@ Les compteurs, le son et les animations lisent cet état. Aucun ne recalcule un 
 - **Protections** : surrégime et sous-régime refusés, un seul passage à la fois. Un appui sur une palette pendant un passage est gardé une demi-seconde, puis servi.
 - **Freins** : répartition avant et arrière, température et perte d'efficacité, ABS par roue, roues bloquées sans ABS, frein à main séparé, frein moteur.
 - **ESC** : actif, sport, désactivé. L'ABS reste indépendant.
+- **Conduite simple** : cinq choses à savoir, accélérer, freiner (puis reculer), tourner, changer de vue, pause. Palettes et frein à main en plus, sans obligation. Les autres touches ne répondent pas, sauf celles que le joueur règle lui-même. Tout reste accessible dans le menu, et au complet en Simulation.
+
+## Du garage à la route
+
+`js/intro.js` tient le film. « Prendre la route » le lance, une touche le passe, un réglage l'éteint (Réglages, Caméras).
+
+1. Garage, 6,6 s : moteur lancé, portes vitrées qui coulissent, voiture qui sort. Trois plans.
+2. Monaco, environ 9 s : la voiture roule avec le pilote automatique, 54 km/h au plus. Vue d'en haut, roue avant, bord de route, puis travelling.
+3. Question au ralenti (temps à 6 %) : à l'arrêt, 30 km/h ou 70 km/h. Manette, clavier, souris ou doigt.
+4. Le joueur reprend le volant. Vitesse des roues, rapport et régime sont posés ensemble. La vitesse choisie est tenue jusqu'au premier appui sur une pédale, cinq secondes au plus.
+
+La question tombe toujours sur la ligne droite la plus proche du point de départ, sans voiture devant.
+
+## Roues
+
+Les fichiers d'origine contenaient des jantes prises sur une roue avant braquée : 16° de travers et hors axe sur la SVJ, 2 à 3° de carrossage sur les disques, les pneus et une jante RS6. `tools/assets/straighten_rims.mjs` remet chaque pièce sur son axe, `tests/wheels.test.mjs` le vérifie (moins de 0,35°).
 
 ## Mesures
 
@@ -89,6 +105,7 @@ Couches : ralenti, bas, milieu, haut, régime maximal, charge, décélération, 
     node tests/play.mjs svj pad
     node tests/play.mjs svj camera
     node tests/play.mjs svj audio
+    node tests/film.mjs svj
 
 Même chose avec `rs6`. Le premier essai vérifie la mécanique sur route plate et un tour complet. Les autres jouent comme une personne dans Chromium : démarrage, accélération, passages, freinage, Launch Control, ESC, caméras, manette, niveaux sonores.
 

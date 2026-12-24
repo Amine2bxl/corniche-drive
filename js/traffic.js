@@ -13,6 +13,8 @@ export class Traffic {
     const t = this.blobTex = blobTexture(); const bm = new THREE.MeshBasicMaterial({ color: 0, map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); this.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.5, 5.9).rotateX(-Math.PI / 2), bm, n); this.blob.frustumCulled = false; this.blob.renderOrder = 1; this.blob.name = 'blob'; this.group.add(this.blob); this.m = new THREE.Matrix4(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.q = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.one = new THREE.Vector3(1, 1, 1);
   }
   spawn(c, ps, first) { const L = this.R.M * 2, r = this.r; const a = first ? (r() * 2 - 1) * 520 : (r() < .72 ? 1 : -1) * (330 + r() * 160); c.s = ((ps + a) % L + L) % L; c.dir = r() < .55 ? -1 : 1; const i = this.R.i(Math.round(c.s / 2)); if (Math.abs(a) < 45) return false; for (const o of this.cars) if (o !== c && o.on && o.dir === c.dir && Math.abs(o.s - c.s) < 26) return false; c.want = lerp(20, 12.5, this.R.urb[i]) * (.9 + r() * .3); c.v = c.want; c.on = 1; c.kick = c.kv = 0; c.ks = 0; return true; }
+  /** Nobody in the player's lane over the next metres, nor on the bumper. */
+  clear(ps, dir, n) { const L = this.R.M * 2; for (const c of this.cars) { let d = (c.s - ps) * dir; d = ((d + L / 2) % L + L) % L - L / 2; if (c.on && c.dir === dir && d > -14 && d < n) c.on = 0; } }
   reset(ps) { for (const c of this.cars) { c.on = 0; for (let k = 0; k < 8 && !c.on; k++) this.spawn(c, ps, true); } }
   /** p: player {s, lat, v, x, z}; pd: +1 when the player travels in the direction of increasing s */
   update(dt, p, pd) {

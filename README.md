@@ -13,10 +13,11 @@ Site statique, sans étape de build. En local :
     node tests/smoke.mjs low drive svj
     node tests/smoke.mjs low sky rs6
     node tests/play.mjs svj keyboard
+    node tests/film.mjs rs6
 
-`play.mjs` accepte `rs6` ou `svj`, puis `keyboard`, `pad`, `camera`, `audio`, `simple`, `raw` ou `around`.
+`play.mjs` accepte `rs6` ou `svj`, puis `keyboard`, `pad`, `camera`, `audio`, `simple`, `raw` ou `around`. `film.mjs` joue la sortie du garage jusqu'à la prise du volant.
 
-La première commande vérifie le code, les modèles, les commandes et la physique en quelques secondes. Les deux autres ouvrent le jeu dans Chromium (Playwright requis) et peuvent tourner en parallèle.
+La première commande vérifie le code, les modèles, les commandes et la physique en quelques secondes. Les autres ouvrent le jeu dans Chromium (Playwright requis) et peuvent tourner en parallèle.
 
 ## Documentation
 
