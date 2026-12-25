@@ -1,0 +1,13 @@
+// Third level of detail of the street cars, for the distance: about 330 triangles each, added to the file that already holds the second level.
+//   node tools/assets/cars_far.mjs assets/models/street.glb       needs @gltf-transform/core, extensions and meshoptimizer
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'; import fs from 'node:fs';
+const file = process.argv[2]; await MeshoptDecoder.ready; await MeshoptEncoder.ready; await MeshoptSimplifier.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder }), d = await io.read(file), R = d.getRoot(), buf = R.listBuffers()[0];
+for (const n of R.listNodes().filter((x) => /_far$/.test(x.getName()))) { n.getMesh()?.dispose(); n.dispose(); }
+for (const n of R.listNodes().filter((x) => /^(range|etron|jaguar)_lo$/.test(x.getName()))) {
+  const p = n.getMesh().listPrimitives()[0], A = (s) => p.getAttribute(s), N = A('POSITION').getCount(), pos = new Float32Array(N * 3), att = new Float32Array(N * 7), e = [], ix = new Uint32Array(p.getIndices().getArray()), sc = n.getWorldScale(); let mx = 0;
+  for (let i = 0; i < N; i++) { A('POSITION').getElement(i, e); for (let c = 0; c < 3; c++) { pos[i * 3 + c] = e[c] * sc[c]; mx = Math.max(mx, Math.abs(pos[i * 3 + c])); } A('NORMAL').getElement(i, e); att.set(e.slice(0, 3), i * 7); A('COLOR_0').getElement(i, e); att.set(e.slice(0, 4), i * 7 + 3); }
+  const [out, err] = MeshoptSimplifier.simplifyWithAttributes(ix, pos, 3, att, 7, [.12, .12, .12, .3, .3, .3, 2], null, 330 * 3, 1, ['Prune', 'Permissive']), map = new Map(), to = new Uint16Array(out.length); out.forEach((v, i) => { if (!map.has(v)) map.set(v, map.size); to[i] = map.get(v); });
+  const q = d.createPrimitive().setIndices(d.createAccessor().setArray(to).setType('SCALAR').setBuffer(buf)); for (const s of p.listSemantics()) { const a = A(s), k = a.getElementSize(), o = new (a.getArray().constructor)(map.size * k); for (const [v, i] of map) for (let c = 0; c < k; c++) o[i * k + c] = a.getArray()[v * k + c]; q.setAttribute(s, d.createAccessor().setArray(o).setType(a.getType()).setNormalized(a.getNormalized()).setBuffer(buf)); }
+  const name = n.getName().replace('_lo', '_far'), m = d.createNode(name).setMesh(d.createMesh(name).addPrimitive(q)).setMatrix(n.getMatrix()); (n.getParentNode() || R.listScenes()[0]).addChild(m); console.log(name, ix.length / 3, '->', out.length / 3, 'triangles, error', (err * 100).toFixed(1), '%');
+}
+await io.write(file, d); console.log(fs.statSync(file).size, 'bytes');
