@@ -99,6 +99,28 @@ Temps d'une image sur un rendu logiciel (processeur seul, 640 × 360, niveau Moy
 
 Le cockpit coûte plus cher à cause des rétroviseurs extérieurs, dessinés à tour de rôle.
 
+## Chargement
+
+Le garage s'ouvre d'abord, Monaco se construit derrière.
+
+1. Premier temps : garage, voiture choisie, moteur graphique. Les programmes graphiques sont remis tous ensemble au pilote, qui les prépare en parallèle.
+2. Second temps, garage à l'écran : fichiers de Monaco, construction par tranches de quelques millisecondes, envoi des textures et des volumes un par un, programmes de la route, puis l'autre voiture. La ligne sous « Prendre la route » montre l'avancée. La ville sort de la brume quand elle est prête.
+3. Départ avant la fin : le film commence, puis un écran noir indique le pourcentage jusqu'à l'arrivée de Monaco.
+4. Fichier manquant ou réseau coupé : le garage continue, « Prendre la route » réessaie.
+
+Les images sont décodées hors du fil principal, et libérées une fois sur la carte graphique. La page annonce ses modules d'avance (`tools/preload.mjs`). Un fichier dont l'adresse porte l'empreinte est gardé un an par le navigateur.
+
+Mesuré sur la même machine de test, sans carte graphique, dessin neutralisé pour ne compter que le travail du jeu, niveau Élevé :
+
+| | Avant | Après |
+|---|---|---|
+| Garage utilisable, fichiers locaux | 10,7 s | 2,2 s |
+| Garage utilisable, ligne à 50 Mb/s | 15,6 s | 4,8 s |
+| Téléchargé avant le garage | 47 Mo | 16,7 Mo |
+| Programmes graphiques avant le garage | 111 | 58 |
+
+Monaco est prête environ au même moment qu'avant, mais le joueur est déjà dans le garage. L'image finale est la même au pixel près, vérifiée sur dix vues. Les temps sur un vrai PC restent à relever : seuls les rapports sont transposables.
+
 ## Techniques utilisées
 
 - Courbe AgX (Troy Sobotka), approximation de Benjamin Wrensch, licence MIT.

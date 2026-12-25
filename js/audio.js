@@ -15,7 +15,9 @@ function pcm(buf) { const v = new DataView(buf); let o = 12; while (o < v.byteLe
 
 export class Audio {
   constructor() { this.buf = {}; this.ready = false; this.vol = 1; this.eng = null; this.now = {}; this.dist = 6; this.cam = 0; this.duck = 0; }
-  async preload() {
+  /** The recordings. Asked for before the first click, awaited by build(). */
+  preload() { return this.loading ||= this.read().catch((e) => { this.loading = null; throw e; }); }
+  async read() {
     this.raw = {}; const A = 'assets/audio/', get = async (n) => { this.raw[n] = await fetchBuf(`${A}${n}.wav`); }; const [meta, fir] = await Promise.all([fetchBuf(`${A}engines.json`), fetchBuf(`${A}colour.json`), ...FILES.map(get), ...['v12_load', 'v12_free'].map(get)]);
     const txt = (b) => JSON.parse(new TextDecoder().decode(b)); this.meta = txt(meta); this.fir = txt(fir); this.runs = {}; for (const n of ['v12_load', 'v12_free']) this.runs[n] = { pcm: pcm(this.raw[n]), spans: this.meta[n].spans, step: this.meta[n].step };
   }
@@ -28,7 +30,7 @@ export class Audio {
     // master: a limiter that only catches peaks, so that the difference between idle and full load survives
     this.master = this.g(this.vol); this.lim = C.createDynamicsCompressor(); this.lim.threshold.value = -4; this.lim.knee.value = 3; this.lim.ratio.value = 14; this.lim.attack.value = .002; this.lim.release.value = .09; this.master.connect(this.lim).connect(C.destination); this.tap = C.createAnalyser(); this.tap.fftSize = 2048; this.lim.connect(this.tap);
     this.game = this.g(1); this.slo = this.fl('lowpass', 20000, .5); this.game.connect(this.slo).connect(this.master); this.uiBus = this.g(1); this.uiBus.connect(this.master);
-    for (const k of FILES) { try { this.buf[k] = await C.decodeAudioData(this.raw[k].slice(0)); } catch (e) { console.warn('Audio clip skipped:', k, e); } }
+    await this.preload(); for (const k of FILES) { try { this.buf[k] = await C.decodeAudioData(this.raw[k].slice(0)); } catch (e) { console.warn('Audio clip skipped:', k, e); } }
     // car outside: exhaust and engine bay heard from the camera, each with its own position
     const src = () => { const i = this.g(1), tone = this.fl('lowpass', 16000, .5), air = this.fl('lowpass', 18000, .3), d = C.createDelay(.6), p = C.createStereoPanner(), o = this.g(0); i.connect(tone).connect(air).connect(d).connect(p).connect(o); return { i, tone, air, d, p, o }; };
     this.ext = this.g(1); this.back = src(); this.bay = src(); this.back.o.connect(this.ext); this.bay.o.connect(this.ext); this.ext.connect(this.game);

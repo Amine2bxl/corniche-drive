@@ -7,6 +7,62 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="./css/style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+<!-- modules: tools/preload.mjs -->
+<link rel="modulepreload" href="./vendor/three/three.core.js">
+<link rel="modulepreload" href="./vendor/three/three.module.js">
+<link rel="modulepreload" href="./vendor/three/addons/loaders/GLTFLoader.js">
+<link rel="modulepreload" href="./js/ui.js">
+<link rel="modulepreload" href="./vendor/three/addons/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="./js/main.js">
+<link rel="modulepreload" href="./js/car.js">
+<link rel="modulepreload" href="./js/road.js">
+<link rel="modulepreload" href="./js/screens.js">
+<link rel="modulepreload" href="./js/post.js">
+<link rel="modulepreload" href="./vendor/three/addons/libs/meshopt_decoder.module.js">
+<link rel="modulepreload" href="./js/city.js">
+<link rel="modulepreload" href="./js/drive.js">
+<link rel="modulepreload" href="./js/physics.js">
+<link rel="modulepreload" href="./js/audio.js">
+<link rel="modulepreload" href="./js/facade.js">
+<link rel="modulepreload" href="./js/garage.js">
+<link rel="modulepreload" href="./js/core.js">
+<link rel="modulepreload" href="./js/veg.js">
+<link rel="modulepreload" href="./js/ornament.js">
+<link rel="modulepreload" href="./js/terrain.js">
+<link rel="modulepreload" href="./js/hands.js">
+<link rel="modulepreload" href="./js/cameras.js">
+<link rel="modulepreload" href="./js/fx.js">
+<link rel="modulepreload" href="./js/materials.js">
+<link rel="modulepreload" href="./js/street.js">
+<link rel="modulepreload" href="./vendor/three/addons/utils/SkeletonUtils.js">
+<link rel="modulepreload" href="./js/gamepad.js">
+<link rel="modulepreload" href="./js/catalog.js">
+<link rel="modulepreload" href="./js/intro.js">
+<link rel="modulepreload" href="./js/sunshadow.js">
+<link rel="modulepreload" href="./vendor/three/addons/lights/SunLightShadow.js">
+<link rel="modulepreload" href="./js/sky.js">
+<link rel="modulepreload" href="./js/traffic.js">
+<link rel="modulepreload" href="./js/sim/gearbox.js">
+<link rel="modulepreload" href="./js/sim/control.js">
+<link rel="modulepreload" href="./js/input.js">
+<link rel="modulepreload" href="./js/padview.js">
+<link rel="modulepreload" href="./js/sim/engine.js">
+<link rel="modulepreload" href="./js/sim/specs.js">
+<link rel="modulepreload" href="./js/manifest.js">
+<link rel="modulepreload" href="./js/screenfx.js">
+<link rel="modulepreload" href="./js/bindings.js">
+<link rel="modulepreload" href="./js/world.js">
+<link rel="modulepreload" href="./js/surround.js">
+<link rel="modulepreload" href="./js/sim/easy.js">
+<link rel="modulepreload" href="./js/pace.js">
+<link rel="modulepreload" href="./js/batch.js">
+<link rel="modulepreload" href="./js/env.js">
+<link rel="modulepreload" href="./js/freecam.js">
+<link rel="modulepreload" href="./js/desktop.js">
+<link rel="modulepreload" href="./js/feel.js">
+<link rel="modulepreload" href="./vendor/three/addons/lights/SunLight.js">
+<link rel="modulepreload" href="./js/controls.js">
+<!-- /modules -->
 </head>
 <body>
 <canvas id="gl" aria-label="Vue 3D"></canvas>
@@ -14,7 +70,7 @@
 <main id="garage" hidden>
   <header>
     <div class="cars" role="tablist" aria-label="Voiture"><button id="c-rs6" data-car="rs6" role="tab">RS6 Avant</button><button id="c-svj" data-car="svj" role="tab">Aventador SVJ</button></div>
-    <div class="acts"><button id="b-engine">Démarrer le moteur</button><button id="b-menu">Réglages</button><button id="b-drive" class="main">Prendre la route</button></div>
+    <div class="acts"><button id="b-new" hidden>Installer la mise à jour</button><button id="b-engine">Démarrer le moteur</button><button id="b-menu">Réglages</button><button id="b-drive" class="main">Prendre la route</button></div>
   </header>
   <section id="ident"><h2 id="i-name"></h2><p id="i-by"></p><dl id="i-spec"></dl></section>
   <aside id="panel" aria-label="Options"></aside>

@@ -1,5 +1,5 @@
 // Road network data (real Monaco / Eze / La Turbie loop), surface meshes, walls, rails, tunnels, projection helpers.
-import { THREE, G, TX, Q, patch, clamp, lerp, smooth, rng } from './core.js';
+import { THREE, G, TX, Q, patch, clamp, lerp, smooth, rng, breath } from './core.js';
 export const STEP = 2, LAMP = 26, OFF = 9;
 const cr = (a, b, c, d, t) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 
@@ -128,13 +128,13 @@ vec3 terr(vec3 n){ float cd=length(vViewPosition); vec3 od=texture2D(tOrtho,(vWP
   vec3 a=vec3(tx.xy+n.zy,tx.z*n.x),b=vec3(ty.xy+n.xz,ty.z*n.y),c=vec3(tz.xy+n.xy,tz.z*n.z); gTN=normalize(a.zyx*w.x+b.xzy*w.y+c.xyz*w.z); return res; }`;
 
 // ---------------------------------------------------------------- meshes
-export function buildRoad(R, mats) {
+export async function buildRoad(R, mats) {
   const grp = new THREE.Group(), M = R.M, CH = 120; const chunks = [];
   const mk = (n, fill, idx, mat, nm, o = {}) => { const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), aR = new Float32Array(n * 4); let c = 0; const push = (x, y, z, nx, ny, nz, u, v, a, b, d, e) => { pos[c * 3] = x; pos[c * 3 + 1] = y; pos[c * 3 + 2] = z; nor[c * 3] = nx; nor[c * 3 + 1] = ny; nor[c * 3 + 2] = nz; uv[c * 2] = u; uv[c * 2 + 1] = v; aR[c * 4] = a; aR[c * 4 + 1] = b; aR[c * 4 + 2] = d; aR[c * 4 + 3] = e; return c++; };
     fill(push); if (!c) return null; const g = new THREE.BufferGeometry(); const cut = (a, k) => new THREE.BufferAttribute(a.slice(0, c * k), k); g.setAttribute('position', cut(pos, 3)); g.setAttribute('normal', cut(nor, 3)); g.setAttribute('uv', cut(uv, 2)); if (!o.noR) g.setAttribute('aR', cut(aR, 4)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.name = nm; m.receiveShadow = true; m.castShadow = !!o.cast; m.matrixAutoUpdate = false; grp.add(m); return m; };
   const rw = (i) => R.k[i] * 10 + R.gp[i] * 100;
   for (let c0 = 0; c0 < M; c0 += CH) {
-    const n = Math.min(CH, M - c0); const N = 8;
+    await breath(); const n = Math.min(CH, M - c0); const N = 8;
     { const idx = []; mk((n + 1) * (N + 1), (P) => { for (let j = 0; j <= n; j++) { const i = R.i(c0 + j), rx = -R.tz[i], rz = R.tx[i], hw = R.w[i] / 2, a = R.i(i - 1), b = R.i(i + 1), sl = (R.y[b] - R.y[a]) / (2 * STEP), nl = Math.hypot(1, sl); for (let k = 0; k <= N; k++) { const l = lerp(-hw, hw, k / N); P(R.x[i] + rx * l, R.y[i], R.z[i] + rz * l, -R.tx[i] * sl / nl, 1 / nl, -R.tz[i] * sl / nl, l, (c0 + j) * STEP, R.urb[i], hw, R.tun[i], rw(i)); } } for (let j = 0; j < n; j++) for (let k = 0; k < N; k++) { const a = j * (N + 1) + k, b = a + N + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); } }, idx, mats.road, 'road'); }
     // kerb + pavement
     { const idx = []; mk((n + 1) * 2 * 8, (P) => { for (let sd = 0; sd < 2; sd++) { const sg = sd ? 1 : -1; let prev = -1; for (let j = 0; j <= n; j++) { const i = R.i(c0 + j), rx = -R.tz[i] * sg, rz = R.tx[i] * sg, hw = R.w[i] / 2, u = R.urb[i], t = R.tun[i], kh = t ? .14 : .13 * u, L = R.L[sd][i]; let b0 = -1; const pr = [[0, 0, 1], [.015, kh, 1], [.015, kh, 0], [.17, kh, 0], [.17, kh, 0], [L - hw + .05, kh + .01, 0]]; pr.forEach(([o, h, v], q) => { const l = hw + o; const id = P(R.x[i] + rx * l, R.y[i] + h, R.z[i] + rz * l, v ? -rx : 0, v ? 0 : 1, v ? -rz : 0, l * sg, (c0 + j) * STEP, u, hw, t, rw(i)); if (!q) b0 = id; });

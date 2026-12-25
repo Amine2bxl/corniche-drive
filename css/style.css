@@ -29,7 +29,7 @@ h1,h2,h3{font-family:var(--fc);font-weight:700;line-height:1.05;margin:0}
 #garage header>*{pointer-events:auto;display:flex;gap:6px}
 .cars button{font:600 18px/1.1 var(--fc);background:var(--pan)}
 .cars button[aria-selected=true]{background:#f3f4f5;color:#0b0c0d}
-.acts button{background:var(--pan)}.acts button.main{background:var(--ac)}
+.acts button{background:var(--pan)}.acts button.main{background:var(--ac)}#b-drive{position:relative;overflow:hidden}#b-drive.way::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:currentColor;opacity:.75;transform:scaleX(var(--k,0));transform-origin:left;transition:transform .3s}
 #ident{position:fixed;left:20px;top:86px;max-width:min(420px,46vw);text-shadow:0 1px 14px rgba(0,0,0,.55);pointer-events:none}
 #ident h2{font-size:clamp(32px,4.4vw,52px)}#ident p{margin:4px 0 12px;color:#e3e6e8}
 #ident dl{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0}#ident dt{font-size:14px;color:#d3d7da}#ident dd{margin:0;font:600 26px/1.05 var(--fc)}#ident dl>div{display:flex;flex-direction:column-reverse}
@@ -88,7 +88,7 @@ input[type=range]{width:100%;accent-color:var(--ac);height:32px}input[type=color
 @media (max-height:640px),(max-width:1000px){#h-pad.big{width:180px}#h-demo p{font-size:17px}}
 
 /* film: black bars, a caption, and the question asked in slow motion */
-#fade.white{background:#fff}
+#fade.white{background:#fff}#film.wait{z-index:16}
 body.film #hud,body.film #garage,body.film #toast{visibility:hidden}
 #film{position:fixed;inset:0;z-index:14;pointer-events:none}#film::before,#film::after{content:"";position:absolute;left:0;right:0;height:9.5vh;background:#000;transition:transform .5s cubic-bezier(.3,0,.1,1);transform:none}#film::before{top:0}#film::after{bottom:0}body:not(.film) #film::before{transform:translateY(-100%)}body:not(.film) #film::after{transform:translateY(100%)}
 #film-card{position:absolute;left:5vw;bottom:calc(9.5vh + 30px);margin:0;font-family:var(--fc);text-shadow:0 2px 14px rgba(0,0,0,.7);opacity:0;transform:translateX(-14px);transition:opacity .6s,transform .9s cubic-bezier(.2,0,.1,1)}#film-card.on{opacity:1;transform:none}#film-card b{display:block;font-size:46px;line-height:1.02;font-weight:700}#film-card span{font-size:20px;font-weight:500;color:#e4e7e9}
