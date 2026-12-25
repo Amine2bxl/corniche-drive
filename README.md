@@ -1,5 +1,7 @@
 # Corniche pour Windows
 
-Installateur seul, sans le code du jeu. Fabriqué depuis `main` (0f5cb62), dossier `desktop/`.
+Installateur seul, sans le code du jeu. Fabriqué depuis la branche `claude/chargement` (580990b), dossier `desktop/`.
 
-SHA-256 : `6510fd23f8ef0a33bf5fc58d9daa961a6a12aa7bd9ed8c2bbf24218c02f7437b`
+S'installe par-dessus la 1.0.0 : réglages et jeu gardés.
+
+SHA-256 : `31612316052d08e5b0a33859be0c506cd36222ed0b7ade8f16d18435d2b7f088`
