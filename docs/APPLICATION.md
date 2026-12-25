@@ -17,9 +17,11 @@ L'application est une fenêtre dédiée au jeu. Elle s'installe une fois. Le jeu
 
 La version Essai est protégée par Vercel. La connexion se fait dans une fenêtre de Vercel, et l'application ne voit jamais le mot de passe. Aucun jeton n'est écrit dans le code.
 
-Pour qu'une pull request arrive dans Essai :
+Pour qu'une pull request arrive dans Essai, depuis sa branche :
 
-    git push --force-with-lease origin <branche>:essai
+    tools/essai.sh
+
+Le script pousse le même contenu avec un commit à part : Vercel ne redéploie pas un commit déjà vu sur une autre branche.
 
 Seule la coquille (le dossier `desktop/`) demande une nouvelle installation quand elle change. Elle est volontairement réduite pour que ce soit rare.
 
