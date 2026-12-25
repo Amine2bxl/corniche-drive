@@ -33,6 +33,10 @@ export const G = {
   uCarInv: { value: new THREE.Matrix4() }, uCabA: { value: new THREE.Vector3(.74, .93, 1.33) }, uCabC: { value: new THREE.Vector4(.43, -1.9, 1.1, .32) }, uAmb: { value: new THREE.Color(0, 0, 0) },
   // street or tunnel lamps closest to the car (world position, strength), their colour, and the light its rear lamps throw on the road
   uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uLampCol: { value: new THREE.Color(1, .72, .42) }, uTail: { value: 0 },
+  // sharpness bias of every texture read, in mip levels: about log2(drawn width / shown width) - .5 when the temporal pass rebuilds a larger picture
+  uMip: { value: -.6 },
+  // 1 while a secondary view is drawn (live reflection map, mirrors): the scenery then takes its cheap path, one read per layer and no relief
+  uLite: { value: 0 },
 };
 /** Direct light of the nearest lamps on a physical material: moving highlights on paint, glass and metal at night. Needs the `lamps` flag of patch(). */
 const LAMPLIGHT = { head: 'uniform vec4 uLamps[6]; uniform vec3 uLampCol;', after: `for(int i=0;i<6;i++){ if(uLamps[i].w<=0.) continue; vec3 ld=uLamps[i].xyz-vWPos; float lq=dot(ld,ld); directLight.color=uLampCol*uLamps[i].w/(lq+.3); directLight.direction=normalize((viewMatrix*vec4(ld,0.)).xyz); RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); }` };
@@ -73,8 +77,8 @@ C.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, ff); }
 #endif`;
 
-// Textures sampled half a mip sharper than the hardware default.
-const LODB = '#undef texture2D\n#define texture2D(s,u) texture(s,u,-.6)\n';
+// Textures are read with the shared sharpness bias, see G.uMip.
+const LODB = 'uniform float uMip,uLite;\n#undef texture2D\n#define texture2D(s,u) texture(s,u,uMip)\n';
 /** Extend a built-in material. Each hook is GLSL; `key` must identify the variant. */
 // Interior shading: outside light only enters through the glass. The live reflection probe sits outside the car,
 // so every cabin surface tests its reflection and normal rays against the roof, doors and windows.
