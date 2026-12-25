@@ -39,22 +39,23 @@ export class Shells {
   /** own: folder of the files that came with the installer. */
   constructor(dir, own) { this.dir = dir; this.file = path.join(dir, 'choix.json'); this.own = own; this.id = null; }
   get choice() { try { return JSON.parse(sync.readFileSync(this.file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.warn('Choice of the application not readable:', e.message); return null; } }
-  write(c) { sync.mkdirSync(this.dir, { recursive: true }); sync.writeFileSync(this.file + '.part', JSON.stringify(c)); sync.renameSync(this.file + '.part', this.file); }
+  /** A disk that refuses must never keep the application from starting: false, and the choice stays as it was. */
+  write(c) { try { sync.mkdirSync(this.dir, { recursive: true }); sync.writeFileSync(this.file + '.part', JSON.stringify(c)); sync.renameSync(this.file + '.part', this.file); return true; } catch (e) { console.warn('Choice of the application not saved:', e.message); return false; } }
   /** Folder of the set to start, or null for the one of the installer. Three starts in a row that never reached the game: it is put aside for a day. */
   choose() {
-    const c = this.choice; if (!c?.id || c.bad) return null; try { checkShell(c); if (c.api !== API || idOf(c.files) !== c.id) return null; const d = path.join(this.dir, c.id); for (const [n, f] of Object.entries(c.files)) if (sha(sync.readFileSync(path.join(d, n))) !== f[1]) throw new Error(`${n} damaged`); if (c.tries >= 3) throw new Error('three starts without reaching the game'); this.write({ ...c, tries: (c.tries || 0) + 1 }); this.id = c.id; return d; } catch (e) { console.warn('Newer application put aside:', e.message); this.fail(c); return null; }
+    const c = this.choice; if (!c?.id || c.bad) return null; try { checkShell(c); if (c.api !== API || idOf(c.files) !== c.id) return null; const d = path.join(this.dir, c.id); for (const [n, f] of Object.entries(c.files)) if (sha(sync.readFileSync(path.join(d, n))) !== f[1]) throw new Error(`${n} damaged`); if (c.tries >= 3) throw new Error('three starts without reaching the game'); if (!this.write({ ...c, tries: (c.tries || 0) + 1 })) return null; /* without a count, a broken one could start forever */ this.id = c.id; return d; } catch (e) { console.warn('Newer application put aside:', e.message); this.fail(c); return null; }
   }
   fail(c = this.choice) { this.id = null; if (c) this.write({ ...c, bad: Date.now() }); }
   /** The game is on screen: this set works. */
   good() { const c = this.choice; if (this.id && c?.id === this.id && c.tries) this.write({ ...c, tries: 0 }); }
-  /** Follows what is published. true: another set will start next time. */
+  /** Follows what is published. true: another set will start next time. The choice is written last: until then nothing points to the new files, and they are checked again at each start. */
   async bring(base, s, get) {
     checkShell(s); if (s.api !== API) return false; const id = idOf(s.files), c = this.choice, mine = {}; for (const n of Object.keys(s.files)) mine[n] = [0, sha(await fs.readFile(path.join(this.own, n)).catch(() => Buffer.alloc(0)))];
     if (idOf(mine) === id) { if (c) await fs.rm(this.file, { force: true }); return !!this.id; } if (c?.id === id && !(c.bad && Date.now() - c.bad > 864e5)) return !c.bad && this.id !== id;
-    const d = path.join(this.dir, id), t = d + '.part'; await fs.rm(t, { recursive: true, force: true }); await fs.mkdir(t, { recursive: true });
-    for (const [n, f] of Object.entries(s.files)) { const r = await get(new URL(`desktop/${n}?v=${f[1].slice(0, 12)}`, base).href, { cache: 'no-store', signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(`${n} : réponse ${r.status}`); const b = Buffer.from(await r.arrayBuffer()); if (b.length !== f[0] || sha(b) !== f[1]) throw new Error(`${n} : contenu inattendu`); await fs.writeFile(path.join(t, n), b); }
-    if (id !== this.id) { await fs.rm(d, { recursive: true, force: true }); await fs.rename(t, d); } else await fs.rm(t, { recursive: true, force: true }); this.write({ id, api: s.api, files: s.files, tries: 0 });
-    for (const x of await fs.readdir(this.dir)) if (x !== id && x !== this.id && x !== 'choix.json') await fs.rm(path.join(this.dir, x), { recursive: true, force: true }); return id !== this.id;
+    const d = path.join(this.dir, id); await fs.mkdir(d, { recursive: true });
+    for (const [n, f] of Object.entries(s.files)) { if (sha(await fs.readFile(path.join(d, n)).catch(() => Buffer.alloc(0))) === f[1]) continue; const r = await get(new URL(`desktop/${n}?v=${f[1].slice(0, 12)}`, base).href, { cache: 'no-store', signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(`${n} : réponse ${r.status}`); const b = Buffer.from(await r.arrayBuffer()); if (b.length !== f[0] || sha(b) !== f[1]) throw new Error(`${n} : contenu inattendu`); await fs.writeFile(path.join(d, n), b); }
+    if (!this.write({ id, api: s.api, files: s.files, tries: 0 })) return false;
+    for (const x of await fs.readdir(this.dir)) if (x !== id && x !== this.id && x !== 'choix.json') await fs.rm(path.join(this.dir, x), { recursive: true, force: true }).catch((e) => console.warn('Old application files kept:', e.message)); return id !== this.id;
   }
 }
 /** Reads the list of a channel. get: fetch, or something that behaves like it. */

@@ -45,3 +45,6 @@ test('the published list carries the application, with the files that the instal
   const d = tmp(), f = path.join(d, 'files.json'); t.after(() => fs.rmSync(d, { recursive: true })); execFileSync(process.execPath, ['tools/files.mjs', ROOT, f], { cwd: ROOT }); const l = checkShell(JSON.parse(fs.readFileSync(f, 'utf8')).shell), P = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop/package.json'), 'utf8')); assert.equal(l.api, API); assert.deepEqual(Object.keys(l.files).sort(), P.build.files.filter((n) => n !== 'main.mjs').sort());
   assert.equal(fs.readFileSync(path.join(ROOT, 'desktop/shell.mjs'), 'utf8').match(/VERSION = '([\d.]+)'/)[1], P.version); const ig = fs.readFileSync(path.join(ROOT, '.vercelignore'), 'utf8').split('\n'); assert.ok(!ig.includes('desktop'), 'the site must serve them');
 });
+test('a disk that refuses to write does not keep the application from starting', async (t) => {
+  const H = await home(t); await H.open().bring(H.S.base, H.post({ ...OWN, 'shell.mjs': 'two' }), fetch); const a = H.open(), f = a.file + '.part'; fs.mkdirSync(f); assert.equal(a.choose(), null); assert.doesNotThrow(() => { a.good(); a.fail(); }); assert.equal(await a.bring(H.S.base, H.post({ ...OWN, 'shell.mjs': 'three' }), fetch), false); fs.rmdirSync(f); assert.ok(H.open().choose());
+});
