@@ -1,5 +1,5 @@
 // Boot, render loop, garage / drive modes.
-import { THREE, G, Q, TX, setQuality, load, save, expect, progress, loadTex, setAniso, fetchBuf, clamp, damp, lerp, smooth, texFile, loadGLB } from './core.js';
+import { THREE, G, Q, TX, setQuality, ease, load, save, expect, progress, loadTex, setAniso, fetchBuf, clamp, damp, lerp, smooth, texFile, loadGLB } from './core.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { MANIFEST } from './manifest.js';
 import { Post } from './post.js';
@@ -18,6 +18,8 @@ import { Engine } from './sim/engine.js';
 import { CARS } from './sim/specs.js';
 import { Audio } from './audio.js';
 import { UI } from './ui.js';
+import { desk, link } from './desktop.js';
+import { Pace, GpuClock, ladder, refresh } from './pace.js';
 
 const params = new URLSearchParams(location.search), TEST = params.has('test'); const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, alpha: false, stencil: false });
@@ -31,7 +33,7 @@ export const app = window.app = { renderer, THREE, Q, G, TX, mode: 'load', ready
 const scene = app.scene = new THREE.Scene(), camera = app.camera = new THREE.PerspectiveCamera(38, 1, .06, 16000), post = app.post = new Post(renderer), sky = app.sky = new Sky(); scene.add(sky.dome);
 const sun = app.sun = new SunLight(0xffffff, 1); sun.shadow = new SunLightShadow(); scene.add(sun); const input = app.input = new Input(), audio = app.audio = new Audio(), V3 = THREE.Vector3;
 export const GP = new V3(1976, 0, -834); // villa terrace 260 m above the harbour
-app.cfg = { rs6: { ...DEFAULT.rs6, ...load('cfg.rs6', {}) }, svj: { ...DEFAULT.svj, ...load('cfg.svj', {}) } }; app.pilot = load('pilot', { outfit: 'noir', skin: 'clair', watch: true }); app.time = params.get('t') || load('time', 'gold'); if (!TIMES[app.time] && app.time !== 'cycle') app.time = 'gold'; app.wet = 0; app.scale = 1;
+app.cfg = { rs6: { ...DEFAULT.rs6, ...load('cfg.rs6', {}) }, svj: { ...DEFAULT.svj, ...load('cfg.svj', {}) } }; app.pilot = load('pilot', { outfit: 'noir', skin: 'clair', watch: true }); app.time = params.get('t') || load('time', 'gold'); if (!TIMES[app.time] && app.time !== 'cycle') app.time = 'gold'; app.wet = 0;
 
 async function boot(hot) {
   expect(MANIFEST); progress.cb = (k) => ui.loading(k); const ui = app.ui = new UI(app); app.intro = new Intro(app);
@@ -41,10 +43,10 @@ async function boot(hot) {
   const w = app.world = await world; scene.add(w.group); ui.loading(1, 'Garage');
   await sky.set(app.time === 'cycle' ? 'gold' : app.time, renderer, scene, sun, app.wet); sun.castShadow = true; sun.shadow.camera.far = 220; sun.shadow.normalBias = .04; sun.shadow.bias = -.0004; sun.shadow.mapSize.setScalar(Q.shadow);
   GP.y = garageHeight(w.terrain); const garage = app.garage = new Garage(kit); garage.group.position.copy(GP); garage.key.target.updateMatrixWorld(); scene.add(garage.group); garage.group.updateMatrixWorld(true);
-  app.cars = { rs6: new Car('rs6'), svj: new Car('svj') }; app.arms = new Arms(); app.arms.makeWatch(); app.arms.makeSleeves(); app.live = new LiveEnv(renderer, scene, sky.pmrem, sky); app.drive = new Drive(app); app.live.mark(w.group, sky.dome, [sun]); app.live.mark(app.drive.group, sky.dome, [sun]); garage.group.traverse((o) => { if (o.isMesh && o !== garage.floor) o.layers.enable(1); }); for (const k in app.cars) app.cars[k].cluster.route = app.drive.route; for (const k in app.cars) splitMats(app.cars[k]);
+  app.cars = { rs6: new Car('rs6'), svj: new Car('svj') }; app.arms = new Arms(); app.arms.makeWatch(); app.arms.makeSleeves(); app.live = new LiveEnv(renderer, scene, sky.pmrem, sky); app.drive = new Drive(app); app.live.mark(w.group, sky.dome, [sun]); app.live.mark(app.drive.group, sky.dome, [sun, app.drive.spot]); /* the same lights in every view, or three.js changes programs between the reflections and the road at each picture */ garage.group.traverse((o) => { if (o.isMesh && o !== garage.floor) o.layers.enable(1); }); for (const k in app.cars) app.cars[k].cluster.route = app.drive.route; for (const k in app.cars) splitMats(app.cars[k]);
   app.setPilot(app.pilot); app.setCar(hot?.car || params.get('car') || load('car', 'rs6'), true); lamps(); bakeRoom(); resize(); enterGarage(); ui.loading(1, 'Moteur graphique'); await new Promise((r) => setTimeout(r, 30));
-  if (!TEST) { try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('Shader precompilation skipped, first frame will compile', e); } }
-  app.ready = true; ui.ready(); last = performance.now(); if (!TEST) requestAnimationFrame(loop);
+  if (!TEST) await app.warm();
+  link(app).catch((e) => console.warn('Desktop application not answering', e)); app.ready = true; ui.ready(); last = performance.now(); if (!TEST) requestAnimationFrame(loop);
 }
 function garageHeight(T) { let m = -1e9; for (let x = -10; x <= 14; x += 2) for (let z = -8; z <= 14; z += 2) m = Math.max(m, T.h(GP.x + x, GP.z + z)); return m + .35; }
 // Interior surfaces receive less ambient light because the live reflections do not know about the roof.
@@ -67,12 +69,14 @@ app.setTime = async (id) => { const on = id === 'cycle', going = on && app.time 
 /** The hours go by while driving: about ten minutes for a full day. Light and shadows move every frame, the ambient light is baked again every second or so. */
 let bakeT = 0; function dayStep(dt) { if (app.time !== 'cycle') return; app.dayT = (app.dayT || 0) + dt / 75; bakeT += dt; const k0 = app.dayT % 1, bake = k0 > .30 && bakeT > 1.1; if (k0 < .30 && sky.day !== null && k0 > .02) return; if (sky.pass(app.dayT, renderer, scene, sun, app.wet, bake)) { if (bake) bakeT = 0; lamps(); } }
 app.setWet = (w) => { app.wet = w ? 1 : 0; return app.setTime(app.time); };
-app.setQuality = (id) => { const ortho = Q.ortho, hd = Q.hd; setQuality(id); app.scale = 1; sun.shadow.mapSize.setScalar(Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; resize(true); if (app.mode === 'drive') { app.live.setup(Q.cube || 64); liveAll(); } if (ortho !== Q.ortho || hd !== Q.hd) app.ui.toast('Modèles et textures de ce niveau chargés à la prochaine ouverture'); };
+app.setQuality = (id) => { const ortho = Q.ortho, hd = Q.hd; setQuality(id); eased = 0; shadows(); resize(true); if (app.mode === 'drive') { app.live.setup(Q.cube || 64); liveAll(); } if (ortho !== Q.ortho || hd !== Q.hd) app.ui.toast('Modèles et textures de ce niveau chargés à la prochaine ouverture'); };
+/** Prepares every shader program before the picture shows. They depend on the target they draw into, so it has to be the one of the frame. */
+app.warm = async () => { const was = renderer.getRenderTarget(); if (app.mode === 'drive') app.car.sideMode(true, camera.position); /* the mirror glass of the cabin too; the next frame puts back what the view needs */ let p = null; try { renderer.setRenderTarget(post.rt); p = renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(was); } await p.catch((e) => console.warn('Shader precompilation skipped, first frame will compile', e)); };
 let bakeRoomLater = false, snapCam = true, last = 0;
 function liveAll() { const p = app.car.root.position; const v = app.car.root.visible; app.car.root.visible = false; let tex = app.live.step(p.x, p.y + 1.0, p.z, app.world.terrain, true); app.car.root.visible = v; if (tex) envFor(tex, 1, app.carId === 'svj' ? 1.5 : 1.6, app.carId === 'svj' ? 1.3 : .95); }
-function enterGarage() { app.mode = 'garage'; app.garage.group.visible = true; app.garage.door(0); app.drive.group.visible = false; const c = app.car; c.root.position.copy(GP); c.root.rotation.set(0, 0, 0); c.root.updateMatrixWorld(true); app.garage.placeContact(c.root); app.arms.update(.016, 0); if (bakeRoomLater) { bakeRoomLater = false; bakeRoom(); } envFor(app.roomEnv.texture, .74, 1.35, 1.1); c.updateLights(G.uNight.value); makeEngine(app.drive.v.engine?.running ? app.drive.v.engine : null); snapCam = true; const cam = camera; cam.position.copy(GP).add(new V3(4, 1.5, 6)); cam.updateMatrixWorld(true); app.world.veg.update(cam.position, true); app.world.boats.userData.update(cam.position); G.uCarPos.value.set(0, -1e4, 0); }
+function enterGarage() { app.mode = 'garage'; resize(); app.garage.group.visible = true; app.garage.door(0); app.drive.group.visible = false; const c = app.car; c.root.position.copy(GP); c.root.rotation.set(0, 0, 0); c.root.updateMatrixWorld(true); app.garage.placeContact(c.root); app.arms.update(.016, 0); if (bakeRoomLater) { bakeRoomLater = false; bakeRoom(); } envFor(app.roomEnv.texture, .74, 1.35, 1.1); c.updateLights(G.uNight.value); makeEngine(app.drive.v.engine?.running ? app.drive.v.engine : null); snapCam = true; const cam = camera; cam.position.copy(GP).add(new V3(4, 1.5, 6)); cam.updateMatrixWorld(true); app.world.veg.update(cam.position, true); app.world.boats.userData.update(cam.position); G.uCarPos.value.set(0, -1e4, 0); }
 /** film: the car is already rolling, `back` metres before the start point, filmed by the given shots. */
-app.toDrive = async (spotId, film) => { if (app.mode !== 'garage') return; const sp = SPOTS.find((s) => s.id === spotId) || SPOTS[0]; app.spot = sp.id; save('spot', sp.id); if (!film) app.ui.busy(true); await audio.start().catch((e) => console.warn('Audio could not start', e)); await app.ui.fade(1); app.mode = 'drive'; app.paused = false; app.garage.group.visible = false; app.garage.door(0); app.drive.begin(app.car, sp.s + (film ? (sp.f - film.back) * (sp.d || 1) : 0), sp.d || 1, app.eng.running || film ? app.eng : null); if (film) app.drive.play(film); app.live.setup(Q.cube || 64); app.world.veg.update(camera.position, true); app.world.boats.userData.update(camera.position); liveAll(); app.ui.setMode('drive'); if (!TEST) { try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('Shader precompilation skipped, first frame will compile', e); } } post.first = true; last = performance.now(); app.ui.busy(false); film?.go(); await app.ui.fade(0); };
+app.toDrive = async (spotId, film) => { if (app.mode !== 'garage') return; const sp = SPOTS.find((s) => s.id === spotId) || SPOTS[0]; app.spot = sp.id; save('spot', sp.id); if (!film) app.ui.busy(true); await audio.start().catch((e) => console.warn('Audio could not start', e)); await app.ui.fade(1); app.mode = 'drive'; resize(); app.paused = false; app.garage.group.visible = false; app.garage.door(0); app.drive.begin(app.car, sp.s + (film ? (sp.f - film.back) * (sp.d || 1) : 0), sp.d || 1, app.eng.running || film ? app.eng : null); if (film) app.drive.play(film); app.live.setup(Q.cube || 64); app.world.veg.update(camera.position, true); app.world.boats.userData.update(camera.position); liveAll(); app.ui.setMode('drive'); if (!TEST) await app.warm(); post.first = true; last = performance.now(); app.ui.busy(false); film?.go(); await app.ui.fade(0); };
 app.leave = (spotId) => app.intro.leave(spotId || app.spot || load('spot', 'port'));
 app.toGarage = async () => { if (app.mode !== 'drive') return; await app.ui.fade(1); app.drive.end(); app.paused = false; enterGarage(); app.ui.setMode('garage'); post.first = true; await app.ui.fade(0); };
 app.jump = async (id) => { const sp = SPOTS.find((s) => s.id === id); await app.ui.fade(1); app.spot = id; app.drive.move(sp.s, sp.d || 1); app.world.veg.update(camera.position, true); app.world.boats.userData.update(camera.position); liveAll(); app.paused = false; app.ui.setMode('drive'); await app.ui.fade(0); };
@@ -99,37 +103,50 @@ function garageCam(dt) {
 app.engine = async () => { await audio.start().catch((e) => console.warn('Audio could not start', e)); const e = app.eng, on = e.state === 'running' || e.state === 'starting'; if (on) e.stop(); else e.start(); app.car.lights.low = on ? 0 : 1; app.car.updateLights(G.uNight.value); app.ui.sync(); };
 
 // ---------------------------------------------------------------- frame
-// Output always matches the physical pixels of the screen (tier ceiling: 4K). Only the internal size adapts to the GPU.
+// Output always matches the physical pixels of the screen (tier ceiling: 4K). Only the internal size adapts to the GPU, see pace.js.
+const pace = app.pace = new Pace(), clock = new GpuClock(renderer.getContext()); let paceKey = '', eased = 0, screenHz = 60, hz = 60; app.rate = load('rate', 0); app.hz = app.screenHz = 60;
+const shadows = () => { sun.shadow.mapSize.setScalar(Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; };
+/** free: pictures are not tied to the screen, so its rate says nothing. */
+let free = false; const setScreen = app.setScreen = (v, f = free) => { screenHz = v; free = f; app.setRate(app.rate, true); };
+/** Pictures per second to aim at, 0: as many as the screen shows. */
+app.setRate = (v, quiet) => { app.rate = +v || 0; if (!quiet) save('rate', app.rate); hz = app.hz = app.rate ? Math.min(app.rate, screenHz) : screenHz; app.screenHz = screenHz; if (app.mode !== 'load') resize(); };
+if (!TEST) { const gaps = []; let was = 0; const see = (t) => { if (was) gaps.push(t - was); was = t; if (gaps.length < 30) requestAnimationFrame(see); else setScreen(refresh(gaps)); }; if (!desk) requestAnimationFrame(see); }
 function resize(force) {
   const w = innerWidth, h = innerHeight, dpr = devicePixelRatio || 1, o = Math.min(dpr, Math.sqrt(Q.out * 1e6 / (w * h))), W = Math.max(2, Math.round(w * o)), H = Math.max(2, Math.round(h * o));
-  const k = Math.min(1, Math.max(.5, Math.sqrt(Q.pix * 1e6 / (W * H)) * app.scale)), iw = Math.round(W * k), ih = Math.round(H * k);
+  const key = `${app.mode === 'drive' ? 'road' : 'garage'} ${Q.id} ${W}x${H} ${hz}`; if (key !== paceKey) { paceKey = key; pace.use(Q.fixed ? [[Q.pix, 0]] : ladder(Q.pix, W * H / 1e6, hz >= 100), hz, load('pace', {})[key]); }
+  const [P, e] = pace.step; if (e !== eased) { const s = Q.shadow; ease(e); eased = e; if (Q.shadow !== s) shadows(); } const k = Math.min(1, Math.sqrt(P * 1e6 / (W * H))), iw = Math.round(W * k), ih = Math.round(H * k);
   if (force || canvas.width !== W || canvas.height !== H) { renderer.setPixelRatio(1); renderer.setSize(W, H, false); post.first = true; } post.setSize(W, H, iw, ih); app.res = { W, H, iw, ih };
   camera.aspect = w / h; camera.updateProjectionMatrix(); app.ui?.layout();
 }
 addEventListener('resize', () => resize());
-let aux = 0, mirDirty = true;
+let aux = 0, auxT = 0, mirDirty = true;
 /** Door mirrors on the frames where the interior mirror rests, and only the ones in the picture. */
 const mp = new THREE.Vector3();
 function sides(car, w) { const hi = Q.cube >= 128 && Q.id !== 'medium', turn = hi ? (aux & 1 ? -1 : (aux >> 1) % 3 === 2 ? 1 : 0) : (aux & 3) === 0 ? 0 : (aux & 7) === 2 ? 1 : -1; if (turn < 0) return; mp.copy(car.sides[turn].c).applyMatrix4(car.body.matrixWorld).project(camera); if (mp.z > 1 || Math.abs(mp.x) > 1.12 || Math.abs(mp.y) > 1.12) return; app.arms.root.visible = false; car.sideMesh.visible = false; app.live.side(car, turn, w.terrain); car.sideMesh.visible = true; app.arms.root.visible = true; }
 export function frame(dt) {
-  const real = dt; input.simple = app.mode === 'drive' && app.drive.easy && app.drive.rig.id !== 'free'; input.poll(dt, app.mode === 'drive' ? app.drive.v.speed : 0); app.ui.input(input, dt); dt = app.intro.step(dt, input); G.uTime.value += dt; G.uFrame.value = (G.uFrame.value + 1) % 64; const w = app.world, drv = app.mode === 'drive';
+  const real = dt; input.simple = app.mode === 'drive' && app.drive.easy && app.drive.rig.id !== 'free'; input.poll(dt, app.mode === 'drive' && !app.paused ? app.drive.v.speed : 0); app.ui.input(input, dt); dt = app.intro.step(dt, input); G.uTime.value += dt; G.uFrame.value = (G.uFrame.value + 1) % 64; const w = app.world, drv = app.mode === 'drive';
   if (drv) { if (camera.view) { camera.clearViewOffset(); } if (!app.paused) { app.drive.update(dt, input); if (!app.drive.rig.frozen) dayStep(dt); if (app.drive.rig.cutNow) post.first = true; } } else garageCam(dt);
   if (app.blind) { app.ui.hud(dt); return; } // tests: run the car without drawing
-  sun.intensity = sky.si * (drv ? 1 : .27); const p = camera.position; G.uCam.value.copy(p); w.sea.position.set(p.x, 0, p.z); w.sea.updateMatrix(); sky.dome.position.copy(p); w.veg.update(p); if (drv) w.city.update(p); if (((aux++) & 15) === 0) { w.boats.userData.update(p); w.lamps.userData.update(p); }
+  sun.intensity = sky.si * (drv ? 1 : .27); const p = camera.position; G.uCam.value.copy(p); w.sea.position.set(p.x, 0, p.z); w.sea.updateMatrix(); sky.dome.position.copy(p); w.veg.update(p); if (drv) w.city.update(p); auxT += real; const turn = auxT > 1 / 66; if (turn) { auxT = Math.min(auxT - 1 / 66, 1 / 66); aux++; } /* mirrors and reflections: one of them per picture, up to 66 times a second */ if (turn && (aux & 15) === 1) { w.boats.userData.update(p); w.lamps.userData.update(p); }
   renderer.info.reset(); const car = app.car; car.root.updateMatrixWorld(true); G.uCarInv.value.copy(car.body.matrixWorld).invert();
-  car.sideMode(drv && app.drive.rig.inside && Q.cube > 0, p); car.seat(0); if (drv && app.drive.rig.inside && Q.cube && car.sides && !app.paused) sides(car, w);
-  if (drv && !app.paused) { const c = car.root.position; if (app.drive.rig.inside && (aux & 1)) { app.arms.root.visible = false; car.root.visible = false; app.live.mirror(car, w.terrain); car.root.visible = true; app.arms.root.visible = true; } else if (Q.cube || (aux & 7) === 0) { car.root.visible = false; const t = app.live.step(c.x, c.y + 1.0, c.z, w.terrain, false); car.root.visible = true; void t; } }
+  car.sideMode(drv && app.drive.rig.inside && Q.cube > 0, p); car.seat(0); if (turn && drv && app.drive.rig.inside && Q.cube && car.sides && !app.paused) sides(car, w);
+  if (turn && drv && !app.paused) { const c = car.root.position; if (app.drive.rig.inside && (aux & 1)) { app.arms.root.visible = false; car.root.visible = false; app.live.mirror(car, w.terrain); car.root.visible = true; app.arms.root.visible = true; } else if (Q.cube || (aux & 7) === 0) { car.root.visible = false; const t = app.live.step(c.x, c.y + 1.0, c.z, w.terrain, false); car.root.visible = true; void t; } }
   w.terrain.update(camera, drv ? 1 : .8);
   app.arms.root.visible = drv || app.view !== 'seats';
-  if (!drv && VIEWS[app.view].in && ((aux & 15) === 1 || mirDirty)) { mirDirty = false; app.arms.root.visible = car.root.visible = false; app.live.mirror(car, null); car.root.visible = true; app.arms.root.visible = app.view !== 'seats'; }
+  if (!drv && VIEWS[app.view].in && (turn && (aux & 15) === 1 || mirDirty)) { mirDirty = false; app.arms.root.visible = car.root.visible = false; app.live.mirror(car, null); car.root.visible = true; app.arms.root.visible = app.view !== 'seats'; }
   if (!drv) { const wv = w.group.visible, off = w.group.children.filter((c) => c.visible && !/^(sea|terrain|ring)$/.test(c.name)); w.group.visible = !!Q.hd; /* high tiers mirror the sea and hills in the floor, never the city or trees */ for (const c of off) c.visible = false; app.garage.renderReflection(renderer, scene, camera, post.w, post.h); for (const c of off) c.visible = true; w.group.visible = wv; }
-  renderer.shadowMap.needsUpdate = true; post.world = drv ? app.drive.lens() : null; post.fx.cut = drv ? app.drive.rig.cutNow : app.intro.room && snapCam; post.jitter(camera); car.seat(drv ? app.drive.rig.inside : VIEWS[app.view].in); renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(scene, camera); post.run(camera, Math.max(real, .004), G.uTime.value, drv ? app.drive.box : null); if (app.shoot) { app.shoot = false; snapshot(); } app.ui.hud(dt);
+  renderer.shadowMap.needsUpdate = true; post.world = drv ? app.drive.lens() : null; post.fx.cut = drv ? app.drive.rig.cutNow : app.intro.room && snapCam; post.jitter(camera); car.seat(drv ? app.drive.rig.inside : VIEWS[app.view].in); renderer.setRenderTarget(post.rt); renderer.clear(); renderer.render(scene, camera); post.run(camera, Math.max(real, .002), G.uTime.value, drv ? app.drive.box : null); if (app.shoot) { app.shoot = false; snapshot(); } app.ui.hud(dt);
 }
 /** Saves the picture on screen, at the resolution of the screen, without the interface. */
 app.photo = () => { app.shoot = true; };
 function snapshot() { renderer.domElement.toBlob((b) => { if (!b) { app.ui.toast('Photo impossible dans ce navigateur'); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `corniche-${Date.now()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); app.lastPhoto = b.size; app.ui.toast('Photo enregistrée'); }, 'image/png'); }
-let acc = 0, cnt = 0, slow = 0; app.fps = 60;
-function loop(t) { requestAnimationFrame(loop); if (document.hidden) { last = t; return; } let dt = (t - last) / 1000; last = t; if (dt <= 0) return; acc += dt; cnt++; if (acc > 1) { app.fps = cnt / acc; if (app.auto !== false && !Q.fixed) { if (app.fps < 42) slow++; else if (app.fps > 57) slow = Math.min(0, slow) - .34; else slow = 0; if (slow >= 2 && app.scale > .6) { app.scale = Math.max(.6, app.scale - .1); slow = 0; resize(); } else if (slow <= -4 && app.scale < 1) { app.scale = Math.min(1, app.scale + .05); slow = 0; resize(); } } acc = 0; cnt = 0; } frame(Math.min(dt, .05)); }
+let acc = 0, cnt = 0; app.fps = 60;
+function loop(t) {
+  requestAnimationFrame(loop); if (document.hidden) { last = t; pace.rest(); return; } if (hz < screenHz * .9 && t - last < 1000 / hz - 500 / screenHz) return; /* slower than the screen on purpose: one picture out of so many */
+  const dt = (t - last) / 1000; last = t; if (dt <= 0) return; acc += dt; cnt++; if (acc > .5) { app.fps = cnt / acc; acc = 0; cnt = 0; app.ui.rate(); if (!free && app.fps > screenHz * 1.08) setScreen(refresh(Array(9).fill(1000 / app.fps))); }
+  const on = app.auto !== false && !Q.fixed, a = performance.now(); if (on) clock.begin(); frame(Math.min(dt, .05)); if (!on) return; clock.end(); clock.read((ms) => pace.sample(ms));
+  if (pace.tick(dt, performance.now() - a)) { const k = load('pace', {}); k[paceKey] = pace.i; save('pace', k); resize(); }
+}
 app.frame = frame; app.resize = resize; app.G = G; app.GP = GP; app.goal = goal; app.camS = cam;
 const go = (d) => boot(d || {}).catch((e) => { console.error(e); document.title = 'ERR ' + e.message; app.ui?.fail(e); }); const H = window.claude?.hot; H?.snapshot?.(() => ({ car: app.carId, time: app.time })); if (H?.ready) H.ready(go); else go(H?.data);
 void smooth;

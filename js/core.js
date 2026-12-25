@@ -9,8 +9,8 @@ export { THREE };
 // The temporal pass rebuilds the full output size, so pix can sit below it without visible pixels.
 // ssr: steps of the reflection march, cs: contact shadows, vol: scattered light.
 export const QUALITY = {
-  low:    { name: 'Performance', pix: .95, out: 2.1, msaa: 0, shadow: 1024, ao: 0, cube: 0,  veg: .35, dist: .6, bloom: 1, ortho: 'lo', reflect: 0, ssr: 0, cs: 0, vol: 0 },
-  medium: { name: 'Moyen',       pix: 2.1, out: 3.7, msaa: 0, shadow: 2048, ao: 1, cube: 64, veg: .65, dist: .8, bloom: 1, ortho: 'lo', reflect: 1, refl: .6, ssr: 16, cs: 1, vol: 0 },
+  low:    { name: 'Performance', pix: .95, out: 3.7, msaa: 0, shadow: 1024, ao: 0, cube: 0,  veg: .35, dist: .6, bloom: 1, ortho: 'lo', reflect: 0, ssr: 0, cs: 0, vol: 0 },
+  medium: { name: 'Moyen',       pix: 2.1, out: 8.3, msaa: 0, shadow: 2048, ao: 1, cube: 64, veg: .65, dist: .8, bloom: 1, ortho: 'lo', reflect: 1, refl: .6, ssr: 16, cs: 1, vol: 0 },
   high:   { name: 'Élevé',       pix: 3.7, out: 8.3, msaa: 2, shadow: 2048, ao: 1, cube: 128, veg: 1, dist: 1, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1, ssr: 26, cs: 1, vol: 1 },
   ultra:  { name: 'Ultra réaliste', pix: 8.3, out: 8.3, msaa: 2, shadow: 4096, ao: 1, cube: 256, veg: 1, dist: 1.3, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1, ssr: 40, cs: 1, vol: 1 },
   cine:   { name: 'Cinéma, images fixes', pix: 8.3, out: 8.3, msaa: 4, shadow: 4096, ao: 1, cube: 512, veg: 1, dist: 1.6, bloom: 1, ortho: 'hi', reflect: 1, refl: 1, hd: 1, fixed: 1, ssr: 64, cs: 1, vol: 1 },
@@ -19,6 +19,8 @@ const store = (() => { try { return window.localStorage; } catch { return null; 
 export const save = (k, v) => { try { store?.setItem('drive.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 export const load = (k, d) => { try { const v = store?.getItem('drive.' + k); return v ? JSON.parse(v) : d; } catch { return d; } };
 export const Q = { id: 'high', ...QUALITY.high };
+/** Effects given up when the picture rate cannot be held otherwise: 1 hardware smoothing (the temporal one stays), 2 finer reflections, light shafts and shadows, 3 also screen reflections. */
+export function ease(n) { const b = QUALITY[Q.id]; Q.msaa = n > 0 ? 0 : b.msaa; Q.ssr = n > 2 ? 0 : n > 1 ? Math.round(b.ssr * .55) : b.ssr; Q.vol = n > 1 ? 0 : b.vol; Q.shadow = n > 1 ? Math.max(1024, b.shadow / 2) : b.shadow; }
 export function setQuality(id) { if (!QUALITY[id]) id = 'high'; Object.assign(Q, { fixed: 0, hd: 0, refl: .5 }, QUALITY[id], { id }); save('quality2', id); }
 
 // Uniform objects shared by every patched material.

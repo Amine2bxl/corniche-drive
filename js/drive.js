@@ -5,7 +5,7 @@ import { Traffic } from './traffic.js';
 import { FX, KIND } from './fx.js';
 import { Controls } from './controls.js';
 import { Rig, CAMS } from './cameras.js';
-import { Easy, laneHelp } from './sim/easy.js';
+import { Easy, laneHelp, wallGuard } from './sim/easy.js';
 import { LAMP } from './road.js';
 import { Feel } from './feel.js';
 import { hidden } from './surround.js';
@@ -16,7 +16,7 @@ const V = THREE.Vector3;
 export const SPOTS = [{ id: 'port', n: 'Port Hercule', s: 1440, f: -260 }, { id: 'casino', n: 'Monte-Carlo', s: 40, f: 30 }, { id: 'corniche', n: 'Basse Corniche', s: 5250, f: 30 }, { id: 'eze', n: 'Èze', s: 11950, f: 70 }, { id: 'grande', n: 'Grande Corniche', s: 13700, f: -80 }, { id: 'turbie', n: 'La Turbie', s: 15700, f: -240 }, { id: 'descente', n: 'Descente sur Monaco', s: 20050, f: -70 }];
 export class Drive {
   constructor(app) {
-    this.app = app; this.ctl = new Controls(app); const w = app.world; this.R = w.road; this.v = new Vehicle(w.road); this.traffic = new Traffic(w.road, w.props); this.fx = new FX(); this.group = new THREE.Group(); this.group.add(this.traffic.group, this.fx.group); app.scene.add(this.group); this.group.visible = false; this.rig = new Rig(this); this.t = 0; this.wheelA = 0; this.pops = 0; this.auto = load('auto', true); this.lightsOn = null; this.street = ''; this.pd = 1; this.dist = 0; this.dash = {}; Object.assign(this.v.modeIds, load('modes', {})); this.v.custom = load('custom', {}); this.ez = new Easy(); this.feel = new Feel(); this.easy = load('easy', true); this.help = load('help', true);
+    this.app = app; this.ctl = new Controls(app); const w = app.world; this.R = w.road; this.v = new Vehicle(w.road); this.traffic = new Traffic(w.road, w.props, w.street); this.fx = new FX(); this.group = new THREE.Group(); this.group.add(this.traffic.group, this.fx.group); app.scene.add(this.group); this.group.visible = false; this.rig = new Rig(this); this.t = 0; this.wheelA = 0; this.pops = 0; this.auto = load('auto', true); this.lightsOn = null; this.street = ''; this.pd = 1; this.dist = 0; this.dash = {}; Object.assign(this.v.modeIds, load('modes', {})); this.v.custom = load('custom', {}); this.ez = new Easy(); this.feel = new Feel(); this.easy = load('easy', true); this.help = load('help', true);
     this.spot = new THREE.SpotLight(0xf3f0ea, 0, 120, .50, .85, 1.6); this.spot.target.position.set(0, 0, 40); this.spot.name = 'headlight'; this.wm = new THREE.Matrix4(); this.box = { inv: new THREE.Matrix4(), half: new V(1.25, .74, 2.85) }; this.off = new THREE.Matrix4().makeTranslation(0, -.80, 0); this.makeRoute();
   }
   get camId() { return this.rig.id; }
@@ -42,7 +42,7 @@ export class Drive {
   setMode(id) { const v = this.v, m = id ? v.setMode(id) : v.nextMode(); save('modes', v.modeIds); this.say('Mode ' + m.n); return m; }
   setCam(id) { this.rig.use(id); }
   update(dt, inp) {
-    const v = this.v, a = this.app; if (this.rig.id === 'free') { this.freeKeys(inp); if (this.rig.frozen) { this.camera(dt, false, inp); a.audio.pause(true); return; } a.audio.pause(false); } this.t += dt; const away = this.rig.id === 'free' || !!this.film; if (away) inp = this.away(inp); else { this.commands(inp); if (this.hold) this.cruise(dt, inp); } let go = inp; v.lc.easy = this.easy; if (this.easy) { go = this.ez.update(dt, inp, v); if (this.help && !away && v.launch === 'off') go.steer = laneHelp(v, this.R, this.pd, go.steer, .8); } v.step(dt, go); this.dist += v.speed * dt;
+    const v = this.v, a = this.app; if (this.rig.id === 'free') { this.freeKeys(inp); if (this.rig.frozen) { this.camera(dt, false, inp); a.audio.pause(true); return; } a.audio.pause(false); } this.t += dt; const away = this.rig.id === 'free' || !!this.film; if (away) inp = this.away(inp); else { this.commands(inp); if (this.hold) this.cruise(dt, inp); } let go = inp; v.lc.easy = this.easy; if (this.easy) { go = this.ez.update(dt, inp, v); if (this.help && !away && v.launch === 'off') { go.steer = laneHelp(v, this.R, this.pd, go.steer, .8); wallGuard(v, this.R, this.pd, go); } } v.step(dt, go); this.dist += v.speed * dt;
     const P = v.P, fw = Math.sin(v.yaw) * P.tx + Math.cos(v.yaw) * P.tz; if (v.speed > 2) this.pd = fw > 0 ? 1 : -1; this.traffic.update(dt, { s: P.s, lat: P.lat, v: v.speed, x: v.x, z: v.z }, this.pd); this.traffic.collide(v);
     { const u = a.world.terrain.u; u.uTc.value = this.R.tunnelPath(P.i, this.pd, u.uTn.value); } this.sync(dt); this.effects(dt, inp); this.feel.step(dt, { gz: v.gz, heaveV: v.heaveV, bump: v.rough * (Math.random() - .5) * smooth(2, 12, v.speed), torque: v.engine.running ? clamp((this.torqueNow || 0) / Math.max(1, this.car.power.nm), 0, 1) : 0 }); this.camera(dt, false, inp); this.sound(dt, inp);
   }

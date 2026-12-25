@@ -7,3 +7,8 @@ assets/tex/leather_white_diff.webp
 assets/tex/white_plaster_02_diff.webp
 assets/tex/white_plaster_02_rough.webp
 vendor/three/addons/loaders/HDRLoader.js
+
+# Made at each deployment, or when the desktop application is built
+/files.json
+/desktop/node_modules/
+/desktop/dist/

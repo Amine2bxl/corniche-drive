@@ -10,15 +10,15 @@ export class Input {
       if (this.capture?.kind === 'k') { e.preventDefault(); e.stopImmediatePropagation(); const c = this.capture; this.capture = null; this.bind.learn(e); c.done(e.code === 'Escape' ? null : Bindings.token(e)); return; }
       if (e.target.matches?.('input')) return; if (/^(Arrow|Space|Tab|Backspace)/.test(e.code)) e.preventDefault(); if (e.ctrlKey || e.metaKey) return; this.bind.learn(e); const ch = '=' + e.key.toLowerCase(); if (!this.keys.has(e.code)) { this.edge.add(e.code); this.edge.add(ch); } this.keys.add(e.code); this.keys.add(ch); (this.pairs ||= {})[e.code] = ch; this.last = 'keyboard';
     }, true);
-    addEventListener('keyup', (e) => { this.keys.delete(e.code); this.keys.delete(this.pairs?.[e.code]); }); addEventListener('blur', () => { this.keys.clear(); this.mouse.drag = false; });
-    
+    const drop = () => { this.keys.clear(); this.mouse.drag = false; }; /* a key let go while another program or a system shortcut has the keyboard never says so: it must not go on steering */
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); this.keys.delete(this.pairs?.[e.code]); if (/^(Meta|OS)/.test(e.code)) drop(); }); addEventListener('blur', drop); document.addEventListener('visibilitychange', drop);
   }
   /** Mouse, trackpad and touch drags on the picture while driving. */
   drag(dx, dy) { this.mouse.x += dx; this.mouse.y += dy; } wheel(d) { this.mouse.z += d; }
   /** On-screen buttons press an action for one frame. */
   tap(id) { this.virt.add(id); this.last = 'touch'; }
   poll(dt, speed) {
-    const p = this.pad = this.pads.read(dt), B = this.bind; B.sony = this.pads.sony; const A = p?.a || [0, 0, 0, 0], pr = p ? p.b.map((x) => x > .5) : [], hit = (i) => pr[i] && !this.prev[i];
+    const p = this.pad = this.pads.read(dt, !(Math.abs(speed) > .6)), B = this.bind; B.sony = this.pads.sony; const A = p?.a || [0, 0, 0, 0], pr = p ? p.b.map((x) => x > .5) : [], hit = (i) => pr[i] && !this.prev[i];
     if (!!p !== !!this.had) { this.had = !!p; if (p) this.last = 'pad'; this.onpad?.(p); }
     // how far a pad token is pressed, 0 to 1
     const val = (t) => { if (!p) return 0; const i = parseInt(t.slice(1), 10); return t[0] === 'b' ? p.b[i] : Math.max(0, A[i] * (t.endsWith('-') ? -1 : 1)); };

@@ -2,7 +2,9 @@
 
 Jeu de conduite 3D dans le navigateur (three.js) : configurateur RS6 Avant et Aventador SVJ, puis boucle ouverte de 23 km autour de Monaco, à la manette, au clavier ou au tactile.
 
-Site statique, sans étape de build. En local :
+Il se joue sur le site ou dans une [application de bureau](docs/APPLICATION.md) qui se met à jour toute seule.
+
+Site statique : le déploiement ne fait que lister les fichiers (`tools/files.mjs`). En local :
 
     python3 -m http.server 8000
 
@@ -25,6 +27,7 @@ La première commande vérifie le code, les modèles, les commandes et la physiq
 - [Feuille de route](docs/ROADMAP.md)
 - [Conduite, son et sources](docs/CONDUITE.md)
 - [Rendu, effets et limites](docs/RENDU.md)
+- [Application de bureau et mises à jour](docs/APPLICATION.md)
 - [Fichiers 3D et textures](docs/ASSETS.md)
 
 Projet personnel non commercial, sans lien avec Audi, Lamborghini ni les préparateurs cités. Les crédits complets sont dans le jeu : Réglages, puis Crédits.
