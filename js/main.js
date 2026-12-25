@@ -50,7 +50,7 @@ async function boot(hot) {
   ready(first); app.setPilot(app.pilot); app.setCar(first, true); app.mode = 'garage'; resize(); ui.loading(1, 'Moteur graphique');
   const light = sky.light(renderer, cubeRT.width); garage.setEnv(light.texture); envFor(light.texture, .74, 1.35, 1.1); if (!TEST) await linked(programs(scene)); /* the light of the sky in the size of the room's own reflections: the same programs */ bakeRoom(); light.dispose(); enterGarage();
   link(app).catch((e) => console.warn('Desktop application not answering', e)); app.ready = true; ui.ready(); if (app.defLost) ui.toast('La définition choisie était trop lourde pour la carte graphique. Retour à celle de l’écran.', 7000); last = performance.now(); if (!TEST) requestAnimationFrame(loop);
-  progress.cb = null; stage(); app.all = app.monaco().then(rehearse).then(() => app.need(first === 'rs6' ? 'svj' : 'rs6')).then(() => { release(renderer); }); app.all.catch((e) => { console.error('The loading stopped', e); ui.toast('Chargement interrompu. Prendre la route réessaie.', 6000); });
+  progress.cb = null; stage(); app.all = app.monaco().then(rehearse).then(() => app.need(first === 'rs6' ? 'svj' : 'rs6')).then(() => { release(renderer); return folk(); }); app.all.catch((e) => { console.error('The loading stopped', e); ui.toast('Chargement interrompu. Prendre la route réessaie.', 6000); });
 }
 /** Shader programs of a part of the scene, handed to the driver: compile() does not wait for them. They depend on the target they draw into, so it has to be the one of the frame. */
 function programs(root, from = scene) { const was = renderer.getRenderTarget(), out = new Set(); renderer.setRenderTarget(post.rt); try { for (const m of renderer.compile(root, camera, from)) { const p = renderer.properties.get(m).currentProgram; if (p) out.add(p); } } finally { renderer.setRenderTarget(was); } return out; }
@@ -86,6 +86,8 @@ async function rehearse() {
   app.live.setup(Q.cube || 64); app.world.road.pos(sp.s, 0, at); let tex = null; for (let k = 0; k < 6 || !tex; k++) { await picture(); if (!here()) return; onRoad(() => { const car = app.car.root, v = car.visible; car.visible = false; app.world.veg.update(at); app.world.boats.userData.update(at); tex = app.live.step(at.x, at.y + 1, at.z, app.world.terrain, false); car.visible = v; }); /* the next picture of the garage puts the trees back around it */ }
   await onTheRoad(app.car); if (here()) await prepare(app.arms.root, (f) => onRoad(() => inLight(f))); release(renderer);
 }
+/** People on the pavements come last, one piece per picture: nobody waits for them, and none are read when the player wants none. */
+function folk() { return app.drive.crowd.start({ texture: (t) => renderer.initTexture(t), rest: breath, prepare: (g) => TEST ? null : prepare(g, app.mode === 'garage' ? onRoad : undefined) }); }
 /** Runs f with the cars lit by the reflections of the road. */
 function inLight(f) { const was = envNow; envFor(app.live.out.texture, 1, 1.5, 1); try { return f(); } finally { envFor(...was); } }
 /** Programs of a car as the road shows it: other lights, other reflections, live door mirrors. */
