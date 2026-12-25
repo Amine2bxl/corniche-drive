@@ -52,6 +52,10 @@ Sept vues, plus une caméra libre (touche U, ou appui long sur Select). Elle arr
 
 **Ralenti de la question** : la composition disperse 30 échantillons en spirale, étirés depuis le centre et plus larges vers les bords, puis comble avec le premier niveau du bloom. Couleurs, lumière et son baissent avec le même coefficient (`post.fx.slow`, `audio.slow`).
 
+**Flous larges** : au-delà de quelques pixels, la profondeur de champ et le ralenti lisent une copie de l'image à demi-taille, déjà filtrée. Trente échantillons suffisent alors sans grain. Cette copie n'est calculée que si l'un des deux est actif.
+
+**Voitures du trafic** : elles partageaient leur matière avec les bateaux lointains, dont le modèle n'a pas de normales. three.js compilait un programme à facettes et le gardait pour toutes les voitures de la ville. Les bateaux lointains ont maintenant leur propre matière, et `tests/smoke.mjs` refuse tout nouveau partage de ce genre. `tools/assets/traffic_cars.mjs` a ajouté les feux arrière absents du Range Rover et retiré la Classe S, sans vitres latérales ni lunette.
+
 ## Son des alentours
 
 - Trois véhicules proches ont leur propre voix : pneus, moteur, position et effet Doppler par délai variable.

@@ -55,7 +55,7 @@ export class Intro {
   /** Garage camera. Returns true on the first picture of a shot. */
   lens(cam, fx) {
     let t = this.t, i = 0; while (i < ROOM.length - 1 && t > ROOM[i].T) t -= ROOM[i++].T; const s = ROOM[i], k = smooth(0, 1, clamp(t / s.T, 0, 1)) * .6 + clamp(t / s.T, 0, 1) * .4, o = this.app.GP, mix = (v, q) => v.set(lerp(q[0][0], q[1][0], k) + o.x, lerp(q[0][1], q[1][1], k) + o.y, lerp(q[0][2], q[1][2], k) + o.z), cut = i !== this.shot; this.shot = i;
-    mix(this.p, s.p); if (s.car) this.l.set(o.x + .25, o.y + .58, o.z + this.z + 1.2); else mix(this.l, s.l); cam.position.copy(this.p); cam.up.set(0, 1, 0); cam.lookAt(this.l); cam.clearViewOffset(); cam.near = .1; cam.fov = lerp(...s.fov, k) * (innerWidth < innerHeight ? 1.5 : 1); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); fx.dof = s.car ? .014 : .018; fx.focus = Math.max(.6, this.p.distanceTo(this.l) - (s.car ? 2.2 : .2)); fx.cut = cut; return cut;
+    mix(this.p, s.p); if (s.car) this.l.set(o.x + .25, o.y + .58, o.z + this.z + 1.2); else mix(this.l, s.l); cam.position.copy(this.p); cam.up.set(0, 1, 0); cam.lookAt(this.l); cam.clearViewOffset(); cam.near = .1; cam.fov = lerp(...s.fov, k) * (innerWidth < innerHeight ? 1.5 : 1); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); fx.dof = s.car ? .009 : .016; fx.focus = Math.max(.6, this.p.distanceTo(this.l) - (s.car ? .7 : .2)); fx.cut = cut; return cut;
   }
   /** Black, then Monaco with the car already on its way. */
   async cut() {

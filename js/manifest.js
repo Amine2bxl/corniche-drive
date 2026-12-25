@@ -15,7 +15,7 @@ export const MANIFEST = [
   ['assets/models/arms.glb', 529096, 'e615cacc'],
   ['assets/models/garage.glb', 3472808, 'e4770fe7'],
   ['assets/models/lamp.glb', 113976, 'd788e161'],
-  ['assets/models/props.glb', 660900, 'c08bcea1'],
+  ['assets/models/props.glb', 591432, 'b89921e8'],
   ['assets/models/proxy.glb', 104600, 'd44688c9'],
   ['assets/models/rims.glb', 2379460, 'e5c8f916'],
   ['assets/models/rs6.glb', 8040328, 'c804be61'],
