@@ -1,24 +1,28 @@
 // World assembly: loads the surveyed data set and builds every static layer.
-import { THREE, G, TX, Q, fetchBuf, loadTex, loadGLB, texFile } from './core.js';
+import { THREE, G, TX, Q, fetchBuf, loadTex, loadGLB, texFile, breath } from './core.js';
 import { Road, roadMaterials, buildRoad, STEP } from './road.js';
 import { batch } from './batch.js';
 import { Terrain, buildSea, buildQuays, buildBoats } from './terrain.js';
 import { City, buildLamps } from './city.js';
 import { Veg } from './veg.js';
 const W = 'assets/world/';
-const idle = () => new Promise((r) => setTimeout(r, 0));
-export async function loadWorld(renderer, onStep = () => {}, villa) {
+/** Reads the survey, the scenery and its textures. Apart from the building work so that both can be ordered as the start-up needs. */
+export function fetchWorld(renderer) {
   const pbr = async (n, f) => { [TX[n + '_d'], TX[n + '_n'], TX[n + '_r']] = await Promise.all([loadTex(texFile(f, 'diff'), { srgb: true }), loadTex(texFile(f, 'nor')), loadTex(texFile(f, 'rough'))]); };
   const dn = async (n, f) => { [TX[n + '_d'], TX[n + '_n']] = await Promise.all([loadTex(texFile(f, 'diff'), { srgb: true }), loadTex(texFile(f, 'nor'))]); };
-  const B = (n) => fetchBuf(W + n + '.bin'); const maxT = renderer.capabilities.maxTextureSize;
-  const [meta, terr, hole, road, strip, bld, bldv, trees, boats, quay, quayn, ortho, yacht, yachtLo, lamp, props, proxy, street] = await Promise.all([fetchBuf(W + 'world.json').then((b) => JSON.parse(new TextDecoder().decode(b))), B('terrain'), B('hole'), B('road'), B('strip'), B('bld'), B('bldv'), B('trees'), B('boats'), B('quay'), B('quayn'), loadTex(W + (Q.ortho === 'hi' && maxT >= 8192 ? 'ortho.webp' : 'ortho_lo.webp'), { srgb: true, repeat: false, flipY: false }), loadGLB('assets/models/yacht.glb'), loadGLB('assets/models/yacht_lo.glb'), loadGLB('assets/models/lamp.glb'), loadGLB('assets/models/props.glb'), loadGLB('assets/models/proxy.glb'), loadGLB('assets/models/street.glb'),
-    pbr('asphalt', 'asphalt_02'), pbr('stone', 'stone_brick_wall_001'), pbr('wall', 'concrete_wall_008'), pbr('rock', 'rock_face_03'), pbr('grass', 'aerial_grass_rock'), pbr('dry', 'dry_ground_rocks'), dn('plaster2', 'painted_plaster_wall'), dn('ashlar', 'white_sandstone_blocks_02'), dn('tile', 'clay_roof_tiles_02'), dn('paving', 'rectangular_paving'), loadTex('assets/tex/leaf.webp', { srgb: false }).then((t) => { TX.leaf = t; })]);
-  const w = { meta, props: props.scene, street: street.scene, group: new THREE.Group() }; w.group.name = 'world'; onStep('Routes'); await idle();
-  w.road = new Road(road, strip, meta, new Float32Array(bld)); const mats = w.mats = roadMaterials(ortho); w.terrain = new Terrain(meta, terr, hole, mats); w.group.add(w.terrain.group); onStep('Ville'); await idle();
-  props.scene.updateMatrixWorld(true); w.propMat = vehicleMat(); w.city = new City(w.road, bld, bldv, w.terrain, { street: street.scene, cars: props.scene, carMat: w.propMat, trees: treeSpots(trees) }); batch(w.city.group, true); w.group.add(w.city.group); w.roadGroup = batch(buildRoad(w.road, mats)); w.group.add(w.roadGroup); /* after the city: verges are paved up to the building fronts */ onStep('Mer et ports'); await idle();
-  w.sea = buildSea(w.terrain); w.group.add(w.sea); w.group.add(buildQuays(w.terrain, quay, quayn, mats)); let boat = null; props.scene.traverse((o) => { if (o.isMesh) { o.material = w.propMat; if (o.name.startsWith('boat')) boat = o; } }); w.group.add(w.boats = buildBoats(boats, yacht.scene, yachtLo.scene, boat, proxy.scene.getObjectByName('boat_lo'), w.propMat, vehicleMat())); /* the far boats have no normals, so three.js shades them flat: sharing the cars' material made every car of the street faceted */ onStep('Éclairage public'); await idle();
-  w.lamps = buildLamps(w.road, lamp.scene); w.group.add(w.lamps); if (villa) w.city.boxes.push([villa.x + 2, villa.z + 3, 18, 16, 0, 0, 999, villa.x + 2, villa.z + 3]); onStep('Végétation'); await idle();
-  w.veg = new Veg(trees, renderer, w.terrain, w.road, w.city, villa); w.group.add(w.veg.group); w.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
+  const B = (n) => fetchBuf(W + n + '.bin'), M = (n) => loadGLB(`assets/models/${n}.glb`), maxT = renderer.capabilities.maxTextureSize;
+  return Promise.all([fetchBuf(W + 'world.json').then((b) => JSON.parse(new TextDecoder().decode(b))), B('terrain'), B('hole'), B('road'), B('strip'), B('bld'), B('bldv'), B('trees'), B('boats'), B('quay'), B('quayn'), loadTex(W + (Q.ortho === 'hi' && maxT >= 8192 ? 'ortho.webp' : 'ortho_lo.webp'), { srgb: true, repeat: false, flipY: false }), ...['yacht', 'yacht_lo', 'lamp', 'props', 'proxy', 'street'].map(M),
+    pbr('asphalt', 'asphalt_02'), pbr('stone', 'stone_brick_wall_001'), pbr('rock', 'rock_face_03'), pbr('grass', 'aerial_grass_rock'), pbr('dry', 'dry_ground_rocks'), dn('plaster2', 'painted_plaster_wall'), dn('ashlar', 'white_sandstone_blocks_02'), dn('tile', 'clay_roof_tiles_02'), dn('paving', 'rectangular_paving'), loadTex('assets/tex/leaf.webp', { srgb: false }).then((t) => { TX.leaf = t; })]);
+}
+/** Builds every layer from what fetchWorld() read, in slices: the page keeps drawing meanwhile. */
+export async function buildWorld(files, renderer, villa) {
+  const [meta, terr, hole, road, strip, bld, bldv, trees, boats, quay, quayn, ortho, yacht, yachtLo, lamp, props, proxy, street] = files;
+  const w = { meta, props: props.scene, street: street.scene, group: new THREE.Group() }; w.group.name = 'world'; await breath();
+  w.road = new Road(road, strip, meta, new Float32Array(bld)); await breath(); const mats = w.mats = roadMaterials(ortho); w.terrain = await Terrain.build(meta, terr, hole, mats); w.group.add(w.terrain.group);
+  props.scene.updateMatrixWorld(true); w.propMat = vehicleMat(); w.city = await City.build(w.road, bld, bldv, w.terrain, { street: street.scene, cars: props.scene, carMat: w.propMat, trees: treeSpots(trees) }); await batch(w.city.group, true); w.group.add(w.city.group); w.roadGroup = await batch(await buildRoad(w.road, mats)); w.group.add(w.roadGroup); /* after the city: verges are paved up to the building fronts */ await breath();
+  w.sea = buildSea(w.terrain); w.group.add(w.sea); w.group.add(buildQuays(w.terrain, quay, quayn, mats)); let boat = null; props.scene.traverse((o) => { if (o.isMesh) { o.material = w.propMat; if (o.name.startsWith('boat')) boat = o; } }); w.group.add(w.boats = buildBoats(boats, yacht.scene, yachtLo.scene, boat, proxy.scene.getObjectByName('boat_lo'), w.propMat, vehicleMat())); /* the far boats have no normals, so three.js shades them flat: sharing the cars' material made every car of the street faceted */ await breath();
+  w.lamps = buildLamps(w.road, lamp.scene); w.group.add(w.lamps); if (villa) w.city.boxes.push([villa.x + 2, villa.z + 3, 18, 16, 0, 0, 999, villa.x + 2, villa.z + 3]); await breath();
+  w.veg = await Veg.build(trees, renderer, w.terrain, w.road, w.city, villa); w.group.add(w.veg.group); w.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
   return w;
 }
 /** Ground positions of the surveyed trees. */

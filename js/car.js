@@ -1,5 +1,5 @@
 // Car assembly: binds GLB parts to materials, applies a configuration, animates wheels/lights/steering/screens.
-import { THREE, G, Q, TX, maxAniso, loadGLB, clamp, lerp, damp, smooth, patch } from './core.js';
+import { THREE, G, Q, TX, maxAniso, loadGLB, loadTex, clamp, lerp, damp, smooth, patch } from './core.js';
 import * as M from './materials.js';
 import { PAINTS, RIM_COL, RIMS, CALIPERS, TIRE_TXT, TRIM_EXT, LEATHER, TRIMS, BELTS, AMBIENT, EXH, TINT, PACKS, DEFAULT, byId } from './catalog.js';
 import { Cluster, PRINT } from './screens.js';
@@ -11,10 +11,13 @@ export const SPEC = {
     eye: [.372, .900, .015], look: [.35, .805, 1.4], hood: [0, .97, 1.45], wheelR: .177, wheelN: [.028, .224, -.974], pivot: [.380, .812, .391], cab: { a: [.72, .72, 1.075], c: [.42, -.42, 1.25, .18] }, len: 4.943, wid: 2.098, hgt: 1.136, seatShoulder: [[.55, .80, -.24], [.19, .80, -.24]], exh: [[.17, .60, -2.40], [-.17, .60, -2.40]] },
 };
 const lib = {};
-export async function loadCars() {
-  const f = { rs6: Q.hd ? 'rs6_hd' : 'rs6', cabin: 'rs6_cabin', svj: 'svj', rims: 'rims', proxy: 'proxy' }; await Promise.all(Object.entries(f).map(async ([k, n]) => { lib[k] = await loadGLB(`assets/models/${n}.glb`); }));
+const FILES = { rs6: { rs6: ['rs6', 'rs6_hd'], cabin: ['rs6_cabin'] }, svj: { svj: ['svj'] } };
+/** Reads what one car needs: its body and cabin, the rims and the shadow shapes shared by both. */
+export async function loadCar(id) {
+  const want = { ...FILES[id], rims: ['rims'], proxy: ['proxy'] }, sheet = (n, max) => loadTex(`assets/tex/${n}.webp`, { srgb: true, flipY: false, max }), art = id === 'svj' ? [sheet('svj_interior', Q.out > 8 ? 4096 : 2048), sheet('svj_engine', 2048)] : [];
+  await Promise.all([...Object.entries(want).map(async ([k, [n, hd]]) => { lib[k] = await loadGLB(`assets/models/${Q.hd && hd || n}.glb`); }), ...art]); if (id !== 'svj') return;
   // artwork redrawn at 4096 px replaces the 1024 px sheets of the source model
-  const hd = { Interior: TX.svjInt, Logo_on_Seats: TX.svjInt, Engine: TX.svjEng }; lib.svj.scene.traverse((o) => { const t = o.isMesh && hd[o.material.name]; if (t) { o.material.map?.dispose(); o.material.map = t; } });
+  const [seat, engine] = await Promise.all(art), hd = { Interior: seat, Logo_on_Seats: seat, Engine: engine }; lib.svj.scene.traverse((o) => { const t = o.isMesh && hd[o.material.name]; if (t) { o.material.map?.dispose(); o.material.map = t; } });
 }
 const keyOf = (o) => { let n = o.name; if (!n.includes('|') && o.parent) n = o.parent.name; return n.replace(/_\d+$/, ''); };
 const V3 = THREE.Vector3;

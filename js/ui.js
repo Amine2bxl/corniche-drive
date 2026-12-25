@@ -1,7 +1,7 @@
 // DOM interface: loading, configurator, pause menu, HUD, gamepad focus navigation.
 import { PAINTS, FINISH, RIM_COL, RIMS, CALIPERS, TIRE_TXT, TRIM_EXT, LEATHER, SEATS, TRIMS, BELTS, AMBIENT, EXH, TINT, PACKS, byId } from './catalog.js';
 import { desk, info, page } from './desktop.js';
-import { QUALITY, Q, clamp, html, load, save } from './core.js';
+import { QUALITY, Q, clamp, html, load, save, work } from './core.js';
 import { CAMS, SPOTS } from './drive.js';
 import { VIEW0 } from './cameras.js';
 import { ACTIONS, ESSENTIAL, EXTRA } from './bindings.js';
@@ -54,10 +54,13 @@ export class UI {
   loading(k, msg) { if (k != null) { $('lbar').style.width = (clamp(k, 0, 1) * 100).toFixed(1) + '%'; this.lk = k; } if (msg) this.lm = msg; $('lmsg').textContent = `${this.lm || 'Téléchargement'} ${Math.round((this.lk || 0) * 100)} %`; }
   ready() { $('lmsg').textContent = 'Manette conseillée : branche-la puis appuie sur une touche. Clavier et tactile acceptés.'; $('enter').hidden = false; $('enter').focus({ preventScroll: true }); this.sync(); }
   fail(e) { $('lmsg').textContent = `Chargement impossible : ${e.message}. Recharge la page, ou essaie Chrome ou Edge avec l’accélération matérielle activée.`; }
-  enter() { if (this.entered) return; this.entered = true; $('enter').blur(); this.app.audio.start().catch((e) => console.warn(e)); this.app.audio.ui('big'); this.setMode('garage'); this.muted = false; $('load').style.opacity = 0; setTimeout(() => { $('load').hidden = true; }, 650); }
+  enter() { if (this.entered) return; this.entered = true; work.slice = 4; /* from now on the loading shares the thread with the picture */ $('enter').blur(); this.app.audio.start().catch((e) => console.warn(e)); this.app.audio.ui('big'); this.setMode('garage'); this.muted = false; $('load').style.opacity = 0; setTimeout(() => { $('load').hidden = true; }, 650); }
   // ---- configurator
   grp(k) { return CATS(this.app.carId).flatMap((c) => c.g).find((g) => g.k === k); }
-  car(id) { if (id === this.app.carId) return; this.cut(); this.app.setCar(id); this.app.audio.ui('ok'); this.setCat(this.cat); }
+  async car(id) {
+    const a = this.app; this.want = id; if (id === a.carId) return; if (!a.cars[id]) { this.toast(`${id === 'svj' ? 'Aventador SVJ' : 'RS6 Avant'} : chargement`, 9000); try { await a.need(id); } catch (e) { console.warn('Car not loaded', e); return this.toast('Voiture non chargée. Vérifie la connexion puis réessaie.', 5000); } $('toast').classList.remove('on'); if (this.want !== id || a.mode !== 'garage' || a.intro.on) return; }
+    this.cut(); a.setCar(id); a.audio.ui('ok'); this.setCat(this.cat);
+  }
   setCat(id) { this.cat = id; const c = CATS(this.app.carId).find((x) => x.id === id); this.app.setView(c.v); $('ident').hidden = !/front|side|rear/.test(c.v); this.sync(); $('panel').scrollTop = 0; $('cats').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
   pick(b) { const a = this.app, k = b.dataset.k, g = this.grp(k), v = g.t === 'chips' && g.k === 'watch' ? b.dataset.v === 'true' : b.dataset.v; if (g.p) a.setPilot({ [k]: v }); else a.setCfg(k, v); if (g.v) a.setView(g.v); else { const c = CATS(a.carId).find((x) => x.id === this.cat); if (a.view !== c.v && !(k === 'pack')) a.setView(c.v); } a.audio.ui('ok'); const id = b.id; this.sync(); if (id && this.app.input.last === 'pad') $(id)?.focus({ preventScroll: true }); }
   sync() {
@@ -82,6 +85,7 @@ export class UI {
   esc() { this.app.input.pads.cancel(); if (this.page === 'main') this.menu(false); else { this.page = 'main'; this.drawMenu(); } }
   viewText(k, v) { return k === 'sens' ? `${Math.round(v * 100)} %` : k === 'fov' ? `${v > 0 ? '+' : ''}${Math.round(v)}°` : k === 'dist' ? `${v.toFixed(2).replace('.', ',')} ×` : `${v > 0 ? '+' : ''}${Math.round(v * 100)} cm`; }
   drawMenu() {
+    if (!this.app.drive) { $('sheet').innerHTML = '<h2>Réglages</h2><p role="status">Monaco se prépare, les réglages arrivent dans un instant.</p><div class="row"><button data-m="close" id="m-close" class="main">Retour au garage</button></div>'; this.app.monaco().then(() => { if (this.menuOpen) this.drawMenu(); }, () => this.menu(false)); return; }
     const a = this.app, d = a.drive, V = d.v, t = a.carId, dr = a.mode === 'drive', B = a.input.bind, ch = (m, l, v) => `<div class="chips">${l.map((o, i) => `<button id="m-${m}-${i}" data-m="${m}" data-v="${o.id}" aria-pressed="${String(o.id) === String(v)}">${o.n}</button>`).join('')}</div>`; const T = [...Object.entries(a.TIMES).map(([id, x]) => ({ id, n: x.n })), { id: 'cycle', n: 'Les heures passent' }], spot = a.spot || load('spot', 'port'), WE = [{ id: 0, n: 'Sec' }, { id: 1, n: 'Pluie' }], head = (n) => `<div class="hd"><h2>${n}</h2><button data-m="main" id="m-back">Retour</button></div>`;
     const moment = `<h3>Moment</h3>${ch('time', T, a.time)}<h3>Météo</h3>${ch('wet', WE, a.wet)}`, mode = V.modeIds[t], cur = MODES[t].find((x) => x.id === mode), auto = dr ? V.auto : d.auto; const box = `<h3>Mode de conduite</h3>${ch('mode', MODES[t], mode)}<h3>Boîte</h3>${cur.manual ? '<p>Corsa : palettes uniquement, comme sur la voiture.</p>' : ch('auto', [{ id: 1, n: 'Automatique' }, { id: 0, n: 'Palettes' }], auto ? 1 : 0)}`, esc = `<h3>Contrôle de stabilité</h3>${ch('esc', [{ id: 'on', n: 'Actif' }, { id: 'sport', n: 'Sport' }, { id: 'off', n: 'Désactivé' }], V.esc)}`;
     const pil = `<h3>Pilotage</h3>${ch('easy', [{ id: 1, n: 'Simple' }, { id: 0, n: 'Simulation' }], d.easy ? 1 : 0)}<p>${d.easy ? 'Un geste pour rouler, un geste pour freiner puis reculer. Le reste est automatique.' : 'Procédure réelle : frein, démarrage, sélecteur, palettes.'}</p>${d.easy ? `<div class="chips"><button id="m-help" data-m="help" aria-pressed="${!!d.help}">Aide au volant et anti-mur</button></div>` : ''}`; const cams = CAMS.map(([id, n]) => ({ id, n })), range = (k, n, lo, hi, st) => `<h3 class="rg">${n}<span id="vl-${k}">${this.viewText(k, d.rig.set[k])}</span></h3><input type="range" id="v-${k}" data-view="${k}" min="${lo}" max="${hi}" step="${st}" value="${d.rig.set[k]}" aria-label="${n}">`, sw = (k, n) => `<button id="v-${k}" data-m="vsw" data-v="${k}" aria-pressed="${!!d.rig.set[k]}">${n}</button>`;
@@ -101,7 +105,7 @@ export class UI {
   /** Wait for the player's next key or button, then bind it. */
   rebind(v) { const a = this.app, I = a.input, [kind, id] = v.split(':'), b = $(`b${kind}-${id}`); if (kind === 'p' && !I.pad) return this.toast('Branche une manette et appuie sur un bouton'); b.textContent = kind === 'k' ? 'Appuie sur une touche' : 'Bouton ou stick'; b.classList.add('wait'); b.blur(); I.capture = { kind, done: (tok) => { if (tok) { I.bind.set(id, kind, tok); a.audio.ui('ok'); } this.drawMenu(); $(`b${kind}-${id}`)?.focus({ preventScroll: true }); } }; }
   async act(m, v) {
-    const a = this.app, d = a.drive, V = d.v, id = document.activeElement?.id, top = $('sheet').scrollTop; a.audio.ui('ok'); if (m === 'close') return this.menu(false); if (m === 'bind') return this.rebind(v);
+    const a = this.app, d = a.drive, V = d?.v, id = document.activeElement?.id, top = $('sheet').scrollTop; a.audio.ui('ok'); if (m === 'close') return this.menu(false); if (m === 'bind') return this.rebind(v);
     if (m === 'go') { this.menu(false); return a.leave(); } if (m === 'replace') { this.menu(false); return a.input.tap('reset'); } if (m === 'photo') { this.menu(false); return a.input.tap('free'); } if (m === 'garage') { this.menu(false); return a.toGarage(); } if (m === 'jump') { this.menu(false); return a.jump(v); }
     if (m === 'full' && desk) { info.fullscreen = !info.fullscreen; await desk.set('fullscreen', info.fullscreen); return this.drawMenu(); } if (m === 'chan') return desk.set('channel', v); if (m === 'free') return desk.set('free', !info.free); if (m === 'desk') { if (v === 'look') this.toast('Recherche'); await desk.run(v); if (v !== 'look') return; Object.assign(info, await desk.info()); this.toast(info.next ? 'Nouvelle version prête' : 'Jeu à jour'); return this.drawMenu(); }
     if (m === 'full') { const D = document; (D.fullscreenElement ? D.exitFullscreen() : D.documentElement.requestFullscreen?.())?.catch?.(() => this.toast('Plein écran refusé par la page. Essaie F11.')); return; }
@@ -119,6 +123,10 @@ export class UI {
   ctl(id) { const I = this.app.input, B = I.bind; if (I.last === 'touch') return { brake: 'Frein', gas: 'Gaz', start: 'Start', up: '+', down: '−' }[id] || ''; return I.last === 'pad' ? (id === 'left' || id === 'right') && B.pads[id][0]?.startsWith('a0') ? 'Stick gauche' : B.pad(id) : B.key(id); }
   hint() { if (this.hinted || (this.demo.on && this.app.drive.easy)) return; this.hinted = 1; const c = (k) => this.ctl(k); this.toast(this.isTouch ? 'Glisse à gauche pour diriger, pédales à droite' : `${c('cam')} change de vue, ${c('menu')} pause`, 5000); }
   layout() { const g = this.app.mode === 'garage' && !$('garage').hidden; if (!g) { this.shift = [0, 0]; return; } this.shift = innerWidth > 860 ? [innerWidth > 1100 ? 150 : 172, 0] : [0, innerHeight * .19]; }
+  /** Monaco on its way, 0 to 1: a thin line under the button that leads there. */
+  coming(k) { const b = $('b-drive'); this.way = k; b.style.setProperty('--k', k.toFixed(3)); b.classList.toggle('way', k < 1); if (this.wait) this.waiting(true, this.wait === 2); }
+  /** The player left before Monaco was there: say so on the black. */
+  waiting(on, film) { this.wait = on ? film ? 2 : 1 : 0; const s = `Monaco arrive, ${Math.round((this.way || 0) * 100)} %`; if (film) { const c = $('film-card'); c.innerHTML = `<b>Monaco</b><span>${s}</span>`; c.className = on ? 'on' : ''; $('film').classList.toggle('wait', on); } else if (on) this.toast(s, 4000); else $('toast').classList.remove('on'); }
   busy(b) { document.body.style.cursor = b ? 'progress' : ''; if (b) this.toast('Préparation de la scène', 1800); }
   fade(v) { const f = $('fade'); f.style.opacity = v; return new Promise((r) => setTimeout(r, this.app.ready && !/test/.test(location.search) ? 340 : 0)); }
   /** A white blink, as the wheel changes hands. */

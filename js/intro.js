@@ -59,7 +59,7 @@ export class Intro {
   }
   /** Black, then Monaco with the car already on its way. */
   async cut() {
-    const a = this.app; this.phase = 'cut'; const hurry = this.skip; this.skip = false; try { await a.toDrive(this.spot, { back: hurry ? 20 : ROAD_T * CRUISE - 12, speed: CRUISE, shots: hurry ? [LAST] : ROAD, go: () => this.roll(hurry) }); } catch (e) { console.error('The film stopped', e); document.body.classList.remove('film'); if (a.mode === 'drive') a.drive.take(0); this.end(); }
+    const a = this.app; this.phase = 'cut'; const hurry = this.skip; this.skip = false; try { await a.toDrive(this.spot, { back: hurry ? 20 : ROAD_T * CRUISE - 12, speed: CRUISE, shots: hurry ? [LAST] : ROAD, go: () => this.roll(hurry) }); } catch (e) { console.error('The film stopped', e); document.body.classList.remove('film'); if (a.mode === 'drive') a.drive.take(0); else a.park(); this.end(); }
   }
   /** First picture of Monaco. */
   roll(hurry) {

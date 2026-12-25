@@ -100,6 +100,8 @@ export class Post {
         vec3 mn=min(min(b,d),min(f,g)), mx=max(max(b,d),max(f,g)); vec3 a=min(mn,e)/(4.*mx+1e-4), c=(1.-max(mx,e))/(4.*mn-4.-1e-4); vec3 l3=max(-a,c); float l=max(-.1875,min(max(l3.r,max(l3.g,l3.b)),0.))*uK; vec3 o=(l*(b+d+f+g)+e)/(4.*l+1.);
         float n=h(gl_FragCoord.xy+fract(uTime)*37.)+h(gl_FragCoord.yx+fract(uTime*1.7)*53.)-1.; gl_FragColor=vec4(o+n/255.,1.); }`, { tA: u(null), uK: u(.6), uTime: u(0) });
   }
+  /** Hands every program of the picture to the driver, which links them while the files arrive. */
+  warm() { const r = this.r, was = r.getRenderTarget(), rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }), all = Object.values(this).filter((m) => m?.isShaderMaterial && (Q.ssr || m !== this.mSSR) && (Q.vol || m !== this.mVol) && (Q.ao || (m !== this.mAO && m !== this.mBlur))); for (const m of all) { this.mesh.material = m; r.setRenderTarget(m === this.mSh ? null : rt); r.compile(this.scene, this.cam); } r.setRenderTarget(was); rt.dispose(); }
   /** w,h: size on screen in device pixels. in/out: internal render size, chosen by the quality tier. */
   setSize(w, h, iw = w, ih = h) {
     w = Math.max(2, w | 0); h = Math.max(2, h | 0); iw = Math.min(w, Math.max(2, iw | 0)); ih = Math.min(h, Math.max(2, ih | 0));

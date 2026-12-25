@@ -1,6 +1,6 @@
 // Static scenery in one mesh per material. The world is cut into hundreds of pieces so that the ones out of view are skipped, but every
 // piece used to cost one draw call. Here the pieces share one buffer: the ones in view are drawn as a few long runs of it.
-import { THREE, G } from './core.js';
+import { THREE, G, breath } from './core.js';
 const BRIDGE = 1200; // a hidden gap shorter than this many indices is drawn with its neighbours: cheaper than another draw call
 const SETS = 6; // three.js keeps the runs of the main view while it draws the shadow cascades: one set of runs per view being prepared
 
@@ -28,9 +28,9 @@ export class Batch extends THREE.Mesh {
 const spread = (v) => { v &= 0xffff; v = (v | v << 8) & 0x00ff00ff; v = (v | v << 4) & 0x0f0f0f0f; v = (v | v << 2) & 0x33333333; return (v | v << 1) & 0x55555555; };
 const curve = (m) => { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const c = m.geometry.boundingSphere.center; return (spread((c.x + 16000) / 100 | 0) | spread((c.z + 16000) / 100 | 0) << 1) >>> 0; };
 /** Replace the static meshes of a group by batches. scattered: they do not already follow each other along the road. */
-export function batch(group, scattered = false) {
+export async function batch(group, scattered = false) {
   const sets = new Map(); for (const m of group.children) { if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || Array.isArray(m.material) || !m.geometry.index || m.geometry.isInstancedBufferGeometry || m.children.length) continue; m.updateMatrix(); if (m.matrix.elements.some((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) > 1e-9)) continue;
     const at = m.geometry.attributes, k = [m.material.uuid, m.name, m.castShadow, m.receiveShadow, m.renderOrder, ...Object.keys(at).sort().map((n) => `${n}${at[n].itemSize}${at[n].array.constructor.name}${at[n].normalized}`)].join('|'); sets.has(k) ? sets.get(k).push(m) : sets.set(k, [m]); }
-  for (const list of sets.values()) { if (list.length < 3) continue; if (scattered) { const at = new Map(list.map((m) => [m, curve(m)])); list.sort((a, b) => at.get(a) - at.get(b)); } const b = new Batch(list); for (const m of list) { group.remove(m); m.geometry.dispose(); } group.add(b); }
+  for (const list of sets.values()) { if (list.length < 3) continue; await breath(); if (scattered) { const at = new Map(list.map((m) => [m, curve(m)])); list.sort((a, b) => at.get(a) - at.get(b)); } const b = new Batch(list); for (const m of list) { group.remove(m); m.geometry.dispose(); } group.add(b); }
   return group;
 }

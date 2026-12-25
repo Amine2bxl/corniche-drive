@@ -1,5 +1,5 @@
 // City: surveyed footprints raised into facades (see facade.js), roofs, mouldings and the pieces that stand out of the walls.
-import { THREE, TX, patch, rng, clamp } from './core.js';
+import { THREE, TX, patch, rng, clamp, breath } from './core.js';
 import { LAMP, STEP } from './road.js';
 import { TYPE, KIND, grid, opening, level, byte, facadeMaterial } from './facade.js';
 import { Geo, PROF, Pieces, mitres, sweep } from './ornament.js';
@@ -31,11 +31,14 @@ class RoadGrid {
 }
 
 export class City {
-  constructor(R, bbuf, vbuf, T, { street, cars, carMat, trees }) {
+  constructor(R, T) {
     this.R = R; this.T = T; this.group = new THREE.Group(); this.group.name = 'city'; this.boxes = []; this.pieces = new Pieces(); this.roads = new RoadGrid(R); this.P = {}; this.cells = new Map(); this.sd = 1;
-    const L = this.list = this.read(new Float32Array(bbuf), new Int16Array(vbuf)); this.index(L); R.setFronts(this.fronts(L)); streetKinds(this.pieces, street, cars, carMat); for (const b of L) this.raise(b); this.plants = furnish(R, this.pieces, trees);
-    const fm = facadeMaterial(), rm = roofMaterial(), tm = trimMaterial(); for (const c of this.cells.values()) { this.group.add(wallMesh(c.w, fm)); if (c.r.i.length) this.group.add(c.r.build(rm, 'roof')); if (c.t.i.length) this.group.add(c.t.build(tm, 'trim')); }
-    this.group.add(this.pieces.build()); this.cells = null;
+  }
+  /** Raises the whole city. Long, so it is done in slices. */
+  static async build(R, bbuf, vbuf, T, { street, cars, carMat, trees }) {
+    const C = new City(R, T), L = C.list = C.read(new Float32Array(bbuf), new Int16Array(vbuf)); await breath(); C.index(L); R.setFronts(C.fronts(L)); await breath(); streetKinds(C.pieces, street, cars, carMat); for (const b of L) { C.raise(b); await breath(); } C.plants = furnish(R, C.pieces, trees); await breath();
+    const fm = facadeMaterial(), rm = roofMaterial(), tm = trimMaterial(); for (const c of C.cells.values()) { C.group.add(wallMesh(c.w, fm)); if (c.r.i.length) C.group.add(c.r.build(rm, 'roof')); if (c.t.i.length) C.group.add(c.t.build(tm, 'trim')); await breath(); }
+    C.group.add(C.pieces.build()); C.cells = null; await breath(); return C;
   }
   update(p, force) { this.pieces.update(p, force); }
   /** Decode the surveyed set: 16 numbers per building, corners in 2 cm steps around its centre. */

@@ -66,7 +66,7 @@ float airAmount(vec3 wd, float d, float dens){
 #endif`;
 C.fog_fragment = `#ifdef USE_FOG
 { float fd = length(vFogV); vec3 fv = vFogV/max(fd,1e-4); vec3 fw = (vec4(fv,0.)*viewMatrix).xyz;
-  float ff = airAmount(fw, fd, fogDensity); vec3 fc = fogColor;
+  float ff = airAmount(fw, fogDensity < 0. ? max(fd - 16., 0.) : fd, abs(fogDensity)); vec3 fc = fogColor; // negative: haze that stays out of the garage
   #if defined(STANDARD) && NUM_SUN_LIGHTS > 0
   float ph = max(dot(fv, sunLights[0].direction), 0.); fc += sunLights[0].color*(pow(ph,8.)*.10 + pow(ph,2.)*.03);
   #endif
@@ -136,34 +136,52 @@ export const progress = { done: 0, total: 1, label: '', cb: null };
 const expected = {}, version = {};
 // Assets with a `_hd` twin: the high tiers load the twin, the others the standard file.
 export const texFile = (f, map) => `assets/tex/${f}_${map}${Q.hd && ['asphalt_02', 'concrete_floor_worn_001', 'stone_brick_wall_001', 'painted_plaster_wall', 'white_sandstone_blocks_02', 'clay_roof_tiles_02', 'rectangular_paving'].includes(f) ? '_hd' : ''}.webp`;
-export function expect(list) { for (const [u, , h] of list) version[u] = h; const all = new Set(list.map((x) => x[0])); list = list.filter(([u]) => /_hd\./.test(u) ? Q.hd : !(Q.hd && all.has(u.replace(/(\.\w+)$/, '_hd$1')))); for (const [u, b] of list) expected[u] = [0, b]; tick(); }
+const sizes = {};
+export function expect(list) { for (const [u, b, h] of list) { version[u] = h; sizes[u] = b; } }
+/** Starts a stage of the loading: the bar follows the files asked for from here on. The sizes are known in advance, so it never runs backwards once they are all asked for. */
+export function stage() { for (const k in expected) delete expected[k]; progress.done = 0; }
 function tick() { let d = 0, t = 0; for (const k in expected) { d += expected[k][0]; t += expected[k][1]; } progress.done = d; progress.total = t || 1; progress.cb?.(d / (t || 1)); }
 export async function fetchBuf(url) {
-  const r = await fetch(version[url] ? `${url}?v=${version[url]}` : url); /* a changed file gets a new address, so no visitor keeps the old one from cache */ if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  const e = expected[url] || (expected[url] = [0, +r.headers.get('Content-Length') || 1e5]);
+  if (sizes[url]) expected[url] ||= [0, sizes[url]]; const r = await fetch(version[url] ? `${url}?v=${version[url]}` : url); /* a changed file gets a new address, so no visitor keeps the old one from cache */ if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const e = expected[url] ||= [0, +r.headers.get('Content-Length') || 1e5];
   if (!r.body) { const b = await r.arrayBuffer(); e[0] = e[1]; tick(); return b; }
   const rd = r.body.getReader(), parts = []; let n = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; e[0] = Math.min(n, e[1]); tick(); }
   e[0] = e[1]; tick();
   const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
 }
-// Images inside GLBs go through <img> (blob: images are always allowed by the page policy).
-const cib = self.createImageBitmap;
-export async function loadGLB(url) {
-  const buf = await fetchBuf(url); const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder); if (!(await blobFetch)) L.register((parser) => { const t = new THREE.TextureLoader(); t.setCrossOrigin('anonymous'); parser.textureLoader = t; return { name: 'IMG_FALLBACK' }; });
-  self.createImageBitmap = undefined;
-  try { return await L.parseAsync(buf, ''); } finally { self.createImageBitmap = cib; }
+const cib = self.createImageBitmap, bitmaps = [], models = {};
+/** A model file, read once however many parts of the game ask for it. */
+export const loadGLB = (url) => models[url] ||= readGLB(url).catch((e) => { delete models[url]; throw e; });
+async function readGLB(url) {
+  const buf = await fetchBuf(url), L = new GLTFLoader(), ok = await blobFetch; L.setMeshoptDecoder(MeshoptDecoder); if (!ok) L.register((parser) => { const t = new THREE.TextureLoader(); t.setCrossOrigin('anonymous'); parser.textureLoader = t; return { name: 'IMG_FALLBACK' }; });
+  const parse = () => L.parseAsync(buf, ''); if (ok) { const g = await parse(); g.parser.associations.forEach((_, o) => { if (o.isTexture) own(o); }); return g; }
+  self.createImageBitmap = undefined; /* read by the parser when it is made, so it is put back at once */ let p; try { p = parse(); } finally { self.createImageBitmap = cib; } return p;
 }
+/** Decoded pictures weigh far more than their files. They are let go once the graphics card has them, see release(). */
+function own(t) { if (t.image instanceof ImageBitmap) bitmaps.push(t); }
+/** Frees the decoded pictures that the graphics card has received. A picture still shared with a texture that has not been drawn yet is kept. */
+export function release(renderer) { let n = 0; for (let i = bitmaps.length - 1; i >= 0; i--) { const t = bitmaps[i], P = renderer.properties.get(t); if (!P.__webglTexture || P.__version !== t.version) continue; t.image.close(); bitmaps.splice(i, 1); n++; } return n; }
 export let maxAniso = 8; export const setAniso = (n) => { maxAniso = n; };
+/** Picture decoded away from the main thread, stored exactly as in the file: no colour conversion, no multiplication by alpha. */
+async function picture(blob, flipY, max) {
+  const o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: flipY ? 'flipY' : 'none' };
+  if (cib && await blobFetch) try { const b = await cib(blob, o); if (!max || b.width <= max) return b; const s = await cib(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: max, resizeHeight: Math.round(max * b.height / b.width), resizeQuality: 'high' }); b.close(); return s; } catch (e) { console.warn('Picture decoded on the main thread', e); }
+  const u = URL.createObjectURL(blob), im = new Image(); im.src = u; await im.decode(); if (!max || im.naturalWidth <= max) return im; const c = Object.assign(document.createElement('canvas'), { width: max, height: Math.round(max * im.naturalHeight / im.naturalWidth) }), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); return c;
+}
 export async function loadTex(url, { srgb = false, repeat = true, mip = true, flipY = true, max = 0 } = {}) {
-  const buf = await fetchBuf(url); const u = URL.createObjectURL(new Blob([buf], { type: url.endsWith('.webp') ? 'image/webp' : 'image/jpeg' }));
-  let im = new Image(); im.src = u; await im.decode(); if (max && im.naturalWidth > max) { const c = Object.assign(document.createElement('canvas'), { width: max, height: Math.round(max * im.naturalHeight / im.naturalWidth) }), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); im = c; URL.revokeObjectURL(u); }
-  const t = new THREE.Texture(im); t.flipY = flipY; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  const t = new THREE.Texture(await picture(new Blob([await fetchBuf(url)], { type: url.endsWith('.webp') ? 'image/webp' : 'image/jpeg' }), flipY, max)); own(t); t.flipY = flipY; /* a bitmap is already the right way up, the card ignores this for them */ if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
   if (!mip) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
   t.needsUpdate = true; return t;
 }
-export const TX = {}; // named textures filled by main.js
+/** Long building work in slices, so that the page keeps drawing: call breath() often, it hands the thread back when the slice (in ms) is used up. A machine that draws slowly gets longer slices, or the work would never end. */
+export const work = { slice: 40, cut: 40, t: 0 }; let line = null; const turns = [];
+/** Lets everything that waits have its turn. A message, because timers are held back: 4 ms each, a second in a hidden page. */
+const turn = () => new Promise((r) => { if (!line) { line = new MessageChannel(); line.port1.onmessage = () => turns.shift()(); } turns.push(r); line.port2.postMessage(0); });
+export async function breath() { const a = performance.now(); if (a - work.t < work.cut) return; await turn(); work.t = performance.now(); work.cut = document.hidden ? 200 : clamp((work.t - a) * .5, work.slice, 300); }
+/** Named textures, filled by main.js then world.js. The garage is built before the world is read: asking for a texture too early must stop there, not draw a black wall. */
+export const TX = new Proxy({}, { get(o, k) { if (typeof k === 'string' && !(k in o)) throw new Error(`Texture ${k} asked for before it is loaded`); return o[k]; } });
 export const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
 export const html = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
