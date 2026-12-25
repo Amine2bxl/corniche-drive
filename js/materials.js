@@ -6,13 +6,14 @@ const uf = (v) => ({ value: v });
 
 const TRI = `
 uniform sampler2D tTriN, tTriR; uniform float uTri;
-vec3 triW(vec3 n){ vec3 w=pow(abs(n),vec3(6.)); return w/(w.x+w.y+w.z); }
-vec3 triNormal(vec3 on, vec3 p, float k){ vec3 w=triW(on); // object-space detail normal (whiteout blend)
-  vec3 a=texture2D(tTriN,p.zy).xyz*2.-1., b=texture2D(tTriN,p.xz).xyz*2.-1., c=texture2D(tTriN,p.xy).xyz*2.-1.;
-  a.xy*=k; b.xy*=k; c.xy*=k;
-  a=vec3(a.xy+on.zy,abs(a.z)*on.x); b=vec3(b.xy+on.xz,abs(b.z)*on.y); c=vec3(c.xy+on.xy,abs(c.z)*on.z);
-  return normalize(a.zyx*w.x+b.xzy*w.y+c.xyz*w.z); }
-float triR(vec3 on, vec3 p){ vec3 w=triW(on); return texture2D(tTriR,p.zy).g*w.x+texture2D(tTriR,p.xz).g*w.y+texture2D(tTriR,p.xy).g*w.z; }
+vec3 triW(vec3 n){ vec3 w=pow(abs(n),vec3(6.)); w/=w.x+w.y+w.z; w=max(w-.06,0.); return w/(w.x+w.y+w.z); } // a side that weighs less than 6 % is left out
+struct Tri { vec3 n; float r; };
+// object-space detail normal (whiteout blend) and roughness, read only on the sides that show. The size of the pixel comes from outside the branches.
+Tri tri(vec3 on, vec3 p, float k){ vec3 w=triW(on),dx=dFdx(p)*exp2(uMip),dy=dFdy(p)*exp2(uMip); vec3 g=vec3(0.); float r=0.;
+  if(w.x>0.){ vec3 a=textureGrad(tTriN,p.zy,dx.zy,dy.zy).xyz*2.-1.; a=vec3(a.xy*k+on.zy,abs(a.z)*on.x); g+=a.zyx*w.x; r+=textureGrad(tTriR,p.zy,dx.zy,dy.zy).g*w.x; }
+  if(w.y>0.){ vec3 a=textureGrad(tTriN,p.xz,dx.xz,dy.xz).xyz*2.-1.; a=vec3(a.xy*k+on.xz,abs(a.z)*on.y); g+=a.xzy*w.y; r+=textureGrad(tTriR,p.xz,dx.xz,dy.xz).g*w.y; }
+  if(w.z>0.){ vec3 a=textureGrad(tTriN,p.xy,dx.xy,dy.xy).xyz*2.-1.; a=vec3(a.xy*k+on.xy,abs(a.z)*on.z); g+=a*w.z; r+=textureGrad(tTriR,p.xy,dx.xy,dy.xy).g*w.z; }
+  return Tri(normalize(g),r); }
 uniform mat3 normalMatrix;`;
 
 const CARBON = `
@@ -29,7 +30,7 @@ export function paint() {
   const u = { uFlake: uf(.5), uCol2: uf(new THREE.Color()), uPearl: uf(0), uCarb: uf(0), uDirt: uf(0) };
   const m = new P({ color: 0x888888, metalness: .5, roughness: .35, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1 });
   m.userData.u = u;
-  return patch(m, { key: 'paint', lamps: 1, uniforms: u,
+  return patch(m, { key: 'paint', raw: 1, lamps: 1, uniforms: u,
     head: `uniform float uFlake,uPearl,uCarb,uDirt; uniform vec3 uCol2; ${CARBON} ${FLAKE}`,
     color: `vec4 cw=vec4(0.); if(uCarb>.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?34.:400.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.021),mix(vec3(.010),vec3(.045),cw.x),cw.w); }
       if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012); float fdv=abs(dot(normalize(vViewPosition),normalize(vNormal)));
@@ -39,7 +40,7 @@ export function paint() {
     rough: `if(uCarb>.5) roughnessFactor=mix(.42,.30,cw.w); roughnessFactor=mix(roughnessFactor,.75,uDirt*smoothstep(.7,.0,vOPos.y)*.7);`,
     normal: `if(uCarb>.5){ normal=normalize(normal+(viewMatrix*vec4(0.,cw.z*.5,cw.y*.5,0.)).xyz*cw.w*.8); } else if(uFlake>0.) normal=normalize(normal+(fr-.5)*uFlake*.42);`,
     // lacquer is never optically flat: 5 mm orange peel over longer waves. It only bends the reflection of the clear coat.
-    ccnormal: `{ vec3 pq=vOPos*210.; float pf=clamp(1.5-length(fwidth(pq))*.9,0.,1.); vec3 pl=vOPos*26.; float lf=clamp(1.5-length(fwidth(pl))*.9,0.,1.); vec3 pe=(vec3(vn(pq.zy),vn(pq.xz+7.),vn(pq.xy+13.))-.5)*.0115*pf+(vec3(vn(pl.zy),vn(pl.xz+3.),vn(pl.xy+5.))-.5)*.0085*lf; clearcoatNormal=normalize(clearcoatNormal+(viewMatrix*vec4(pe,0.)).xyz); }`,
+    ccnormal: `{ vec3 pq=vOPos*210.; float pf=clamp(1.5-length(fwidth(pq))*.9,0.,1.); vec3 pl=vOPos*26.; float lf=clamp(1.5-length(fwidth(pl))*.9,0.,1.); if(pf>0.||lf>0.){ vec3 pe=vec3(0.); if(pf>0.) pe+=(vec3(vnL(pq.zy),vnL(pq.xz+7.),vnL(pq.xy+13.))-.5)*.0115*pf; if(lf>0.) pe+=(vec3(vnL(pl.zy),vnL(pl.xz+3.),vnL(pl.xy+5.))-.5)*.0085*lf; clearcoatNormal=normalize(clearcoatNormal+(viewMatrix*vec4(pe,0.)).xyz); } }`,
   });
 }
 export function setPaint(m, hex, finish, hex2) {
@@ -71,6 +72,7 @@ export function setHard(m, c, bodyHex) {
 }
 /** Leather / alcantara with triplanar grain, optional quilting. mode: 0 plain 1 diamond 2 honeycomb 3 perforated 4 alcantara 5 sport stripes */
 export function leather(o = {}) {
+  for (const t of [TX.leatherN, TX.leatherR]) t.anisotropy = Math.min(t.anisotropy, 4); // fine grain: more samples along a slant cannot be seen
   const u = { tTriN: uf(TX.leatherN), tTriR: uf(TX.leatherR), uTri: uf(o.scale || 5), uMode: uf(o.mode || 0), uStitch: uf(new THREE.Color('#a01010')), uAccent: uf(new THREE.Color('#a01010')), uAtlas: uf(o.atlas ? 1 : 0), uAlc: uf(0), uIn: uf(0) };
   const m = new P({ color: o.color || 0x2b2b2d, roughness: .55, metalness: 0, sheen: .25, sheenRoughness: .5, sheenColor: new THREE.Color(.25, .25, .25), map: o.map || null });
   m.userData.u = u; if (o.side) m.side = o.side;
@@ -91,8 +93,8 @@ export function leather(o = {}) {
       if(uMode>4.5){ float s=smoothstep(.05,.052,abs(abs(vOPos.x)-.375)); vec3 st=mix(uAccent,base,smoothstep(.018,.0185,abs(abs(abs(vOPos.x)-.375)-.035))); if(vONor.z>.2||vONor.y>.6) base=st; }
       base*=1.-ql.x*(uMode>2.5?.8:.45); base=mix(base,uStitch,ql.w*step(uMode,2.5)*tw);
       diffuseColor.rgb=base; `,
-    rough: `float lr=triR(normalize(vONor),vOPos*uTri); roughnessFactor=mix(clamp(lr*.75+.22,.3,.85),.95,uAlc);`,
-    normal: `{ vec3 on=normalize(vONor); float k=mix(1.15,.35,uAlc); vec3 tn=triNormal(on,vOPos*uTri,k); if(ql.x+abs(ql.y)+abs(ql.z)>0.){ vec3 a=abs(on); vec3 t=a.y>.75?vec3(ql.y,0.,ql.z):(a.z>a.x?vec3(ql.y,ql.z,0.):vec3(0.,ql.z,ql.y)); tn=normalize(tn-t*(uMode>2.5?0.:1.)*.75); }
+    rough: `Tri tq=tri(normalize(vONor),vOPos*uTri,mix(1.15,.35,uAlc)); float lr=tq.r; roughnessFactor=mix(clamp(lr*.75+.22,.3,.85),.95,uAlc);`,
+    normal: `{ vec3 on=normalize(vONor); vec3 tn=tq.n; if(ql.x+abs(ql.y)+abs(ql.z)>0.){ vec3 a=abs(on); vec3 t=a.y>.75?vec3(ql.y,0.,ql.z):(a.z>a.x?vec3(ql.y,ql.z,0.):vec3(0.,ql.z,ql.y)); tn=normalize(tn-t*(uMode>2.5?0.:1.)*.75); }
       vec3 vv=normalize(normalMatrix*tn); if(dot(vv,normal)>-.2) normal=vv*1.; }`,
   });
 }

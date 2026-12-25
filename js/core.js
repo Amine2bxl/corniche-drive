@@ -37,7 +37,21 @@ export const G = {
   uMip: { value: -.6 },
   // 1 while a secondary view is drawn (live reflection map, mirrors): the scenery then takes its cheap path, one read per layer and no relief
   uLite: { value: 0 },
+  get tNz() { return this._nz ||= { value: noiseTex() }; }, // made when the first material asks for it
 };
+Object.defineProperty(G, '_nz', { value: null, writable: true, enumerable: false });
+/** Value noise in a small tiling picture: one read stands for the 16 hashes that each fbm() used to cost, and its smaller copies cannot shimmer in the distance.
+ *  Over 32 cells: r = four octaves, g = one smooth octave, b = the four octaves twice as fine, a = 1.4 times as fine. */
+function noiseTex(n = 512) {
+  const R = rng(41), d = new Uint8Array(n * n * 4), ix = new Uint16Array(n), fx = new Float32Array(n);
+  [[[32, .5], [64, .25], [128, .125], [256, .0625]], [[32, 1]], [[64, .5], [128, .25], [256, .125], [512, .0625]], [[45, .5], [90, .25], [180, .125], [360, .0625]]].forEach((oct, k) => {
+    const F = new Float32Array(n * n), W = new Float32Array(n * 512);
+    for (const [c, amp] of oct) { const L = new Float32Array(c * c); for (let i = 0; i < L.length; i++) L[i] = R(); for (let i = 0; i < n; i++) { const q = (i + .5) * c / n, f = q - Math.floor(q); ix[i] = Math.floor(q); fx[i] = f * f * (3 - 2 * f); }
+      for (let r = 0; r < c; r++) for (let x = 0; x < n; x++) { const i = r * c + ix[x], j = r * c + (ix[x] + 1) % c; W[r * n + x] = (L[i] + (L[j] - L[i]) * fx[x]) * amp; } // rows of the grid first, then between the rows
+      for (let y = 0, o = 0; y < n; y++) { const a = ix[y] * n, b = (ix[y] + 1) % c * n, v = fx[y]; for (let x = 0; x < n; x++, o++) F[o] += W[a + x] + (W[b + x] - W[a + x]) * v; } }
+    for (let i = 0; i < F.length; i++) d[i * 4 + k] = F[i] * 255 + .5; });
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
 /** Direct light of the nearest lamps on a physical material: moving highlights on paint, glass and metal at night. Needs the `lamps` flag of patch(). */
 const LAMPLIGHT = { head: 'uniform vec4 uLamps[6]; uniform vec3 uLampCol;', after: `for(int i=0;i<6;i++){ if(uLamps[i].w<=0.) continue; vec3 ld=uLamps[i].xyz-vWPos; float lq=dot(ld,ld); directLight.color=uLampCol*uLamps[i].w/(lq+.3); directLight.direction=normalize((viewMatrix*vec4(ld,0.)).xyz); RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); }` };
 
@@ -47,7 +61,8 @@ const C = THREE.ShaderChunk;
 // Shift it with the sub-pixel camera jitter (it lives in the projection) so the temporal pass averages it out.
 { const from = 'interleavedGradientNoise( gl_FragCoord.xy ) * PI2', k = C.shadowmap_pars_fragment; if (!k.includes(from)) console.warn('Shadow filter changed in three.js: temporal shadow noise is off'); C.shadowmap_pars_fragment = '#ifndef USE_TRANSMISSION\nuniform mat4 projectionMatrix;\n#endif\n' + k.replaceAll(from, '( interleavedGradientNoise( gl_FragCoord.xy ) + fract( projectionMatrix[ 2 ][ 0 ] * 91733. + projectionMatrix[ 2 ][ 1 ] * 37171. ) ) * PI2'); }
 // The sun glancing off a window can reach tens of thousands. One such pixel in the live reflection map would light the whole car, so cap it where bloom already saturates.
-C.opaque_fragment += '\ngl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 64. ) );\n';
+// A value that is not a number (a degenerate far triangle) would be spread by every later pass as a pattern of black dots.
+C.opaque_fragment += '\ngl_FragColor.rgb = any( isnan( gl_FragColor.rgb ) ) ? vec3( 0. ) : min( gl_FragColor.rgb, vec3( 64. ) );\n';
 C.fog_pars_vertex = `#ifdef USE_FOG
 varying vec3 vFogV;
 #endif`;
@@ -79,7 +94,9 @@ C.fog_fragment = `#ifdef USE_FOG
 
 // Textures are read with the shared sharpness bias, see G.uMip.
 const LODB = 'uniform float uMip,uLite;\n#undef texture2D\n#define texture2D(s,u) texture(s,u,uMip)\n';
-/** Extend a built-in material. Each hook is GLSL; `key` must identify the variant. */
+// Relief finer than a pixel becomes roughness, so that a highlight spreads instead of flickering (after Kaplanyan and Tokuyoshi).
+const SPECAA = `{ vec3 nu=dFdx(normal),nv=dFdy(normal); float nr=min(.5*(dot(nu,nu)+dot(nv,nv)),.18), r2=material.roughness*material.roughness; material.roughness=sqrt(sqrt(r2*r2+nr)); }\n`;
+/** Extend a built-in material. `raw`: the sparkle of the relief is wanted (paint). Each hook is GLSL; `key` must identify the variant. */
 // Interior shading: outside light only enters through the glass. The live reflection probe sits outside the car,
 // so every cabin surface tests its reflection and normal rays against the roof, doors and windows.
 export const CABIN = {
@@ -120,6 +137,7 @@ export function patch(mat, o) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${o.emissive || ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.after || ''}`)
       .replace('#include <opaque_fragment>', `${o.out || ''}\n#include <opaque_fragment>\n${o.outEnd || ''}`);
+    if (!o.raw) f = f.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPECAA}`);
     s.fragmentShader = LODB + f;
     mat.userData.shader = s;
   };
@@ -129,8 +147,10 @@ export function patch(mat, o) {
 export const NOISE = `
 float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
-float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h12(i),h12(i+vec2(1,0)),f.x),mix(h12(i+vec2(0,1)),h12(i+vec2(1,1)),f.x),f.y); }
-float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+17.1; a*=.5; } return s; }
+uniform sampler2D tNz;
+float vn(vec2 p){ return texture(tNz,p*.03125).g; }
+float fbm(vec2 p){ return texture(tNz,p*.03125).r; }
+float vnL(vec2 p){ return textureLod(tNz,p*.03125,0.).g; } // inside a branch, where the card cannot tell the size of a pixel
 `;
 
 // ---- loading
