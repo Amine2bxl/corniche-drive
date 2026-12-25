@@ -5,23 +5,23 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export { THREE };
 
-// pix: internal render budget in megapixels; out: ceiling of the image sent to the screen (8.3 = 4K).
+// pix: internal render budget in megapixels; out: ceiling of the image sent to the screen (8.3 = 4K, 33.2 = 8K). A definition chosen by the player ignores it.
 // The temporal pass rebuilds the full output size, so pix can sit below it without visible pixels.
-// ssr: steps of the reflection march, cs: contact shadows, vol: scattered light.
+// ssr: steps of the reflection march, cs: contact shadows, vol: scattered light, gi: light bounced once between the surfaces on screen.
 export const QUALITY = {
-  low:    { name: 'Performance', pix: .95, out: 3.7, msaa: 0, shadow: 1024, ao: 0, cube: 0,  veg: .35, dist: .6, bloom: 1, ortho: 'lo', reflect: 0, ssr: 0, cs: 0, vol: 0 },
+  low:    { name: 'Performance', gi: 0, pix: .95, out: 3.7, msaa: 0, shadow: 1024, ao: 0, cube: 0,  veg: .35, dist: .6, bloom: 1, ortho: 'lo', reflect: 0, ssr: 0, cs: 0, vol: 0 },
   medium: { name: 'Moyen',       pix: 2.1, out: 8.3, msaa: 0, shadow: 2048, ao: 1, cube: 64, veg: .65, dist: .8, bloom: 1, ortho: 'lo', reflect: 1, refl: .6, ssr: 16, cs: 1, vol: 0 },
-  high:   { name: 'Élevé',       pix: 3.7, out: 8.3, msaa: 2, shadow: 2048, ao: 1, cube: 128, veg: 1, dist: 1, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1, ssr: 26, cs: 1, vol: 1 },
-  ultra:  { name: 'Ultra réaliste', pix: 8.3, out: 8.3, msaa: 2, shadow: 4096, ao: 1, cube: 256, veg: 1, dist: 1.3, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1, ssr: 40, cs: 1, vol: 1 },
-  cine:   { name: 'Cinéma, images fixes', pix: 8.3, out: 8.3, msaa: 4, shadow: 4096, ao: 1, cube: 512, veg: 1, dist: 1.6, bloom: 1, ortho: 'hi', reflect: 1, refl: 1, hd: 1, fixed: 1, ssr: 64, cs: 1, vol: 1 },
+  high:   { name: 'Élevé',       pix: 3.7, out: 14.8, msaa: 2, shadow: 2048, ao: 1, cube: 128, veg: 1, dist: 1, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1, ssr: 26, cs: 1, vol: 1 },
+  ultra:  { name: 'Ultra réaliste', pix: 8.3, out: 33.2, gi: .8, msaa: 2, shadow: 4096, ao: 1, cube: 256, veg: 1, dist: 1.3, bloom: 1, ortho: 'hi', reflect: 1, refl: .75, hd: 1, ssr: 40, cs: 1, vol: 1 },
+  cine:   { name: 'Cinéma, images fixes', pix: 8.3, out: 33.2, gi: .8, msaa: 4, shadow: 4096, ao: 1, cube: 512, veg: 1, dist: 1.6, bloom: 1, ortho: 'hi', reflect: 1, refl: 1, hd: 1, fixed: 1, ssr: 64, cs: 1, vol: 1 },
 };
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
 export const save = (k, v) => { try { store?.setItem('drive.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 export const load = (k, d) => { try { const v = store?.getItem('drive.' + k); return v ? JSON.parse(v) : d; } catch { return d; } };
 export const Q = { id: 'high', ...QUALITY.high };
-/** Effects given up when the picture rate cannot be held otherwise: 1 hardware smoothing (the temporal one stays), 2 finer reflections, light shafts and shadows, 3 also screen reflections. */
-export function ease(n) { const b = QUALITY[Q.id]; Q.msaa = n > 0 ? 0 : b.msaa; Q.ssr = n > 2 ? 0 : n > 1 ? Math.round(b.ssr * .55) : b.ssr; Q.vol = n > 1 ? 0 : b.vol; Q.shadow = n > 1 ? Math.max(1024, b.shadow / 2) : b.shadow; }
-export function setQuality(id) { if (!QUALITY[id]) id = 'high'; Object.assign(Q, { fixed: 0, hd: 0, refl: .5 }, QUALITY[id], { id }); save('quality2', id); }
+/** Effects given up when the picture rate cannot be held otherwise, in the order the eye misses least: 1 hardware smoothing (the temporal one stays), 2 bounced light, light shafts, finer reflections and shadows, 3 screen reflections, 4 occlusion and contact shadows. From 3 on, the live reflections and the mirrors are also redrawn less often, see loop() in main.js. */
+export function ease(n) { const b = QUALITY[Q.id]; Q.ease = n; Q.msaa = n > 0 ? 0 : b.msaa; Q.ssr = n > 2 ? 0 : n > 1 ? Math.round(b.ssr * .55) : b.ssr; Q.vol = n > 1 ? 0 : b.vol; Q.gi = n > 1 ? 0 : b.gi || 0; Q.shadow = n > 1 ? Math.max(1024, b.shadow / 2) : b.shadow; Q.ao = n > 3 ? 0 : b.ao; Q.cs = n > 3 ? 0 : b.cs; }
+export function setQuality(id) { if (!QUALITY[id]) id = 'high'; Object.assign(Q, { fixed: 0, hd: 0, refl: .5, gi: 0, ease: 0 }, QUALITY[id], { id }); save('quality2', id); }
 
 // Uniform objects shared by every patched material.
 export const G = {
@@ -211,3 +211,7 @@ export const html = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', 
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const damp = (a, b, k, dt) => lerp(b, a, Math.exp(-k * dt));
 export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// Sharpness of the textures, in mip levels: set by post.js from the share of the picture computed in 3D, so that they keep the detail of the finished picture.
+G.uMip ||= { value: -.6 };
+/** Materials that nothing extends, such as those of the model files (number plate, dashboard, street furniture), follow it too. A material that goes through patch() has its own. */
+THREE.MeshStandardMaterial.prototype.onBeforeCompile = function (s) { s.uniforms.uMip = G.uMip; s.fragmentShader = 'uniform float uMip;\n#undef texture2D\n#define texture2D(s,u) texture(s,u,uMip)\n' + s.fragmentShader; };
