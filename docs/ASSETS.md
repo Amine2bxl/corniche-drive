@@ -20,7 +20,16 @@
 - `js/ornament.js` : corniches, balcons, volets, stores, enseignes. Pièces répétées, chargées autour de la voiture.
 - `js/street.js` : voitures garées, terrasses, bancs, bornes, panneaux.
 - `assets/models/street.glb` : mobilier de rue et voitures allégées pour la distance. Fabriqué par `street.py`, puis `optimize-street.mjs`.
+- `cars_far.mjs` ajoute au même fichier la silhouette des voitures vues à plus de 170 m (environ 320 triangles).
 - Les noms de commerces sont inventés.
+
+## Circulation et piétons
+
+- `js/traffic.js` : de 0 à 60 voitures, réglage « Circulation ». Les tampons suivent le nombre choisi, chaque file est tenue dans l'ordre.
+- `js/crowd.js` : de 0 à 120 piétons, réglage « Piétons ». `walkways()` calcule la bande libre de chaque trottoir à partir du relevé, des façades, des lampadaires, des arbres et du mobilier. Personne ne traverse la chaussée. À zéro, aucun fichier n'est lu.
+- `assets/models/people.glb` : huit personnes, trois niveaux de détail (6 000, 1 500 et 400 triangles). `people.bin` : squelettes et cinq mouvements. `assets/tex/people_*` : couleur, relief, et une seule planche pour les lointains.
+- Fabrication : `tools/assets/people.py` (Blender) puis `people.mjs`. Source : Microsoft Rocketbox, licence MIT, texte dans `assets/models/people-LICENSE.txt`. Seulement des adultes.
+- Ajouter une personne : l'écrire dans la liste de `people.py`, relancer les deux scripts, ajouter ses couleurs de vêtement dans `DYES`.
 
 ## Formats et limites
 
@@ -33,6 +42,7 @@
 | Voiture haute définition | 1 250 000 triangles |
 | Pièces d'habitacle | 110 000 triangles |
 | Mobilier de rue | 2 600 triangles par objet |
+| Piéton | 6 000 triangles de près |
 
 `tests/assets.test.mjs` vérifie ces règles.
 
