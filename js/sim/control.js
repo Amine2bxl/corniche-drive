@@ -25,13 +25,13 @@ export class Launch {
   reset() { this.state = 'off'; this.t = 0; this.why = ''; this.left = 9; }
   /** Why the system refuses, in the order the driver would fix it. */
   check({ engine, box, mode, esc, v, steer, manual }) {
-    if (!engine.running) return 'Moteur coupé'; if (Math.abs(v) > .4) return 'Arrête la voiture'; if (this.type === 'svj') { if (mode.id !== 'corsa' && !(mode.id === 'ego' && mode.map > .9)) return 'Mode Corsa requis'; if (esc !== 'off') return 'ESC à couper'; } else { if (mode.map < .55) return 'Mode Dynamic ou RS requis'; if (esc === 'on') return 'ESC Sport ou OFF requis'; }
+    if (!engine.running) return 'Moteur coupé'; if (Math.abs(v) > .4) return 'Arrête la voiture'; if (this.easy) return box.sel === 'D' && box.gear === 1 ? '' : 'Engage la première'; if (this.type === 'svj') { if (mode.id !== 'corsa' && !(mode.id === 'ego' && mode.map > .9)) return 'Mode Corsa requis'; if (esc !== 'off') return 'ESC à couper'; } else { if (mode.map < .55) return 'Mode Dynamic ou RS requis'; if (esc === 'on') return 'ESC Sport ou OFF requis'; }
     if (box.sel !== 'D' || box.gear !== 1) return 'Engage la première'; if (Math.abs(steer) > .12) return 'Roues droites'; void manual; return '';
   }
   update(h, c) {
     this.t += h; const { pedal, brake, v } = c;
     if (this.state === 'off') { if (brake > .45 && pedal > .88 && Math.abs(v) < .4) { this.why = this.check(c); if (!this.why) { this.state = 'armed'; this.t = 0; c.ev.push('lcarm'); } } else this.why = ''; }
-    else if (this.state === 'armed' || this.state === 'ready') { this.why = this.check(c); if (this.why || pedal < .75) { this.state = 'off'; c.ev.push('lcoff'); } else if (brake < .12) { if (this.state === 'ready') { this.state = 'go'; this.t = 0; c.ev.push('lcgo'); } else this.state = 'off'; } else if (this.state === 'armed' && this.t > .7 && c.engine.rpm > this.rpm * .90) { this.state = 'ready'; c.ev.push('lcready'); } }
+    else if (this.state === 'armed' || this.state === 'ready') { this.why = this.check(c); if (this.why || pedal < .75) { this.state = 'off'; c.ev.push('lcoff'); } else if (brake < .12) { if (this.state === 'ready' || (this.easy && this.t > .25)) { this.state = 'go'; this.t = 0; c.ev.push('lcgo'); } else this.state = 'off'; } else if (this.state === 'armed' && this.t > .7 && c.engine.rpm > this.rpm * .90) { this.state = 'ready'; c.ev.push('lcready'); } }
     else if (this.state === 'go' && (pedal < .7 || brake > .1 || v > 36 || this.t > 9)) { this.state = 'off'; c.ev.push('lcend'); }
     return this.state;
   }

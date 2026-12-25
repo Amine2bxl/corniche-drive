@@ -4,7 +4,7 @@ import { THREE, patch, rng, clamp } from './core.js';
 import { STEP, LAMP } from './road.js';
 import { blobTexture } from './traffic.js';
 
-const CARS = ['sclass', 'range', 'etron', 'jaguar'], PAINTS = [[.006, .006, .007], [.02, .022, .025], [.55, .56, .57], [.30, .31, .33], [.72, .72, .70], [.012, .03, .09], [.20, .012, .014], [.10, .085, .065], [.03, .07, .05]];
+const CARS = ['range', 'etron', 'jaguar'], PAINTS = [[.006, .006, .007], [.02, .022, .025], [.55, .56, .57], [.30, .31, .33], [.72, .72, .70], [.012, .03, .09], [.20, .012, .014], [.10, .085, .065], [.03, .07, .05]];
 const PARASOL = [[.72, .67, .56], [.24, .05, .045], [.05, .10, .08], [.68, .66, .62], [.045, .06, .10]], STONE = [.50, .47, .41];
 /** Geometry of a loaded node with its transform applied (quantised integers become floats first). */
 export function baked(o) { const g = o.geometry.clone(); for (const a of ['position', 'normal']) { const s = g.attributes[a], f = new Float32Array(s.count * 3); for (let i = 0; i < s.count; i++) { f[i * 3] = s.getX(i); f[i * 3 + 1] = s.getY(i); f[i * 3 + 2] = s.getZ(i); } g.setAttribute(a, new THREE.BufferAttribute(f, 3)); } delete g.attributes.tangent; o.updateWorldMatrix(true, false); return g.applyMatrix4(o.matrixWorld); }
@@ -57,7 +57,7 @@ export function furnish(R, pieces, trees) {
       if (q() < .22) put('cabinet', s0 + .8, g - .32, 0, 1, 1, 1, [1, 1, 1]); j += n;
     }
     // signs: right-hand side of each direction of travel (lat > 0 travels with s)
-    const dir = sd ? 1 : -1, sign = (s, id, size, extra = 0) => { const i = R.i(Math.round(s / STEP)); if (R.tun[i]) return; const hw = R.w[i] / 2, wall = R.wallH[sd][i], d = R.urb[i] > .5 ? .62 : R.lim[sd][i] - hw + (R.drop[sd][i] ? .24 : wall ? -.02 : .35); if (wall && R.urb[i] < .5) return; const turn = -Math.PI / 2 * sg * dir * 1; const y = R.drop[sd][i] && R.urb[i] < .5 && R.y[i] < 215 ? .78 : 0; if (!put('post', s, d, 0, 1, 2.75 - y, 1, [.34, .35, .36], y)) return; const h = id < 4 ? .62 : .84; put('roadsign', s - dir * .045, d, turn, size || h, size || h, 1, [id / 255, 0, 0], 2.36); void extra; };
+    const dir = sd ? 1 : -1, sign = (s, id, size, extra = 0) => { const i = R.i(Math.round(s / STEP)); if (R.tun[i]) return; const hw = R.w[i] / 2, wall = R.wallH[sd][i], d = R.urb[i] > .5 ? .62 : R.lim[sd][i] - hw + (R.drop[sd][i] ? .24 : wall ? -.02 : .35); if (wall && R.urb[i] < .5) return; const turn = Math.PI / 2; /* the painted face looks at the drivers who come up to it, the grey back at the others */ const y = R.drop[sd][i] && R.urb[i] < .5 && R.y[i] < 215 ? .78 : 0; if (!put('post', s, d, 0, 1, 2.75 - y, 1, [.34, .35, .36], y)) return; const h = id < 4 ? .62 : .84; put('roadsign', s - dir * .045, d, turn, size || h, size || h, 1, [id / 255, 0, 0], 2.36); void extra; };
     for (let zb = 0; zb * 182 < M * STEP - 182; zb++) { const s = zb * 182 + 60 + 60 * h12(zb, 3), i = R.i(Math.round(s / STEP)); if (R.urb[i] > .75 && !R.tun[i] && R.k[i] < .03) sign(s - dir * 3.2, 2); }
     let last = -1e9; for (let k = 0; k < M; k++) { const j = dir > 0 ? k : M - 1 - k, a = R.i(j + 24 * dir), s = j * STEP; if (R.urb[j] < .4 && k - last > 90 && R.k[a] > .03 && R.k[j] < .015) { const e = R.i(a + 8 * dir), turn = (R.tx[a] * R.tz[e] - R.tz[a] * R.tx[e]) * 1; sign(s, turn > 0 ? 5 : 4); last = k; } else if (R.urb[j] > .6 && k - last > 190) { sign(s, pick([0, 0, 3, 1])); last = k; } }
   }
