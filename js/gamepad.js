@@ -19,6 +19,26 @@ export function layoutFor(p) {
 /** The questions asked when the player teaches a controller. Kind: 'x' is a direction of a stick, 'p' a pedal or trigger, 'b' a button. */
 export const LEARN = [['right', 'x', 'Pousse le stick de direction à droite', 'a0'], ['gas', 'p', 'Appuie à fond sur l’accélérateur', 7], ['brake', 'p', 'Appuie à fond sur le frein', 6], ['up', 'b', 'Bouton pour monter un rapport', 5], ['down', 'b', 'Bouton pour descendre un rapport', 4], ['ok', 'b', 'Bouton pour valider', 0], ['cam', 'b', 'Bouton pour changer de vue', 3], ['menu', 'b', 'Bouton de pause', 9]];
 
+/** The band where a stick gives nothing at all. A worn stick stops beside its centre, and not always at the same place, so the band covers every
+ *  place where this one was seen at rest, and always the true centre. Only a stick that nobody is holding may widen it: a light, steady push while
+ *  driving must never pass for a centre, or the car pulls to the other side as soon as the stick is let go. */
+const FREE = .08, SLACK = .05, STILL = .012, TRUST = .16, WORST = .36, EDGE = .97;
+export class Rest {
+  constructor() { this.clear(); }
+  clear() { this.at = []; this.taken = 9; this.lo = -FREE; this.hi = FREE; this.ref = 9; this.t = 0; this.open = true; this.maybe = null; this.big = 9; this.sprung = false; }
+  /** v: raw position, parked: the car is not moving. */
+  see(v, dt, parked) {
+    this.big = Math.abs(v) > .5 ? 0 : this.big + dt; if (Math.abs(v - this.ref) > STILL) { this.sprung = this.big < .14; this.ref = v; this.t = 0; if (Math.abs(v - this.taken) > SLACK) this.open = true; return; } this.t += dt;
+    if (!this.open || Math.abs(v) > WORST) return; const loose = this.sprung && this.t >= .3; /* thrown back by its spring, then perfectly still */
+    const near = Math.abs(v) < TRUST, fresh = !this.at.length;
+    if (!(loose || (parked ? this.t >= (near || fresh ? .8 : 3) : this.t >= 1.2 && near))) return; this.open = false; this.taken = v; if (!parked && Math.abs(v) >= TRUST && !(this.maybe !== null && Math.abs(this.maybe - v) < SLACK)) { this.maybe = v; return; } /* far from the centre, on the move: believed the second time */ this.add(v);
+  }
+  add(v) { this.at.push(v); if (this.at.length > 8) this.at.shift(); this.lo = Math.min(-FREE, ...this.at.map((x) => x - SLACK)); this.hi = Math.max(FREE, ...this.at.map((x) => x + SLACK)); }
+  /** How far beside its centre the stick rests, 0 when it is sound. */
+  get drift() { return this.hi > TRUST ? this.hi - SLACK : this.lo < -TRUST ? this.lo + SLACK : 0; }
+  out(v) { return v > this.hi ? Math.min(1, (v - this.hi) / (EDGE - this.hi)) : v < this.lo ? Math.max(-1, (v - this.lo) / (EDGE + this.lo)) : 0; }
+}
+
 export class Pads {
   constructor() { this.maps = load('padmaps', {}); this.sel = -1; this.seen = new Map(); this.out = null; this.learn = null; }
   get id() { return this.raw?.id || ''; }
@@ -39,12 +59,14 @@ export class Pads {
     if (s.h !== undefined) return Math.abs(v) < 1.05 && s.v.some((x) => Math.abs(v - x) < .06) && (seen?.moved[s.h] || Math.abs(v) > .01) ? 1 : 0; if (s.r && !seen?.moved[s.a]) return 0; /* a trigger that has never moved reads 0 instead of its rest value */ return clamp((v - s.r) / (s.e - s.r), -1, 1);
   }
   /** One reading, or null without a controller. */
-  read(dt) {
+  read(dt, parked = true) {
     const p = this.raw = this.pick(); if (!p) { this.out = null; this.known = false; return null; } const seen = this.seen.get(p.index), m = this.maps[p.id] || layoutFor(p); this.known = !!m || p.mapping === 'standard'; const val = m ? (i) => Math.max(0, this.source(m.b[i], p, seen)) : (i) => { const b = p.buttons[i]; return b ? b.value || (b.pressed ? 1 : 0) : 0; }, axis = m ? (i) => this.source(m.a[i], p, seen) : (i) => p.axes[i] || 0;
-    const o = this.out ||= { b: new Array(17).fill(0), a: [0, 0, 0, 0], c: [0, 0, 0, 0] }; if (o.id !== p.id) { o.id = p.id; o.c.fill(0); } for (let i = 0; i < 17; i++) o.b[i] = val(i);
-    for (let i = 0; i < 4; i++) { const v = axis(i), c = o.c[i]; if (Math.abs(v) < .22 && Math.abs(v - c) < .12) o.c[i] += (v - c) * Math.min(1, dt * .8); /* worn sticks rest off centre */ const x = v - o.c[i], d = .08; o.a[i] = Math.abs(x) < d ? 0 : clamp((x - Math.sign(x) * d) / (1 - d - Math.abs(o.c[i])), -1, 1); }
+    const o = this.out ||= { b: new Array(17).fill(0), a: [0, 0, 0, 0], raw: [0, 0, 0, 0], rest: [0, 1, 2, 3].map(() => new Rest()) }; if (o.id !== p.id) { o.id = p.id; for (const r of o.rest) r.clear(); } for (let i = 0; i < 17; i++) o.b[i] = val(i);
+    for (let i = 0; i < 4; i++) { const v = o.raw[i] = axis(i), r = o.rest[i]; r.see(v, dt, parked); o.a[i] = r.out(v); }
     o.actuator = p.vibrationActuator; if (this.learn) this.study(p, dt); return o;
   }
+  /** The player says that nobody touches the sticks: where they are now is where they rest. */
+  centre() { const o = this.out; if (!o) return false; o.rest.forEach((r, i) => { r.clear(); if (Math.abs(o.raw[i]) < .6) r.add(o.raw[i]); }); return true; }
   // ---- teaching an unknown controller
   begin(cb) { if (!this.raw) return false; this.learn = { i: 0, m: { b: {}, a: [null, null, null, null] }, cb, wait: true, t: 0, rest: null, used: [] }; cb(LEARN[0], 0); return true; }
   cancel() { this.learn = null; }

@@ -39,6 +39,8 @@ Les compteurs, le son et les animations lisent cet état. Aucun ne recalcule un 
 - **Freins** : répartition avant et arrière, température et perte d'efficacité, ABS par roue, roues bloquées sans ABS, frein à main séparé, frein moteur.
 - **ESC** : actif, sport, désactivé. L'ABS reste indépendant.
 - **Conduite simple** : cinq choses à savoir, accélérer, freiner (puis reculer), tourner, changer de vue, pause. Palettes et frein à main en plus, sans obligation. Les autres touches ne répondent pas, sauf celles que le joueur règle lui-même. Tout reste accessible dans le menu, et au complet en Simulation.
+- **Stick au repos** : un stick usé ne revient pas toujours au même endroit. Le jeu retient les endroits où il s'arrête sans être tenu et n'y braque jamais, ni au vrai centre. Un appui léger et prolongé pendant la conduite n'est pas pris pour un centre : c'était la cause de la voiture qui tirait à droite. Butée à butée, le braquage reste complet. Bouton « Recentrer les sticks » dans Commandes, Ma manette.
+- **Anti-mur** (conduite simple, avec l'aide au volant) : si la trajectoire de la prochaine seconde touche le bord, un peu de volant ramène la voiture, et si le virage arrive trop vite, elle lève et freine au dernier moment. Seules les commandes sont corrigées, la physique ne change pas. Simulation sur la vraie route, joueur en retard de 0,25 s, accélérateur à fond, sept départs de 40 s : contact avec les murs 8,2 % du temps avant, 0,9 % après (RS6), 15,0 % puis 0,8 % (SVJ).
 
 ## Du garage à la route
 

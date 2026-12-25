@@ -10,6 +10,16 @@ test('standard controller: sticks and triggers pass through, a drifting stick is
   const P = new Pads(); for (let i = 0; i < 400; i++) read(P, mk({ mapping: 'standard', axes: [.07, 0, 0, 0] })); let o = read(P, mk({ mapping: 'standard', axes: [.07, 0, 0, 0] })); assert.equal(o.a[0], 0);
   o = read(P, mk({ mapping: 'standard', axes: [1, 0, 0, 0], buttons: btn(17, { 7: .4 }) })); assert.ok(o.a[0] > .95); assert.equal(o.b[7], .4); o = read(P, mk({ mapping: 'standard', axes: [-1, 0, 0, 0] })); assert.ok(o.a[0] < -.95);
 });
+/** The stick goes through the given positions, [value, seconds], and the last reading comes back. Positions tremble a little when `held` by a thumb. */
+const stick = (P, seq, parked = false, hz = 60) => { let o, n = 0; for (const [v, sec, held] of seq) for (let i = 0; i < sec * hz; i++) { n++; LIST = [mk({ mapping: 'standard', axes: [v + (held ? .02 * Math.sin(n * .9) : 0), 0, 0, 0] })]; o = P.read(1 / hz, parked); } return o.a[0]; };
+for (const hz of [60, 240]) test(`a stick let go never steers, at ${hz} pictures per second`, () => {
+  assert.equal(stick(new Pads(), [[0, 1], [-.08, 1], [-.14, 1], [-.2, 3], [0, .1]], false, hz), 0, 'after a long light push to the left'); assert.equal(stick(new Pads(), [[0, 1], [-.2, 6, true], [0, .1]], false, hz), 0);
+  for (const r of [.15, .25, -.3]) assert.equal(stick(new Pads(), [[r, 1.2]], true, hz), 0, 'worn, resting at ' + r); let P = new Pads(); stick(P, [[0, 1]], true, hz); assert.equal(stick(P, [[1, .5], [.2, .5], [1, .5], [.2, .5]], false, hz), 0, 'stays to the right after a flick'); assert.ok(P.out.rest[0].drift > .19); assert.equal(stick(P, [[0, .1]], false, hz), 0, 'and the true centre stays a centre');
+});
+test('a steady push while driving is steering, however long, and full lock stays reachable on both sides', () => {
+  const P = new Pads(); stick(P, [[0, 1]], true); assert.ok(stick(P, [[.3, 8]]) > .2); assert.ok(stick(P, [[-.3, 8, true]]) < -.2); assert.equal(stick(P, [[1, .1]]), 1); assert.equal(stick(P, [[-1, .1]]), -1); const W = new Pads(); stick(W, [[.25, 1.2]], true); assert.equal(stick(W, [[1, .1]]), 1); assert.equal(stick(W, [[-1, .1]]), -1); assert.ok(stick(W, [[-.3, .1]]) < -.15, 'the sound side keeps its range');
+});
+test('the player can recentre the sticks at once', () => { const P = new Pads(); stick(P, [[0, 1]], true); assert.ok(stick(P, [[.45, .5]], true) > .3); assert.ok(P.centre()); assert.equal(stick(P, [[.45, .1]]), 0); });
 test('raw Xbox layout: triggers on axes resting at -1 are pedals, never pressed before they move', () => {
   const P = new Pads(), id = 'Microsoft X-Box One pad (045e)', at = (lt, rt, x = 0) => mk({ id, axes: [x, 0, lt, 0, 0, rt, 0, 0], buttons: btn(11) }); let o = read(P, at(0, 0)); assert.equal(o.b[7], 0); read(P, at(-1, -1)); o = read(P, at(-1, 1)); assert.equal(o.b[7], 1); assert.equal(o.b[6], 0); o = read(P, at(0, -1, .8)); assert.ok(Math.abs(o.b[6] - .5) < .01); assert.ok(o.a[0] > .7);
 });
