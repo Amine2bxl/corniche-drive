@@ -24,6 +24,7 @@ export const MANIFEST = [
   ['assets/models/street.glb', 528296, 'b774bbda'],
   ['assets/models/svj.glb', 4500776, '032f1266'],
   ['assets/models/yacht.glb', 332792, 'fea37604'],
+  ['assets/models/yacht_lo.glb', 51876, '2857f44c'],
   ['assets/tex/aerial_grass_rock_diff.webp', 265654, '089de5bb'],
   ['assets/tex/aerial_grass_rock_nor.webp', 386608, '1f066a4d'],
   ['assets/tex/aerial_grass_rock_rough.webp', 168980, 'a8123fc4'],
