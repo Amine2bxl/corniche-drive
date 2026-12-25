@@ -28,12 +28,12 @@ export class Post {
       float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
       void main(){ vec2 U0=vUv+.25*uPx; vec3 p=vpos(U0); if(-p.z>900.){ gl_FragColor=vec4(1.); return; }
         vec3 r=vpos(U0+vec2(uPx.x,0.)),l=vpos(U0-vec2(uPx.x,0.)),t=vpos(U0+vec2(0.,uPx.y)),b=vpos(U0-vec2(0.,uPx.y));
-        vec3 dx=abs(r.z-p.z)<abs(p.z-l.z)?r-p:p-l, dy=abs(t.z-p.z)<abs(p.z-b.z)?t-p:p-b; vec3 n=normalize(cross(dx,dy)), v=normalize(-p);
+        vec3 dx=U0.x+uPx.x<1.&&(U0.x<uPx.x||abs(r.z-p.z)<abs(p.z-l.z))?r-p:p-l, dy=U0.y+uPx.y<1.&&(U0.y<uPx.y||abs(t.z-p.z)<abs(p.z-b.z))?t-p:p-b; /* on the border the neighbour outside is the pixel itself: no slope can be read from it */ vec3 n=normalize(cross(dx,dy)), v=normalize(-p);
         float rad=clamp(-p.z*.10,.10,1.6); float sr=min(rad*uProj.y/-p.z*.5,.22); float a0=(ign(gl_FragCoord.xy)+uF*.618)*3.14159; float j=fract(ign(gl_FragCoord.yx+17.3)+uF*.755); float occ=0.;
         for(int i=0;i<3;i++){ float a=a0+float(i)*1.0472; vec2 d=vec2(cos(a),sin(a));
           vec3 sd=vec3(d,0.); vec3 od=normalize(sd-v*dot(sd,v)); vec3 ax=normalize(cross(od,v)); vec3 pn=n-ax*dot(n,ax); float pl=length(pn)+1e-4; float cn=clamp(dot(pn,v)/pl,-1.,1.); float g=sign(dot(pn,od))*acos(cn);
           float h1=-1.,h2=-1.; for(int s=1;s<=5;s++){ float k=pow((float(s)-.5+j*.8)/5.2,1.6)*sr+uPx.y*1.5; vec2 o=d*vec2(uPx.x/uPx.y,1.)*k;
-            vec3 q=hpos(U0+o)-p; float ql=length(q); h1=max(h1,mix(dot(q/ql,v),-1.,clamp((ql-rad*.6)/(rad*.7),0.,1.))); q=hpos(U0-o)-p; ql=length(q); h2=max(h2,mix(dot(q/ql,v),-1.,clamp((ql-rad*.6)/(rad*.7),0.,1.))); }
+            vec2 oa=U0+o,ob=U0-o; vec3 q=hpos(oa)-p; float ql=length(q); if(oa==clamp(oa,0.,1.)) h1=max(h1,mix(dot(q/ql,v),-1.,clamp((ql-rad*.6)/(rad*.7),0.,1.))); q=hpos(ob)-p; ql=length(q); if(ob==clamp(ob,0.,1.)) h2=max(h2,mix(dot(q/ql,v),-1.,clamp((ql-rad*.6)/(rad*.7),0.,1.))); }
           float a1=acos(clamp(h1,-1.,1.)), a2=-acos(clamp(h2,-1.,1.)); a1=g+min(a1-g,1.5708); a2=g+max(a2-g,-1.5708);
           occ+=pl*.25*((-cos(2.*a1-g)+cn+2.*a1*sin(g))+(-cos(2.*a2-g)+cn+2.*a2*sin(g))); }
         float ao=clamp(occ/3.,0.,1.); ao=mix(ao,1.,smoothstep(300.,900.,-p.z)); float cs=1.;

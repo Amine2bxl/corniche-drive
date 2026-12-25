@@ -11,7 +11,7 @@ import { fetchWorld, buildWorld } from './world.js';
 import { SunLightShadow } from './sunshadow.js';
 import { Arms, loadArms } from './hands.js';
 import { LiveEnv } from './env.js';
-import { VIEW, LAYER, look, ground, order } from './view.js';
+import { VIEW, LAYER, look, ground } from './view.js';
 import { Intro } from './intro.js';
 import { Drive, SPOTS } from './drive.js';
 import { Input } from './input.js';
@@ -24,7 +24,7 @@ import { Pace, GpuClock, ladder, refresh, chip, sizes, SHARE, LINES } from './pa
 
 const params = new URLSearchParams(location.search), TEST = params.has('test'); const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', reversedDepthBuffer: true, alpha: false, stencil: false });
-renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false; setAniso(renderer.capabilities.getMaxAnisotropy()); renderer.setOpaqueSort(order);
+renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false; setAniso(renderer.capabilities.getMaxAnisotropy());
 // First visit: pick a tier from the graphics chip. The player's own choice always wins afterwards.
 const gpuName = (() => { try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { return ''; } })();
 const guess = () => matchMedia('(pointer:coarse)').matches ? 'low' : /RTX|RX (6[6-9]|7|9)\d\d|Apple M\d+ (Pro|Max|Ultra)|Radeon Pro W/i.test(gpuName) ? 'ultra' : /Intel.*(UHD|HD Graphics|Iris)|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpuName) ? 'medium' : 'high';

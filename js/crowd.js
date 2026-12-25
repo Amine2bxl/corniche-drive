@@ -17,7 +17,7 @@ export async function walkways(R, W) {
   const M = R.M, lo = [new Float32Array(M).fill(1), new Float32Array(M).fill(1)], hi = [new Float32Array(M), new Float32Array(M)], bar = [[], []], P = { ...R.P }, v = new THREE.Vector3();
   // furniture, trunks and lamps, as stretches of the strip that are taken
   const take = (x, z, c, s, hx, hz) => { const k = W.near(x, z); if (k < 0) return; const p = R.project(x, z, k, P), sd = p.lat < 0 ? 0 : 1, d = Math.abs(p.lat) - p.w / 2; if (d > 17) return; const { tx, tz } = p, ex = Math.abs(c * tx - s * tz) * hx + Math.abs(s * tx + c * tz) * hz + BODY, ey = Math.abs(c * tz + s * tx) * hx + Math.abs(c * tx - s * tz) * hz + BODY; for (let i = Math.floor((p.s - ex) / STEP); i <= Math.ceil((p.s + ex) / STEP); i++) (bar[sd][R.i(i)] ||= []).push(d - ey, d + ey); };
-  for (const k in FOOT) { const a = W.pieces.kinds[k]; if (a) for (const L of a.cells.values()) { for (let o = 0; o < L.length; o += 11) take(L[o], L[o + 2], L[o + 3], L[o + 4], FOOT[k][0] * L[o + 5], FOOT[k][1] * L[o + 7]); await breath(); } }
+  for (const k in FOOT) { const a = W.pieces.kinds[k]; if (a) { a.S.each((x, z, c, s, w, l) => take(x, z, c, s, FOOT[k][0] * w, FOOT[k][1] * l)); await breath(); } }
   for (const l of W.lamps) take(l[0], l[2], 1, 0, .18, .18); let n = 0;
   for (const t of W.trees) { if (!(++n & 1023)) await breath(); if (t.k === 5) continue; const r = t.k === 3 ? t.h * .5 : t.k === 1 ? .08 + t.h * .09 : .1 + t.h * .035, k = W.near(t.x, t.z); if (k >= 0 && (R.x[k] - t.x) ** 2 + (R.z[k] - t.z) ** 2 < 400) take(t.x, t.z, 1, 0, r, r); }
   for (let sd = 0; sd < 2; sd++) {
