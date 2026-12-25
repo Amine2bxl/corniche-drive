@@ -3,7 +3,6 @@ import { THREE, G, Q, TX, maxAniso, loadGLB, loadTex, clamp, lerp, damp, smooth,
 import * as M from './materials.js';
 import { PAINTS, RIM_COL, RIMS, CALIPERS, TIRE_TXT, TRIM_EXT, LEATHER, TRIMS, BELTS, AMBIENT, EXH, TINT, PACKS, DEFAULT, byId } from './catalog.js';
 import { Cluster, PRINT } from './screens.js';
-import { LAYER, rank } from './view.js';
 
 export const SPEC = {
   rs6: { f: { x: .975, y: .369, z: 1.575, R: .300, T: .369, W: .285 }, r: { x: .975, y: .369, z: -1.352, R: .300, T: .369, W: .285 }, disc: .212, discX: .905,
@@ -40,8 +39,8 @@ export class Car {
     this.steer = steer; { // rim circle centre from the widest steering part (flat-bottomed rims are not centred on their bounds)
       let b = null, w = 0; for (const o of steer) { o.geometry.computeBoundingBox(); const g = o.geometry.boundingBox, hx = (g.max.x - g.min.x) / 2 * o.scale.x; if (hx > w) { w = hx; b = o; } } const g = b.geometry.boundingBox, hz = (g.max.z - g.min.z) / 2 * b.scale.z, n = new V3(0, 1, 0).applyQuaternion(b.userData.q0).normalize(), up = new V3(0, 1, 0); up.addScaledVector(n, -up.dot(n)).normalize(); this.rim = { n, up, R: w - .0165, c: g.getCenter(new V3()).multiply(b.scale).applyQuaternion(b.quaternion).add(b.position).addScaledVector(up, -(w - hz)) }; for (const o of steer) o.userData.p0 = o.position.clone(); }
     this.paddleSetup(); this.wheels = []; this.buildCorners();
-    const pr = lib.proxy.scene.getObjectByName('sh_' + type), sm = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); pr.updateMatrixWorld(true); const sh = new THREE.Mesh(pr.geometry, sm); pr.matrixWorld.decompose(sh.position, sh.quaternion, sh.scale); sh.castShadow = true; sh.name = 'shadowproxy'; sh.layers.set(LAYER.CAST); const dm = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); dm.polygonOffset = true; dm.polygonOffsetFactor = 2; dm.polygonOffsetUnits = 400; sh.customDepthMaterial = dm; this.body.add(sh);
-    for (const w of this.wheels) { const c = new THREE.Mesh(new THREE.CylinderGeometry(w.a.T * .96, w.a.T * .96, w.a.W * .74, 28).rotateZ(Math.PI / 2), sm); c.position.x = (w.left ? -1 : 1) * w.a.W * .57; /* well inside the tyre: any closer and the sidewall shadows itself in a ragged ring */ c.castShadow = true; c.name = 'shadowproxy'; c.layers.set(LAYER.CAST); c.customDepthMaterial = dm; w.steer.add(c); }
+    const pr = lib.proxy.scene.getObjectByName('sh_' + type), sm = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); pr.updateMatrixWorld(true); const sh = new THREE.Mesh(pr.geometry, sm); pr.matrixWorld.decompose(sh.position, sh.quaternion, sh.scale); sh.castShadow = true; sh.name = 'shadowproxy'; sh.renderOrder = -5; const dm = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); dm.polygonOffset = true; dm.polygonOffsetFactor = 2; dm.polygonOffsetUnits = 400; sh.customDepthMaterial = dm; this.body.add(sh);
+    for (const w of this.wheels) { const c = new THREE.Mesh(new THREE.CylinderGeometry(w.a.T * .96, w.a.T * .96, w.a.W * .74, 28).rotateZ(Math.PI / 2), sm); c.position.x = (w.left ? -1 : 1) * w.a.W * .57; /* well inside the tyre: any closer and the sidewall shadows itself in a ragged ring */ c.castShadow = true; c.name = 'shadowproxy'; c.customDepthMaterial = dm; w.steer.add(c); }
     if (type === 'rs6') this.mats.li.userData.u.uSpan.value.set(.5, .95); this.cluster = new Cluster(type); this.applyScreens();
     this.mirrorSetup(); this.sideSetup();
     this.ambient = new THREE.Color();
