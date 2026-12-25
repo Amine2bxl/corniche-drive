@@ -1,6 +1,6 @@
 # Rendu, effets et sensations : audit, fonctionnement, limites
 
-Le jeu tourne dans un navigateur, sans installation. Ce document dit ce que ce choix permet, ce que chaque passe calcule, et ce qui n'est pas atteint.
+Le jeu tourne dans un navigateur ou dans son [application de bureau](APPLICATION.md), avec le même moteur. Ce document dit ce que ce choix permet, ce que chaque passe calcule, et ce qui n'est pas atteint.
 
 ## Moteur et capacités réelles
 
@@ -74,6 +74,19 @@ Sept vues, plus une caméra libre (touche U, ou appui long sur Select). Elle arr
 | Cinéma (images fixes) | 64 pas | oui | oui | oui | 4096 |
 
 La résolution interne baisse d'elle-même quand la carte graphique ne suit pas. La sortie reste native.
+
+## Cadence
+
+Le choix « Images par seconde visées » (Réglages, Image et son) va de 60 à 240, ou suit l'écran. Le jeu mesure le temps que la carte graphique passe sur chaque image et règle le coût pour tenir la cadence.
+
+- Ce qui baisse, par petits pas : le nombre de pixels calculés, puis en même temps l'anti-crénelage matériel, la lumière de l'air, la finesse des réflexions et des ombres. Les réflexions en espace écran ne s'arrêtent qu'au tout dernier pas. La sortie reste à la taille native de l'écran, et l'anti-crénelage temporel reconstruit l'image.
+- Le niveau trouvé est gardé par mode, taille d'image et cadence. Il sert de départ la fois suivante.
+- La physique tourne à 240 pas par seconde et l'image est interpolée entre deux pas : elle reste régulière quelle que soit la cadence.
+- Le flou de vitesse correspond à une pose de 8,5 ms, quelle que soit la cadence. À 240 images par seconde, il couvre donc deux images.
+- Bateaux, ville et objets de la route sont regroupés par secteur : 1 014 appels de dessin ramenés à 441 devant le port, 6,67 millions de triangles à 4,40, image inchangée (écart moyen de 0,10 sur 255).
+- Les programmes graphiques sont compilés avant le départ, avec la bonne cible, pour éviter les à-coups des premières secondes.
+
+La cadence réelle dépend de la carte graphique et de l'écran. Elle n'a pas pu être mesurée ici : les essais tournent sur un rendu logiciel. « Compteur en conduite » l'affiche.
 
 ## Mesures
 

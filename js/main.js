@@ -18,6 +18,7 @@ import { Engine } from './sim/engine.js';
 import { CARS } from './sim/specs.js';
 import { Audio } from './audio.js';
 import { UI } from './ui.js';
+import { desk, link } from './desktop.js';
 import { Pace, GpuClock, ladder, refresh } from './pace.js';
 
 const params = new URLSearchParams(location.search), TEST = params.has('test'); const canvas = document.getElementById('gl');
@@ -45,7 +46,7 @@ async function boot(hot) {
   app.cars = { rs6: new Car('rs6'), svj: new Car('svj') }; app.arms = new Arms(); app.arms.makeWatch(); app.arms.makeSleeves(); app.live = new LiveEnv(renderer, scene, sky.pmrem, sky); app.drive = new Drive(app); app.live.mark(w.group, sky.dome, [sun]); app.live.mark(app.drive.group, sky.dome, [sun, app.drive.spot]); /* the same lights in every view, or three.js changes programs between the reflections and the road at each picture */ garage.group.traverse((o) => { if (o.isMesh && o !== garage.floor) o.layers.enable(1); }); for (const k in app.cars) app.cars[k].cluster.route = app.drive.route; for (const k in app.cars) splitMats(app.cars[k]);
   app.setPilot(app.pilot); app.setCar(hot?.car || params.get('car') || load('car', 'rs6'), true); lamps(); bakeRoom(); resize(); enterGarage(); ui.loading(1, 'Moteur graphique'); await new Promise((r) => setTimeout(r, 30));
   if (!TEST) await app.warm();
-  app.ready = true; ui.ready(); last = performance.now(); if (!TEST) requestAnimationFrame(loop);
+  link(app).catch((e) => console.warn('Desktop application not answering', e)); app.ready = true; ui.ready(); last = performance.now(); if (!TEST) requestAnimationFrame(loop);
 }
 function garageHeight(T) { let m = -1e9; for (let x = -10; x <= 14; x += 2) for (let z = -8; z <= 14; z += 2) m = Math.max(m, T.h(GP.x + x, GP.z + z)); return m + .35; }
 // Interior surfaces receive less ambient light because the live reflections do not know about the roof.
@@ -105,10 +106,11 @@ app.engine = async () => { await audio.start().catch((e) => console.warn('Audio 
 // Output always matches the physical pixels of the screen (tier ceiling: 4K). Only the internal size adapts to the GPU, see pace.js.
 const pace = app.pace = new Pace(), clock = new GpuClock(renderer.getContext()); let paceKey = '', eased = 0, screenHz = 60, hz = 60; app.rate = load('rate', 0); app.hz = app.screenHz = 60;
 const shadows = () => { sun.shadow.mapSize.setScalar(Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; };
-function setScreen(v) { screenHz = v; app.setRate(app.rate, true); }
+/** free: pictures are not tied to the screen, so its rate says nothing. */
+let free = false; const setScreen = app.setScreen = (v, f = free) => { screenHz = v; free = f; app.setRate(app.rate, true); };
 /** Pictures per second to aim at, 0: as many as the screen shows. */
 app.setRate = (v, quiet) => { app.rate = +v || 0; if (!quiet) save('rate', app.rate); hz = app.hz = app.rate ? Math.min(app.rate, screenHz) : screenHz; app.screenHz = screenHz; if (app.mode !== 'load') resize(); };
-if (!TEST) { const gaps = []; let was = 0; const see = (t) => { if (was) gaps.push(t - was); was = t; if (gaps.length < 30) requestAnimationFrame(see); else setScreen(refresh(gaps)); }; requestAnimationFrame(see); }
+if (!TEST) { const gaps = []; let was = 0; const see = (t) => { if (was) gaps.push(t - was); was = t; if (gaps.length < 30) requestAnimationFrame(see); else setScreen(refresh(gaps)); }; if (!desk) requestAnimationFrame(see); }
 function resize(force) {
   const w = innerWidth, h = innerHeight, dpr = devicePixelRatio || 1, o = Math.min(dpr, Math.sqrt(Q.out * 1e6 / (w * h))), W = Math.max(2, Math.round(w * o)), H = Math.max(2, Math.round(h * o));
   const key = `${app.mode === 'drive' ? 'road' : 'garage'} ${Q.id} ${W}x${H} ${hz}`; if (key !== paceKey) { paceKey = key; pace.use(Q.fixed ? [[Q.pix, 0]] : ladder(Q.pix, W * H / 1e6, hz >= 100), hz, load('pace', {})[key]); }
@@ -141,7 +143,7 @@ function snapshot() { renderer.domElement.toBlob((b) => { if (!b) { app.ui.toast
 let acc = 0, cnt = 0; app.fps = 60;
 function loop(t) {
   requestAnimationFrame(loop); if (document.hidden) { last = t; pace.rest(); return; } if (hz < screenHz * .9 && t - last < 1000 / hz - 500 / screenHz) return; /* slower than the screen on purpose: one picture out of so many */
-  const dt = (t - last) / 1000; last = t; if (dt <= 0) return; acc += dt; cnt++; if (acc > .5) { app.fps = cnt / acc; acc = 0; cnt = 0; app.ui.rate(); if (app.fps > screenHz * 1.08) setScreen(refresh(Array(9).fill(1000 / app.fps))); }
+  const dt = (t - last) / 1000; last = t; if (dt <= 0) return; acc += dt; cnt++; if (acc > .5) { app.fps = cnt / acc; acc = 0; cnt = 0; app.ui.rate(); if (!free && app.fps > screenHz * 1.08) setScreen(refresh(Array(9).fill(1000 / app.fps))); }
   const on = app.auto !== false && !Q.fixed, a = performance.now(); if (on) clock.begin(); frame(Math.min(dt, .05)); if (!on) return; clock.end(); clock.read((ms) => pace.sample(ms));
   if (pace.tick(dt, performance.now() - a)) { const k = load('pace', {}); k[paceKey] = pace.i; save('pace', k); resize(); }
 }

@@ -1,0 +1,30 @@
+{
+  "name": "corniche",
+  "productName": "Corniche",
+  "version": "1.0.0",
+  "description": "Corniche, RS6 et SVJ autour de Monaco",
+  "author": "Corniche",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "windows": "electron-builder --win nsis --x64 --publish never",
+    "mac": "electron-builder --mac zip --arm64 --publish never",
+    "linux": "electron-builder --linux AppImage --x64 --publish never"
+  },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "app.corniche.drive",
+    "publish": null,
+    "compression": "maximum",
+    "files": ["main.mjs", "update.mjs", "preload.cjs", "launcher.html", "launcher.js", "cover.webp", "icon.png"],
+    "electronLanguages": ["fr", "en-US"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "artifactName": "Corniche-${version}-${os}-${arch}.${ext}",
+    "win": { "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": "always", "createStartMenuShortcut": true, "runAfterFinish": true, "deleteAppDataOnUninstall": true, "differentialPackage": false },
+    "mac": { "category": "public.app-category.games", "icon": "build/icon.png", "identity": null },
+    "linux": { "category": "Game", "icon": "build/icon.png" }
+  }
+}
