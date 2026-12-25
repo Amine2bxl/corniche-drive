@@ -77,20 +77,17 @@ void facade(){
   int ty=int(vF.x+.5); uint sd=uint(vF.y+.5); float H=vF.z,L=vF.w,va=vD.w; int bays=int(vG.x+.5); float gf=vG.y,fhg=vG.z; int floors=int(vG.w+.5);
   vec3 T=vec3(-vWN.z,0.,vWN.x),V=normalize(vWPos-cameraPosition); vec3 d=vec3(dot(V,T),V.y,max(-dot(V,vWN),.03)); vec3 sl=vec3(dot(uSunDir,T),uSunDir.y,dot(uSunDir,vWN)); float sz=max(sl.z,.04);
   float x=vS.x,y=vS.y,cd=length(vViewPosition); vec2 px=max(fwidth(vS),vec2(1e-4)); float pm=max(px.x,px.y),lod=smoothstep(.30,.07,pm),far=smoothstep(.5,1.5,pm);
-  float rb=fract(vF.y*.0137);
-  if(uLite>.5){ // reflections and mirrors: wall colour, windows as one darker tone, bands of the storeys
-    float cov=L>2.&&bays>0?.34:.0,by=fract((y-gf)/fhg); gA=vC*.95; gR=.9; gN=vec3(0.); gS=1.; gO=1.; gGl=0.; gE=vec3(0.); float in1=step(.3,by)*step(by,.85)*step(abs(fract(x/max(L/max(float(bays),1.),.5))-.5),.27)*step(y,gf+float(floors)*fhg)*step(.5,float(bays)); gA=mix(gA,vec3(.05,.055,.06),mix(in1,cov,smoothstep(.25,1.,pm))*.85); gE=in1*vec3(1.,.72,.42)*uNight*.35*step(.5,fract(sin(float(int(x/max(L/max(float(bays),1.),.5)))*12.9+floor((y-gf)/fhg)*78.2+vF.y)*43758.5)); return; }
   // ---- wall finish
- vec2 tu=vec2(x,y)*.5+rb*7.; vec3 pt=texture2D(tP,tu).rgb/vec3(.408,.367,.352); float nk=smoothstep(70.,8.,cd); vec2 gx=dFdx(vS)*exp2(uMip),gy=dFdy(vS)*exp2(uMip); vec3 pn=vec3(0.,0.,1.); if(nk>0.) pn=textureGrad(tPn,tu,gx*.5,gy*.5).xyz*2.-1.;
+  float rb=fract(vF.y*.0137); vec2 tu=vec2(x,y)*.5+rb*7.; vec3 pt=texture2D(tP,tu).rgb/vec3(.408,.367,.352); vec3 pn=texture2D(tPn,tu).xyz*2.-1.; float nk=smoothstep(70.,8.,cd);
   float blot=fbm(vec2(x*.32+rb*70.,y*.21)); vec3 trim=mix(vC,vec3(.72,.69,.62),.62); vec3 wall=vC*mix(vec3(1.),pt,.62)*mix(.86,1.06,blot);
-  float run=fbm(vec2(x*5.2+rb*31.,y*.24)),foot=fbm(vec2(x*1.7,y*2.1+rb*9.)),dirt=vn(vec2(x*2.3,rb*50.)); wall*=1.-.26*smoothstep(.45,.85,run)*smoothstep(H*.55,H,y)-.20*smoothstep(1.7,0.,y)*foot; gR=.9; gN=vec3(pn.x,pn.y,0.)*.55*nk; gS=1.; gO=1.; gGl=0.; gE=vec3(0.);
+  float run=fbm(vec2(x*5.2+rb*31.,y*.24)); wall*=1.-.26*smoothstep(.45,.85,run)*smoothstep(H*.55,H,y)-.20*smoothstep(1.7,0.,y)*fbm(vec2(x*1.7,y*2.1+rb*9.)); gR=.9; gN=vec3(pn.x,pn.y,0.)*.55*nk; gS=1.; gO=1.; gGl=0.; gE=vec3(0.);
   float jn=0.; bool ground=y<gf;
   if(ty==1){
-    if(ground){ float row=floor(y/.44),jy=abs(fract(y/.44)-.5)*.44,ox=x/1.02+mod(row,2.)*.5,jx=abs(fract(ox)-.5)*1.02; float j=max(cv(.22-jy,.016,px.y),cv(.51-jx,.016,px.x)); vec3 st=textureGrad(tP,vec2(x,y)*.33+.3,gx*.33,gy*.33).rgb/vec3(.408,.367,.352); wall=mix(trim,vC,.25)*st*(.92+.16*h12(vec2(floor(ox),row)+rb*50.)); jn=j*lod; wall*=1.-.55*jn; gN.y+=lod*.35*(smoothstep(.17,.205,jy)*(fract(y/.44)<.5?-1.:1.)); gN.x+=lod*.35*(smoothstep(.46,.495,jx)*(fract(ox)<.5?-1.:1.)); }
+    if(ground){ float row=floor(y/.44),jy=abs(fract(y/.44)-.5)*.44,ox=x/1.02+mod(row,2.)*.5,jx=abs(fract(ox)-.5)*1.02; float j=max(cv(.22-jy,.016,px.y),cv(.51-jx,.016,px.x)); vec3 st=texture2D(tP,vec2(x,y)*.33+.3).rgb/vec3(.408,.367,.352); wall=mix(trim,vC,.25)*st*(.92+.16*h12(vec2(floor(ox),row)+rb*50.)); jn=j*lod; wall*=1.-.55*jn; gN.y+=lod*.35*(smoothstep(.17,.205,jy)*(fract(y/.44)<.5?-1.:1.)); gN.x+=lod*.35*(smoothstep(.46,.495,jx)*(fract(ox)<.5?-1.:1.)); }
     else { float row=floor((y-gf)/.42),qx=mod(row,2.)<.5?.62:.40,ex=min(x,L-x); if(L>4.&&ex<qx&&va>.28){ float j=max(cv(.21-abs(fract((y-gf)/.42)-.5)*.42,.014,px.y),cv(abs(ex-qx),.012,px.x)); wall=trim*pt*(1.-.45*j*lod); }
       float bandy=fract((y-gf)/fhg)*fhg; if(va>.55&&y<gf+float(floors)*fhg) wall=mix(wall,trim*pt,cv(abs(bandy-.02),.07,px.y)); }
     float fz=y-(H-.62); if(fz>0.) wall=mix(wall,trim*pt,smoothstep(0.,px.y,fz)); wall=mix(wall,trim*pt*1.04,cv(abs(y-gf),.13,px.y));
-  } else if(ty==0){ if(va<.52){ float e=.55+.10*dirt; float k=cv(y,e,px.y); if(k>0.){ vec2 su=vec2(x,y)*.5; vec3 sn=textureGrad(tStn,su,gx*.5,gy*.5).xyz*2.-1.; wall=mix(wall,textureGrad(tSt,su,gx*.5,gy*.5).rgb*1.05,k); gN=mix(gN,vec3(sn.xy,0.)*nk,k); } } }
+  } else if(ty==0){ if(va<.52){ float e=.55+.10*vn(vec2(x*2.3,rb*50.)); float k=cv(y,e,px.y); vec2 su=vec2(x,y)*.5; vec3 sn=texture2D(tStn,su).xyz*2.-1.; wall=mix(wall,texture2D(tSt,su).rgb*1.05,k); gN=mix(gN,vec3(sn.xy,0.)*nk,k); } }
   else if(ty==3){ float bandy=ground?gf-y:fract((y-gf)/fhg)*fhg; wall=mix(wall,trim*pt*.98,cv(abs(bandy),.11,px.y)*(1.-step(.62,va))); }
   // ---- opening under this pixel
   float bw=L/max(float(bays),1.); int bay=clamp(int(x/bw),0,max(bays-1,0)),fl=ground?-1:int((y-gf)/fhg); float fy=ground?y:y-gf-float(fl)*fhg; if(y<0.){ fl=-1-int(ceil(-y/fhg)); fy=y-float(fl+1)*fhg; } bool low=fl<-1,in0=bays>0&&fl<floors; float dy=mix(vE.x,vE.y,(float(bay)+.5)/float(max(bays,1)))-(fl<0?float(fl+1)*fhg:gf+float(fl)*fhg); if(low) ground=false;

@@ -1,7 +1,6 @@
 // Raised facade parts: mouldings merged into the city cells, and small pieces (shutters, balconies, sills, awnings, signs)
 // kept in instanced buffers that follow the camera, so their cost does not grow with the size of the city.
 import { THREE, Q, TX, patch } from './core.js';
-import { Scatter, shades } from './view.js';
 
 /** Growing triangle list with flat colours. */
 export class Geo {
@@ -80,19 +79,26 @@ function signAtlas() {
   L.forEach(([t, bg, fg, f], i) => { const X = (i >> 3) * 1024, Y = (i & 7) * 128; x.fillStyle = bg; x.fillRect(X, Y, 1024, 128); x.fillStyle = fg; x.font = f === 'serif' ? '600 78px Georgia, "Times New Roman", "DejaVu Serif", serif' : '600 66px Barlow, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; const k = Math.min(1, 700 / x.measureText(t).width); x.save(); x.translate(X + 512, Y + 66); x.scale(k, k); x.fillText(t, 0, 0); x.restore(); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+const CELL = 60;
 /** Instanced facade pieces. `add` while building the city, `build` once, then `update(camera)` as it moves. */
 export class Pieces {
   constructor() { this.group = new THREE.Group(); this.group.name = 'pieces'; this.kinds = {}; const M = materials(signAtlas()); for (const k in KINDS) { const [mat, r, cast, r0] = KINDS[k]; this.kind(k, [[UNIT[k](), M[mat]]], r, cast, r0); } this.last = new THREE.Vector3(1e9, 0, 0); }
   /** Declare a kind: parts [[geometry, material, keeps its own colour]], radius, shadow, inner radius, vehicle tint. */
-  kind(name, parts, r, cast, r0 = 0, tint = false) { this.kinds[name] = { S: new Scatter(tint ? 4 : 3, r, r0), parts, cast, tint }; }
+  kind(name, parts, r, cast, r0 = 0, tint = false) { this.kinds[name] = { cells: new Map(), n: 0, parts, r, r0, cast, tint }; }
   /** Position, facing angle, size and colour (or sign number in c[0]) of one piece. */
-  add(kind, x, y, z, yaw, sx, sy, sz, c) { this.kinds[kind].S.add(x, y, z, Math.cos(yaw), Math.sin(yaw), sx, sy, sz, c); }
+  add(kind, x, y, z, yaw, sx, sy, sz, c) { const K = this.kinds[kind], k = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL); let a = K.cells.get(k); if (!a) K.cells.set(k, a = []); a.push(x, y, z, Math.cos(yaw), Math.sin(yaw), sx, sy, sz, c[0], c[1], c[2]); K.n++; }
   build() {
-    const f = Q.hd ? 1 : .62; for (const k in this.kinds) { const K = this.kinds[k], S = K.S, r = S.r; S.r = r > 250 ? r * (Q.hd ? 1 : .8) : r * f; S.r0 *= f; if (!S.n) continue; const reach = Math.max(...K.parts.map(([g]) => { g.computeBoundingSphere(); return g.boundingSphere.center.length() + g.boundingSphere.radius; })); S.seal(reach); const cap = Math.min(S.n, S.peak());
-      const ms = K.parts.map(([g, mt]) => { const m = new THREE.InstancedMesh(g, mt, 1); m.receiveShadow = true; m.name = K.tint ? 'traffic' : 'piece'; this.group.add(m); return m; }), L = S.list(ms, cap, true); K.parts.forEach(([g, , plain], i) => { if (K.tint) g.setAttribute('aTint', L.col); else if (!plain) ms[i].instanceColor = L.col; });
-      if (K.cast) shades(S, K.parts.map(([g, m]) => [g, m]), this.group, K.tint ? 'traffic' : 'piece', cap, k.endsWith('_lo') ? 0 : S.r0); /* the light model of a parked car casts the shadow of the full one too */ }
+    const f = Q.hd ? 1 : .62; for (const k in this.kinds) { const K = this.kinds[k], r = K.r; K.r = r > 250 ? r * (Q.hd ? 1 : .8) : r * f; K.r0 *= f; for (const [c, a] of K.cells) K.cells.set(c, new Float32Array(a)); K.cap = Math.min(K.n, this.peak(K)); if (!K.cap) continue; const n = K.tint ? 4 : 3, mat = K.mat = new THREE.InstancedBufferAttribute(new Float32Array(K.cap * 16), 16).setUsage(THREE.DynamicDrawUsage), col = K.col = new THREE.InstancedBufferAttribute(new Float32Array(K.cap * n), n).setUsage(THREE.DynamicDrawUsage);
+      K.mesh = K.parts.map(([g, mt, plain]) => { const m = new THREE.InstancedMesh(g, mt, 1); m.instanceMatrix = mat; if (K.tint) g.setAttribute('aTint', col); else if (!plain) m.instanceColor = col; m.castShadow = !!K.cast; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.name = K.tint ? 'traffic' : 'piece'; this.group.add(m); return m; }); }
     return this.group;
   }
-  update(p, force) { if (!force && Math.hypot(p.x - this.last.x, p.y - this.last.y, p.z - this.last.z) < 9) return; this.last.copy(p); for (const k in this.kinds) if (this.kinds[k].S.cells) this.kinds[k].S.near(p); }
+  /** Largest number of pieces any camera position can have in range. */
+  peak(K) { const R = Math.ceil(K.r / CELL) + 1; let best = 0; const sums = new Map(); for (const [c, a] of K.cells) { const X = Math.floor(c / 4096 + .5), Z = c - X * 4096; for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { if (Math.hypot(Math.max(0, Math.abs(i) - 1), Math.max(0, Math.abs(j) - 1)) * CELL > K.r) continue; const k = (X + i) * 4096 + Z + j, v = (sums.get(k) || 0) + a.length / 11; sums.set(k, v); if (v > best) best = v; } } return best; }
+  update(p, force) {
+    if (!force && Math.hypot(p.x - this.last.x, p.y - this.last.y, p.z - this.last.z) < 9) return; this.last.copy(p); const cx = Math.floor(p.x / CELL), cz = Math.floor(p.z / CELL);
+    for (const k in this.kinds) { const K = this.kinds[k]; if (!K.mesh) continue; const R = Math.ceil(K.r / CELL), r2 = K.r * K.r, q2 = K.r0 * K.r0, A = K.mat.array, C = K.col.array, w = K.col.itemSize; let n = 0;
+      for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const a = K.cells.get((cx + i) * 4096 + cz + j); if (!a) continue; for (let o = 0; o < a.length && n < K.cap; o += 11) { const dx = a[o] - p.x, dy = a[o + 1] - p.y, dz = a[o + 2] - p.z, d = dx * dx + dy * dy + dz * dz; if (d > r2 || d < q2) continue; const c = a[o + 3], s = a[o + 4], t = n * 16; A[t] = c * a[o + 5]; A[t + 1] = 0; A[t + 2] = -s * a[o + 5]; A[t + 3] = 0; A[t + 4] = 0; A[t + 5] = a[o + 6]; A[t + 6] = 0; A[t + 7] = 0; A[t + 8] = s * a[o + 7]; A[t + 9] = 0; A[t + 10] = c * a[o + 7]; A[t + 11] = 0; A[t + 12] = a[o]; A[t + 13] = a[o + 1]; A[t + 14] = a[o + 2]; A[t + 15] = 1; C[n * w] = a[o + 8]; C[n * w + 1] = a[o + 9]; C[n * w + 2] = a[o + 10]; n++; } }
+      for (const m of K.mesh) { m.count = n; m.visible = n > 0; } for (const [at, k] of [[K.mat, 16], [K.col, w]]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * k); at.needsUpdate = true; } }
+  }
 }
 void TX;

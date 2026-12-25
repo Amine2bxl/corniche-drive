@@ -2,7 +2,6 @@
 import { THREE, G, TX, Q, fetchBuf, loadTex, loadGLB, texFile, breath } from './core.js';
 import { Road, roadMaterials, buildRoad, STEP } from './road.js';
 import { batch } from './batch.js';
-import { groundShade, settle } from './view.js';
 import { Terrain, buildSea, buildQuays, buildBoats } from './terrain.js';
 import { City, buildLamps } from './city.js';
 import { Veg } from './veg.js';
@@ -23,7 +22,7 @@ export async function buildWorld(files, renderer, villa) {
   props.scene.updateMatrixWorld(true); w.propMat = vehicleMat(); w.city = await City.build(w.road, bld, bldv, w.terrain, { street: street.scene, cars: props.scene, carMat: w.propMat, trees: treeSpots(trees) }); await batch(w.city.group, true); w.group.add(w.city.group); w.roadGroup = await batch(await buildRoad(w.road, mats)); w.group.add(w.roadGroup); /* after the city: verges are paved up to the building fronts */ await breath();
   w.sea = buildSea(w.terrain); w.group.add(w.sea); w.group.add(buildQuays(w.terrain, quay, quayn, mats)); let boat = null; props.scene.traverse((o) => { if (o.isMesh) { o.material = w.propMat; if (o.name.startsWith('boat')) boat = o; } }); w.group.add(w.boats = buildBoats(boats, yacht.scene, yachtLo.scene, boat, proxy.scene.getObjectByName('boat_lo'), w.propMat, vehicleMat())); /* the far boats have no normals, so three.js shades them flat: sharing the cars' material made every car of the street faceted */ await breath();
   w.lamps = buildLamps(w.road, lamp.scene); w.group.add(w.lamps); if (villa) w.city.boxes.push([villa.x + 2, villa.z + 3, 18, 16, 0, 0, 999, villa.x + 2, villa.z + 3]); await breath();
-  w.veg = await Veg.build(trees, renderer, w.terrain, w.road, w.city, villa); w.group.add(w.veg.group); w.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } }); groundShade(w.terrain); w.group.traverse((o) => { if (o.castShadow && o.layers.mask & 1) settle(o); }); /* what never moves casts the shadows that are kept between pictures */
+  w.veg = await Veg.build(trees, renderer, w.terrain, w.road, w.city, villa); w.group.add(w.veg.group); w.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.matrixAutoUpdate = false; o.updateMatrix(); } });
   return w;
 }
 /** Ground positions of the surveyed trees. */
