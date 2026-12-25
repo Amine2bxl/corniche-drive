@@ -1,7 +1,7 @@
 // The game on this computer: keeps a copy of each version in a store and brings only the changed files. No Electron in here, so that it can be tested alone.
 //   <dir>/store/ab/<sha256>    files by content, shared by all versions and channels
 //   <dir>/<channel>.json       the version to open, replaced in one go once every file of it is there and checked
-import fs from 'node:fs/promises'; import path from 'node:path'; import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises'; import sync from 'node:fs'; import path from 'node:path'; import { createHash } from 'node:crypto';
 const sha = (b) => createHash('sha256').update(b).digest('hex'), PATH = /^(?!.*(?:^|\/)\.\.?(?:\/|$))[\w][\w.\- /]*$/, HASH = /^[0-9a-f]{64}$/, MOST = 1.5e9;
 export class NeedLogin extends Error {}
 
@@ -27,6 +27,36 @@ export class Store {
 async function each(list, n, f) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) await f(list[i++]); })); }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** What the application must offer to its newer versions. Raised when they need another Electron: only then is a new installation required. */
+export const API = 1;
+const NAME = /^[\w-]+\.(mjs|cjs|js|html|css|webp|png|svg)$/, NEED = ['shell.mjs', 'update.mjs', 'preload.cjs', 'launcher.html'], idOf = (files) => sha(Object.keys(files).sort().map((n) => `${n}:${files[n][1]}`).join('\n')).slice(0, 16);
+export function checkShell(s) {
+  if (!s || !Number.isInteger(s.api) || !s.files || typeof s.files !== 'object') throw new Error('Application : liste illisible'); const all = Object.entries(s.files); let total = 0; if (all.length > 40 || NEED.some((n) => !Object.hasOwn(s.files, n))) throw new Error('Application : liste incomplète');
+  for (const [n, f] of all) { if (!NAME.test(n) || !Array.isArray(f) || !Number.isInteger(f[0]) || f[0] < 0 || !HASH.test(f[1])) throw new Error('Application : fichier refusé'); total += f[0]; } if (total > 2e7) throw new Error('Application : trop lourde'); return s;
+}
+/** The code of the application itself.   <dir>/<id>/ one set of files, <dir>/choix.json the one to start. Read before anything else, hence the blocking calls. */
+export class Shells {
+  /** own: folder of the files that came with the installer. */
+  constructor(dir, own) { this.dir = dir; this.file = path.join(dir, 'choix.json'); this.own = own; this.id = null; }
+  get choice() { try { return JSON.parse(sync.readFileSync(this.file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.warn('Choice of the application not readable:', e.message); return null; } }
+  write(c) { sync.mkdirSync(this.dir, { recursive: true }); sync.writeFileSync(this.file + '.part', JSON.stringify(c)); sync.renameSync(this.file + '.part', this.file); }
+  /** Folder of the set to start, or null for the one of the installer. Three starts in a row that never reached the game: it is put aside for a day. */
+  choose() {
+    const c = this.choice; if (!c?.id || c.bad) return null; try { checkShell(c); if (c.api !== API || idOf(c.files) !== c.id) return null; const d = path.join(this.dir, c.id); for (const [n, f] of Object.entries(c.files)) if (sha(sync.readFileSync(path.join(d, n))) !== f[1]) throw new Error(`${n} damaged`); if (c.tries >= 3) throw new Error('three starts without reaching the game'); this.write({ ...c, tries: (c.tries || 0) + 1 }); this.id = c.id; return d; } catch (e) { console.warn('Newer application put aside:', e.message); this.fail(c); return null; }
+  }
+  fail(c = this.choice) { this.id = null; if (c) this.write({ ...c, bad: Date.now() }); }
+  /** The game is on screen: this set works. */
+  good() { const c = this.choice; if (this.id && c?.id === this.id && c.tries) this.write({ ...c, tries: 0 }); }
+  /** Follows what is published. true: another set will start next time. */
+  async bring(base, s, get) {
+    checkShell(s); if (s.api !== API) return false; const id = idOf(s.files), c = this.choice, mine = {}; for (const n of Object.keys(s.files)) mine[n] = [0, sha(await fs.readFile(path.join(this.own, n)).catch(() => Buffer.alloc(0)))];
+    if (idOf(mine) === id) { if (c) await fs.rm(this.file, { force: true }); return !!this.id; } if (c?.id === id && !(c.bad && Date.now() - c.bad > 864e5)) return !c.bad && this.id !== id;
+    const d = path.join(this.dir, id), t = d + '.part'; await fs.rm(t, { recursive: true, force: true }); await fs.mkdir(t, { recursive: true });
+    for (const [n, f] of Object.entries(s.files)) { const r = await get(new URL(`desktop/${n}?v=${f[1].slice(0, 12)}`, base).href, { cache: 'no-store', signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(`${n} : réponse ${r.status}`); const b = Buffer.from(await r.arrayBuffer()); if (b.length !== f[0] || sha(b) !== f[1]) throw new Error(`${n} : contenu inattendu`); await fs.writeFile(path.join(t, n), b); }
+    if (id !== this.id) { await fs.rm(d, { recursive: true, force: true }); await fs.rename(t, d); } else await fs.rm(t, { recursive: true, force: true }); this.write({ id, api: s.api, files: s.files, tries: 0 });
+    for (const x of await fs.readdir(this.dir)) if (x !== id && x !== this.id && x !== 'choix.json') await fs.rm(path.join(this.dir, x), { recursive: true, force: true }); return id !== this.id;
+  }
+}
 /** Reads the list of a channel. get: fetch, or something that behaves like it. */
 export async function latest(base, get, ms = 8000) {
   const r = await get(new URL('files.json', base).href, { cache: 'no-store', signal: AbortSignal.timeout(ms) }), type = r.headers.get('content-type') || ''; if (r.status === 401 || r.status === 403 || (r.ok && !/json/.test(type)) || (r.status >= 300 && r.status < 400)) throw new NeedLogin('Connexion nécessaire'); if (!r.ok) throw new Error(`Serveur : réponse ${r.status}`); return check(await r.json());

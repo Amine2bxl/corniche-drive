@@ -1,4 +1,5 @@
 # Not part of the published game
-desktop
+desktop/build
+desktop/main.mjs
 docs
 tests

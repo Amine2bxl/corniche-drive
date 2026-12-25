@@ -1,7 +1,7 @@
 {
   "name": "corniche",
   "productName": "Corniche",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Corniche, RS6 et SVJ autour de Monaco",
   "author": "Corniche",
   "private": true,
@@ -18,7 +18,7 @@
     "appId": "app.corniche.drive",
     "publish": null,
     "compression": "maximum",
-    "files": ["main.mjs", "update.mjs", "preload.cjs", "launcher.html", "launcher.js", "cover.webp", "icon.png"],
+    "files": ["main.mjs", "shell.mjs", "update.mjs", "preload.cjs", "launcher.html", "launcher.js", "cover.webp", "icon.png"],
     "electronLanguages": ["fr", "en-US"],
     "directories": { "output": "dist", "buildResources": "build" },
     "artifactName": "Corniche-${version}-${os}-${arch}.${ext}",

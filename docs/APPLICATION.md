@@ -1,14 +1,15 @@
 # Application de bureau
 
-L'application est une fenêtre dédiée au jeu. Elle s'installe une fois. Le jeu, lui, n'est pas dedans : elle le télécharge, le garde sur l'ordinateur et ne reprend ensuite que les fichiers modifiés.
+L'application est une fenêtre dédiée au jeu. Elle s'installe une fois, puis suit `main` toute seule. Le jeu, lui, n'est pas dedans : elle le télécharge, le garde sur l'ordinateur et ne reprend ensuite que les fichiers modifiés.
 
 ## Mises à jour
 
-1. À l'ouverture, elle lit `files.json`, la liste des fichiers du jeu avec leur empreinte SHA-256. Vercel fabrique cette liste à chaque déploiement (`tools/files.mjs`).
+1. À l'ouverture, avant même d'afficher sa fenêtre, elle lit `files.json`, la liste des fichiers du jeu avec leur empreinte SHA-256. Vercel fabrique cette liste à chaque déploiement (`tools/files.mjs`).
 2. Elle télécharge les fichiers dont l'empreinte a changé et vérifie chacun d'eux.
 3. Quand tout est là, elle passe à la nouvelle version d'un seul coup. Un téléchargement coupé ou abîmé laisse l'ancienne version en place.
 4. Sans connexion, la dernière version enregistrée s'ouvre.
-5. En cours de partie, elle regarde toutes les dix minutes. Une nouvelle version s'ouvre à la prochaine ouverture, ou tout de suite depuis Réglages, Application.
+5. L'attente est bornée : 1,5 s pour la liste, 6 s pour les fichiers modifiés. Au-delà, la version déjà présente s'ouvre et la mise à jour continue derrière le jeu.
+6. En cours de partie, elle regarde toutes les trois minutes et quand on revient sur sa fenêtre. Une nouvelle version s'installe à la prochaine ouverture, ou tout de suite avec « Installer la mise à jour » dans le garage.
 
 | Version | Vient de | Accès |
 |---|---|---|
@@ -23,7 +24,13 @@ Pour qu'une pull request arrive dans Essai, depuis sa branche :
 
 Le script pousse le même contenu avec un commit à part : Vercel ne redéploie pas un commit déjà vu sur une autre branche.
 
-Seule la coquille (le dossier `desktop/`) demande une nouvelle installation quand elle change. Elle est volontairement réduite pour que ce soit rare.
+### L'application elle-même
+
+Depuis la version 1.1.0, le code de l'application (`desktop/`) suit aussi `main`. `files.json` en donne la liste et les empreintes. L'application prend ces fichiers en silence, les vérifie, et démarre dessus à l'ouverture suivante. Une version qui n'atteint pas le jeu trois fois de suite, ou dont un fichier est abîmé, est écartée pour un jour : celle de l'installateur reprend la main.
+
+Restent dans l'installateur : Electron et les premières lignes (`desktop/main.mjs`). Changer d'Electron demande une nouvelle installation. Dans ce cas, augmenter `API` dans `desktop/update.mjs` : les anciennes applications gardent leur code et proposent le téléchargement dans Réglages, Application.
+
+La version 1.0.0 ne sait pas se renouveler : elle met à jour le jeu, pas son propre code. Il faut installer la 1.1.0 une fois.
 
 ## Ce que l'application apporte à l'image
 
@@ -47,5 +54,6 @@ L'installateur n'est pas signé : Windows affiche « Windows a protégé votre o
 ## Sécurité
 
 - La page du jeu n'a pas accès à l'ordinateur : isolation et bac à sable actifs, trois demandes possibles vers l'application (`info`, `set`, `run`), refusées à toute autre page.
+- Le code de l'application a, lui, accès à l'ordinateur. Il ne vient que du site public, en HTTPS, jamais de la version Essai. Qui peut publier sur `main` ou sur le projet Vercel peut donc faire tourner du code sur les ordinateurs où l'application est installée : protéger ces deux comptes (double authentification).
 - Les noms de fichiers reçus sont contrôlés : aucun ne peut sortir du dossier du jeu.
 - Les liens externes s'ouvrent dans le navigateur habituel.
