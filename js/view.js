@@ -35,7 +35,7 @@ export function ground(T, cam, k = 1, all = false) {
 export function groundShade(T) {
   for (const [layer, shade] of [[LAYER.NEAR, 'near'], [LAYER.STILL, 'still']]) {
     const src = T.lods[0].m.geometry, g = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(T.chunks.length * 2), 2).setUsage(THREE.DynamicDrawUsage); g.index = src.index; g.setAttribute('position', src.attributes.position); g.setAttribute('aO', at); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
-    const m = new THREE.Mesh(g, T.lods[0].m.material); m.name = 'terrain'; m.castShadow = true; m.customDepthMaterial = T.depthMat; m.layers.set(layer); m.matrixAutoUpdate = false; if (shade === 'still') still(m, 90000);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); /* only its shadow is ever drawn */ m.name = 'terrain'; m.castShadow = true; m.customDepthMaterial = T.depthMat; m.layers.set(layer); m.matrixAutoUpdate = false; if (shade === 'still') still(m, 90000);
     m.intersectsFrustum = (f) => { if (VIEW.shade !== shade || !mine(m)) return false; let n = 0; for (const c of T.chunks) if (c.mx > -.6 && f.intersectsBox(c.box)) { at.array[n * 2] = c.i; at.array[n * 2 + 1] = c.j; n++; } g.instanceCount = n; at.clearUpdateRanges(); at.addUpdateRange(0, n * 2); at.needsUpdate = true; return n > 0; }; T.group.add(m);
   }
   for (const l of T.lods) l.m.castShadow = false;

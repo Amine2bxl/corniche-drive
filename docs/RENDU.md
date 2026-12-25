@@ -121,6 +121,23 @@ Temps d'une image sur un rendu logiciel (processeur seul, 640 × 360, niveau Moy
 
 Le cockpit coûte plus cher à cause des rétroviseurs extérieurs, dessinés à tour de rôle.
 
+## Allègement des vues de conduite
+
+Même méthode de mesure (rendu logiciel, niveau Élevé, 960 × 540, port), donc comparaison entre versions seulement.
+
+| Poste | Avant | Après |
+|---|---|---|
+| Poursuite, image entière | 5055 ms | 2248 ms |
+| Poursuite, décor et voiture | 4142 ms | 1746 ms |
+| Cockpit, image entière | 6177 ms | 3181 ms |
+| Reflets en direct | 647 ms | 155 ms |
+
+- Terrain : seules les couches présentes sont lues, les falaises sur leurs axes utiles, le bruit vient d'une petite texture.
+- Reflets en direct : le flou des reflets se calculait d'un coup, une image sur sept. Il est étalé sur quatre images et lit 32 échantillons au lieu de 256.
+- Rétroviseurs et reflets : une seule vue secondaire par image du jeu, avec des matériaux simplifiés.
+- Ombres lointaines du décor fixe gardées d'une image à l'autre.
+- Dessiner « du plus proche au plus loin » par famille d'objets a été essayé et abandonné : l'image coûtait deux fois plus.
+
 ## Chargement
 
 Le garage s'ouvre d'abord, Monaco se construit derrière.
