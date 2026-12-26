@@ -6,6 +6,7 @@ import { Cluster, PRINT } from './screens.js';
 import { Wipers } from './wet.js';
 import { Kit, TRACK, loadKit, relievo } from './kit.js';
 import { Plate } from './plates.js';
+import { Leds } from './leds.js';
 
 export const SPEC = {
   rs6: { f: { x: .975, y: .369, z: 1.575, R: .300, T: .369, W: .285 }, r: { x: .975, y: .369, z: -1.352, R: .300, T: .369, W: .285 }, disc: .212, discX: .905,
@@ -46,7 +47,7 @@ export class Car {
     for (const w of this.wheels) { const c = new THREE.Mesh(new THREE.CylinderGeometry(w.a.T * .96, w.a.T * .96, w.a.W * .74, 28).rotateZ(Math.PI / 2), sm); c.position.x = (w.left ? -1 : 1) * w.a.W * .57; /* well inside the tyre: any closer and the sidewall shadows itself in a ragged ring */ c.castShadow = true; c.name = 'shadowproxy'; c.customDepthMaterial = dm; w.steer.add(c); }
     if (type === 'rs6') this.mats.li.userData.u.uSpan.value.set(.5, .95); this.cluster = new Cluster(type); this.applyScreens();
     this.mirrorSetup(); this.sideSetup(); this.wipers = new Wipers(this);
-    this.ambient = new THREE.Color(); this.kit = new Kit(type, this.mats.trimExt); this.body.add(this.kit.root); this.plates = [new Plate('front', this.mats.plate), new Plate('rear', this.mats.plateR)]; for (const p of this.plates) this.body.add(p.root); for (const k of ['plateF|plate', 'plateR|plate']) for (const o of this.parts[k] || []) o.visible = false;
+    this.leds = new Leds(this); this.kit = new Kit(type, this.mats.trimExt); this.body.add(this.kit.root); this.plates = [new Plate('front', this.mats.plate), new Plate('rear', this.mats.plateR)]; for (const p of this.plates) this.body.add(p.root); for (const k of ['plateF|plate', 'plateR|plate']) for (const o of this.parts[k] || []) o.visible = false;
     for (const p of this.plates) p.mats.forEach((m, i) => { this.mats[`plate${p.where}${i}`] = m; }); if (this.kit.core) this.mats.core = this.kit.core;
   }
   makeMats() {
@@ -144,9 +145,9 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
     M.setHard(m.exh, byId(EXH, cfg.exh), hex); m.glassR.opacity = byId(TINT, cfg.tint).v; m.glass.opacity = .16;
     this.setRim(cfg.rim);
     const L = byId(LEATHER, cfg.leather).c, A = byId(LEATHER, cfg.accent).c, S = byId(LEATHER, cfg.stitch).c; const L2 = (mat, hexc, mode) => mat && M.setLeather(mat, hexc, S, A, mode);
-    L2(m.seat, L, cfg.seat); L2(m.seatM, L, cfg.seat); L2(m.dash, L, 'lisse'); L2(m.dashM, L, 'lisse'); L2(m.dash2, L, 'lisse'); if (this.type === 'svj') m.head.color.set('#29292b'); /* black alcantara, like the pillars */ L2(m.wheel, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse'); L2(m.wheelM, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse');
+    L2(m.seat, L, cfg.seat); L2(m.seatM, L, cfg.seat); L2(m.dash, L, 'lisse'); L2(m.dashM, L, 'lisse'); L2(m.dash2, L, 'lisse'); for (const k of ['dash', 'dashM', 'dash2', 'panel']) m[k]?.userData.u.uDuo?.value.set(...(this.type === 'rs6' ? [.90, 1.0] : [.70, .84]), cfg.duo === 'haut' ? 1 : 0); if (this.type === 'svj') m.head.color.set('#29292b'); /* black alcantara, like the pillars */ L2(m.wheel, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse'); L2(m.wheelM, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse');
     L2(m.belt, byId(BELTS, cfg.belts).c, 'lisse'); M.setHard(m.trim, byId(TRIMS, cfg.trim), hex);
-    m.stitch.color.set(S); const am = byId(AMBIENT, cfg.ambient).c; this.ambient.set(am || '#000'); m.amb.emissive.set(am || '#000'); this.ambientOn = am ? 1 : 0;
+    m.stitch.color.set(S); 
     m.lf.emissive.set(cfg.drl === 'jaune' ? '#ffc21a' : cfg.drl === 'bleu' ? '#8fb4ff' : cfg.drl === 'rouge' ? '#ff2010' : '#e8f1ff'); m.lg.emissive.copy(m.lf.emissive);
     // packs
     const v = (k, on) => { for (const o of this.parts[k] || []) o.visible = on; }, pk = cfg.pack, own = cfg.kit && cfg.kit !== 'pack' ? cfg.kit : pk, wide = cfg.kit === 'large'; this.kit.wide.visible = wide; for (const w of this.wheels) w.hub.position.x = (w.a.x + (wide ? TRACK : 0)) * (w.left ? 1 : -1);
@@ -194,8 +195,10 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
   sideMode(inside, cam) { const m = this.sideMesh; if (!m) return; const mat = inside ? this.sideMat : m.userData.plain; if (m.material !== mat) m.material = mat; if (inside) this.sideMat.uniforms.uEye.value.copy(cam).applyMatrix4((this._bi ||= new THREE.Matrix4()).copy(this.body.matrixWorld).invert()); }
   updateLights(night) {
     const l = this.lights, m = this.mats, k = lerp(1, .55, night); m.lf.emissiveIntensity = (l.drl * 5 + l.low * 12 + (l.high || 0) * 14) * k; m.lg.emissiveIntensity = l.low * 6 * k; m.lr.emissiveIntensity = (l.low * 1.6 + l.brake * 8) * k; m.lb.emissiveIntensity = l.brake * 12 * k; m.li.emissiveIntensity = Math.max(l.left, l.right) * 9 * k; m.li.userData.u.uSide.value.set(l.left, l.right); m.li.userData.u.uSweep.value = this.type === 'rs6' ? l.sweep ?? 1 : 1; m.lv.emissiveIntensity = l.rev * 6 * k;
-    G.uAmb.value.copy(this.ambient).multiplyScalar(lerp(0, .055, night)); const cab = this.spec.cab; G.uCabA.value.set(...cab.a); G.uCabC.value.set(this.cfg?.pack === 'roadster' ? -9 : cab.c[0], ...cab.c.slice(1)); m.screen.emissiveIntensity = lerp(2.4, .42, night); m.print.emissiveIntensity = lerp(.10, .34, night); m.printr.emissiveIntensity = lerp(.7, .5, night); m.amb.emissiveIntensity = this.ambientOn * lerp(1.6, 1.1, night);
+    const cab = this.spec.cab; G.uCabA.value.set(...cab.a); G.uCabC.value.set(this.cfg?.pack === 'roadster' ? -9 : cab.c[0], ...cab.c.slice(1)); m.screen.emissiveIntensity = lerp(2.4, .42, night); m.print.emissiveIntensity = lerp(.10, .34, night); m.printr.emissiveIntensity = lerp(.7, .5, night);
   }
+  /** Diodes of the cabin. rev: engine speed over its limit. */
+  glow(dt, rev, night) { const c = this.cfg; if (c) this.leds.update(dt, c.ledC || byId(AMBIENT, c.ambient).c, rev, this.showLeds ? 1 : smooth(.12, .6, night)); }
   setInterior(on) { for (const k in this.parts) if (/^(int|seats)\|/.test(k)) for (const o of this.parts[k]) o.visible = on || !/engine/.test(k); }
 }
 export { lib as carLib };
