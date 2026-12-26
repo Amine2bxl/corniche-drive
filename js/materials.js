@@ -21,8 +21,9 @@ vec2 carbUV(vec3 p, vec3 n){ vec3 a=abs(n); return a.x>a.y&&a.x>a.z ? p.zy : (a.
 // 2x2 twill: returns (shade, tilt.x, tilt.y, fade)
 vec4 twill(vec2 uv){ float fade=clamp(1.6-max(fwidth(uv.x),fwidth(uv.y))*2.2,0.,1.); vec2 c=floor(uv), f=fract(uv)-.5;
   float h=step(mod(c.x+c.y,4.),1.5); vec2 t=h>.5?vec2(0.,f.y):vec2(f.x,0.); float along=h>.5?f.x:f.y; return vec4(h,t*1.5,fade)*vec4(1.,1.,1.,1.)+vec4(0.,h>.5?along*.35:0.,h>.5?0.:along*.35,0.); }
-vec4 forged(vec2 uv){ float best=9.; vec2 id=vec2(0.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),c=floor(uv)+g; vec2 o=vec2(h12(c),h12(c+7.3)); float an=h12(c+3.1)*6.283; vec2 d=g+o-fract(uv); d=mat2(cos(an),-sin(an),sin(an),cos(an))*d; float q=max(abs(d.x)*.55,abs(d.y)*1.5); if(q<best){best=q;id=c;} }
-  float a=h12(id+1.7)*6.283; float fade=clamp(1.5-fwidth(uv.x)*1.5,0.,1.); return vec4(h12(id+5.5),cos(a)*.55,sin(a)*.55,fade); }`;
+// Chopped fibre: narrow bundles a few millimetres wide thrown in every direction, three deep. Each one shines when the light runs across its threads, so the tones move with the eye.
+vec4 chips(vec2 uv,float s){ float best=0.; vec4 o=vec4(-1.); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),c=floor(uv)+g; float an=h12(c+s+3.1)*6.283,pr=h12(c+s+9.4)+.01; vec2 d=g+.25+.5*vec2(h12(c+s),h12(c+s+7.3))-fract(uv); d=mat2(cos(an),-sin(an),sin(an),cos(an))*d; d.y+=.06*sin(d.x*4.+an*3.); float w=.17+.12*h12(c+s+1.9),e=max(abs(d.x)-.70-.05*sin(d.y*40.+an),(abs(d.y)-w)*1.6); if(e<0.&&pr>best){ best=pr; o=vec4(h12(c+s+5.5),cos(an),-sin(an),1.-.45*smoothstep(-.07,0.,e)); } } return o; }
+vec4 forged(vec2 uv){ float fade=clamp(1.5-max(fwidth(uv.x),fwidth(uv.y))*1.3,0.,1.); vec4 c=chips(uv,0.); if(c.x<0.) c=chips(uv*1.13+17.3,41.); if(c.x<0.) c=chips(uv*.9+5.7,83.); if(c.x<0.) c=vec4(.1,1.,0.,.6); float th=sin(dot(uv,vec2(-c.z,c.y))*60.)*.5+.5; return vec4((.30+.42*c.x)*c.w*mix(1.,.82+.36*th,clamp(1.4-fwidth(uv.x)*16.,0.,1.)),c.y*.2,c.z*.2,fade); }`;
 
 /** Orientation of the nearest aluminium flake: jittered cells, so the grains are irregular instead of cubes. */
 const FLAKE = `vec3 flake(vec3 p){ vec3 b=floor(p-.5),id=vec3(.5); float m=9.; for(int i=0;i<8;i++){ vec3 c=b+vec3(float(i&1),float((i>>1)&1),float(i>>2)),h=h33(c),q=c+.5+(h-.5)*.95-p; float d=dot(q,q); if(d<m){ m=d; id=h; } } return fract(id*vec3(7.31,11.17,5.93)); }`;
@@ -32,7 +33,7 @@ export function paint() {
   m.userData.u = u;
   return patch(m, { key: 'paint', lamps: 1, uniforms: u,
     head: `uniform float uFlake,uPearl,uCarb,uDirt; uniform vec3 uCol2; ${CARBON} ${FLAKE} ${WATER} vec3 gWt=vec3(0.),gWd=vec3(0.);`,
-    color: `vec4 cw=vec4(0.); if(uCarb>.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?34.:400.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.021),mix(vec3(.010),vec3(.045),cw.x),cw.w); }
+    color: `vec4 cw=vec4(0.); if(uCarb>.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?70.:400.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.021),mix(vec3(.010),vec3(uCarb>1.5?.036:.045),cw.x),cw.w); }
       if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012); float fdv=abs(dot(normalize(vViewPosition),normalize(vNormal)));
       if(uPearl>0.) diffuseColor.rgb=mix(diffuseColor.rgb,uCol2,uPearl*pow(1.-fdv,1.6));
       vec3 fr=vec3(.5); vec3 fp=vOPos*2400.; float ff=clamp(1.7-length(fwidth(fp))*.9,0.,1.); if(uFlake>0.&&ff>0.) fr=mix(fr,flake(fp),ff); // .4 mm flakes, gone before they reach the pixel size
@@ -60,7 +61,7 @@ export function hard(o = {}) {
   const m = new P({ color: o.color || 0x101010, metalness: o.metal ?? 0, roughness: o.rough ?? .4, clearcoat: o.cc ?? 0, clearcoatRoughness: .04 });
   m.userData.u = u; if (o.side) m.side = o.side;
   return patch(m, { key: 'hard', lamps: 1, cabin: 1, uniforms: u, head: `uniform float uCarb; ${CARBON}`,
-    color: `if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012); vec4 cw=vec4(0.); if(uCarb>.5&&uCarb<2.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?38.:400.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.02),mix(vec3(.010),vec3(.048),cw.x),cw.w); }
+    color: `if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012); vec4 cw=vec4(0.); if(uCarb>.5&&uCarb<2.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?70.:400.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.02),mix(vec3(.010),vec3(uCarb>1.5?.036:.048),cw.x),cw.w); }
       else if(uCarb>2.5&&uCarb<3.5){ vec3 q=vOPos*vec3(9.,9.,2.2); float g=fbm(vec2(q.x*2.+fbm(q.zy*1.4)*2.2,q.y*3.+q.z*.6)); float r=.5+.5*sin((q.y+q.x*.3+g*1.3)*34.); diffuseColor.rgb=mix(vec3(.055,.024,.011),vec3(.20,.095,.042),r*.6+g*.4); }
       else if(uCarb>4.5){ vec2 q=carbUV(vOPos,vONor)*vec2(430.,496.); q.x+=mod(floor(q.y),2.)*.5; float fd=clamp(1.5-max(fwidth(q.x),fwidth(q.y))*1.6,0.,1.); diffuseColor.rgb*=1.-.93*mix(.32,smoothstep(.37,.29,length(fract(q)-.5)),fd); }
       else if(uCarb>3.5){ float t=clamp(vOPos.z*5.5+.5,0.,1.); vec3 a=vec3(.60,.57,.53),b=vec3(.46,.32,.42),c=vec3(.24,.30,.46),d=vec3(.60,.50,.33); diffuseColor.rgb=t<.33?mix(c,b,t*3.):t<.66?mix(b,d,(t-.33)*3.):mix(d,a,(t-.66)*3.); }`,
@@ -76,11 +77,11 @@ export function setHard(m, c, bodyHex) {
 }
 /** Leather / alcantara with triplanar grain, optional quilting. mode: 0 plain 1 diamond 2 honeycomb 3 perforated 4 alcantara 5 sport stripes */
 export function leather(o = {}) {
-  const u = { tTriN: uf(TX.leatherN), tTriR: uf(TX.leatherR), uTri: uf(o.scale || 5), uMode: uf(o.mode || 0), uStitch: uf(new THREE.Color('#a01010')), uAccent: uf(new THREE.Color('#a01010')), uAtlas: uf(o.atlas ? 1 : 0), uAlc: uf(0), uIn: uf(0) };
+  const u = { tTriN: uf(TX.leatherN), tTriR: uf(TX.leatherR), uTri: uf(o.scale || 5), uMode: uf(o.mode || 0), uStitch: uf(new THREE.Color('#a01010')), uAccent: uf(new THREE.Color('#a01010')), uAtlas: uf(o.atlas ? 1 : 0), uAlc: uf(0), uIn: uf(0), uDuo: uf(new THREE.Vector3(9, 9, 0)) };
   const m = new P({ color: o.color || 0x2b2b2d, roughness: .55, metalness: 0, sheen: .25, sheenRoughness: .5, sheenColor: new THREE.Color(.25, .25, .25), map: o.map || null });
   m.userData.u = u; if (o.side) m.side = o.side;
   return patch(m, { key: 'leather' + (o.map ? 'M' : ''), cabin: 1, uniforms: u,
-    head: `${TRI} uniform float uMode,uAtlas,uAlc; uniform vec3 uStitch,uAccent;
+    head: `${TRI} uniform float uMode,uAtlas,uAlc; uniform vec3 uStitch,uAccent,uDuo;
       // quilting: x = groove depth, yz = tilt, w = stitch
       vec4 quilt(vec3 p, vec3 n, float mode){ if(mode<.5||mode>3.5) return vec4(0.); vec3 a=abs(n); vec2 q=a.y>.75?p.xz:(a.z>a.x?p.xy:p.zy); if(a.x>.8) return vec4(0.);
         if(mode<1.5){ vec2 r=vec2(q.x+q.y,q.x-q.y)*23.; vec2 f=fract(r)-.5; vec2 d=.5-abs(f); float g=min(d.x,d.y); float s=smoothstep(.10,.0,g); float w=step(g,.043)*step(.022,g)*step(.34,fract((d.x<d.y?r.y:r.x)*9.)); vec2 t=d.x<d.y?vec2(sign(f.x),sign(f.x)):vec2(sign(f.y),-sign(f.y)); return vec4(s,t*s*.55+vec2(f.x+f.y,f.x-f.y)*.28,w); }
@@ -97,6 +98,8 @@ export function leather(o = {}) {
       float tw=clamp(1.4-length(fwidth(vOPos))*160.,0.,1.);
       if(uMode>4.5){ float s=smoothstep(.05,.052,abs(abs(vOPos.x)-.375)); vec3 st=mix(uAccent,base,smoothstep(.018,.0185,abs(abs(abs(vOPos.x)-.375)-.035))); if(vONor.z>.2||vONor.y>.6) base=st; }
       base*=1.-ql.x*(uMode>2.5?.8:.45); base=mix(base,uStitch*.72,ql.w*step(uMode,2.5)*tw);
+      // two tones: above the belt line and on top of the dashboard, black leather that does not shine in the windscreen
+      if(uDuo.z>.5){ vec3 cv=(uCarInv*vec4(vWPos,1.)).xyz; float a=max(cv.y-uDuo.y,min(cv.y-uDuo.x,cv.z-.34)),w=fwidth(a)+1e-5,k=smoothstep(-w,w,a); base=mix(base,vec3(.0135)*(isAcc>.5?6.:1.)*(1.-ql.x*.3),k); }
       diffuseColor.rgb=base; `,
     rough: `float lr=triR(normalize(vONor),vOPos*uTri); roughnessFactor=mix(clamp(lr*.75+.22,.3,.85),.95,uAlc);`,
     normal: `{ vec3 on=normalize(vONor); float k=mix(1.15,.35,uAlc); vec3 tn=triNormal(on,vOPos*uTri,k); if(ql.x+abs(ql.y)+abs(ql.z)>0.){ vec3 a=abs(on); vec3 t=a.y>.75?vec3(ql.y,0.,ql.z):(a.z>a.x?vec3(ql.y,ql.z,0.):vec3(0.,ql.z,ql.y)); tn=normalize(tn-t*(uMode>2.5?0.:1.)*.75); }

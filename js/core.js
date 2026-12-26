@@ -30,7 +30,7 @@ export const G = {
   uCam: { value: new THREE.Vector3() }, uCarPos: { value: new THREE.Vector3(0, -1e4, 0) }, uCarDir: { value: new THREE.Vector3(0, 0, 1) },
   uHead: { value: 0 }, uFrame: { value: 0 },
   // cabin openings in car space: A = half width, belt line, roof; C = windscreen header z, rear z, front z, floor
-  uCarInv: { value: new THREE.Matrix4() }, uCabA: { value: new THREE.Vector3(.74, .93, 1.33) }, uCabC: { value: new THREE.Vector4(.43, -1.9, 1.1, .32) }, uAmb: { value: new THREE.Color(0, 0, 0) },
+  uCarInv: { value: new THREE.Matrix4() }, uCabA: { value: new THREE.Vector3(.74, .93, 1.33) }, uCabC: { value: new THREE.Vector4(.43, -1.9, 1.1, .32) }, uAmb: { value: new THREE.Color(0, 0, 0) }, uLedOn: { value: 0 }, uLed: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLedA: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLedB: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLedD: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   // street or tunnel lamps closest to the car (world position, strength), their colour, and the light its rear lamps throw on the road
   uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uLampCol: { value: new THREE.Color(1, .72, .42) }, uTail: { value: 0 },
 };
@@ -39,6 +39,9 @@ const LAMPLIGHT = { head: 'uniform vec4 uLamps[6]; uniform vec3 uLampCol;', afte
 
 // ---- global shader chunk overrides: aerial perspective instead of plain fog
 const C = THREE.ShaderChunk;
+// Shape of the car's headlights, the only spot lights with a decay below 1: most of the light far ahead, little in front of the bumper, and for the low beam nothing above the horizon of the car.
+{ const a = 'light.color = spotLight.color * spotAttenuation;'; if (!C.lights_pars_begin.includes(a)) console.warn('Headlight shape not applied'); C.lights_pars_begin = C.lights_pars_begin.replace(a, `${a}
+			if ( spotLight.decay < 1. ) { vec3 up = normalize( viewMatrix[1].xyz - spotLight.direction * dot( viewMatrix[1].xyz, spotLight.direction ) ); float el = - dot( light.direction, up ); light.color *= ( .07 + .93 * exp( min( el, 0. ) * 15. ) ) * ( spotLight.decay < .93 ? smoothstep( .022, -.012, el ) : 1. ); }`); }
 // The soft shadow filter turns its sample disk by a fixed per-pixel noise, which stays on screen as a dot pattern.
 // Shift it with the sub-pixel camera jitter (it lives in the projection) so the temporal pass averages it out.
 { const from = 'interleavedGradientNoise( gl_FragCoord.xy ) * PI2', k = C.shadowmap_pars_fragment; if (!k.includes(from)) console.warn('Shadow filter changed in three.js: temporal shadow noise is off'); C.shadowmap_pars_fragment = '#ifndef USE_TRANSMISSION\nuniform mat4 projectionMatrix;\n#endif\n' + k.replaceAll(from, '( interleavedGradientNoise( gl_FragCoord.xy ) + fract( projectionMatrix[ 2 ][ 0 ] * 91733. + projectionMatrix[ 2 ][ 1 ] * 37171. ) ) * PI2'); }
@@ -79,7 +82,7 @@ const LODB = '#undef texture2D\n#define texture2D(s,u) texture(s,u,-.6)\n';
 // Interior shading: outside light only enters through the glass. The live reflection probe sits outside the car,
 // so every cabin surface tests its reflection and normal rays against the roof, doors and windows.
 export const CABIN = {
-  head: `uniform float uIn; uniform mat4 uCarInv; uniform vec3 uCabA,uAmb; uniform vec4 uCabC;
+  head: `uniform float uIn,uLedOn; uniform vec3 uLed[6],uLedA[6],uLedB[6],uLedD[6]; uniform mat4 uCarInv; uniform vec3 uCabA,uAmb; uniform vec4 uCabC;
 float cabVis(vec3 p,vec3 r,float s){ r+=vec3(1e-4); vec3 q=vec3(r.x>0.?uCabA.x:-uCabA.x,r.y>0.?uCabA.z:uCabC.w,r.z>0.?uCabC.z:uCabC.y), t=max((q-p)/r,0.); float m=min(t.x,min(t.y,t.z)); vec3 e=p+r*m; float w=smoothstep(uCabC.x-s,uCabC.x+s,e.z);
   return t.y<=m ? (r.y>0.?w:0.) : smoothstep(uCabA.y-s,uCabA.y+s,e.y)*mix(1.-smoothstep(uCabA.z-s*1.6,uCabA.z,e.y),1.,w); }`,
   after: `if(uIn>.5){ vec3 cp=(uCarInv*vec4(vWPos,1.)).xyz, cn=normalize(mat3(uCarInv)*inverseTransformDirection(normal,viewMatrix)), cv=normalize(mat3(uCarInv)*(cameraPosition-vWPos)); float rs=material.roughness, cs=cabVis(cp,reflect(-cv,cn),.04+rs*.5);
@@ -92,7 +95,11 @@ float cabVis(vec3 p,vec3 r,float s){ r+=vec3(1e-4); vec3 q=vec3(r.x>0.?uCabA.x:-
 #endif
   // what reaches the trim has already bounced off the road, the seats and the glass: far more neutral than the sky itself
   reflectedLight.indirectDiffuse=mix(vec3(dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722)))/max(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),1e-4)*diffuseColor.rgb,reflectedLight.indirectDiffuse,.32); reflectedLight.indirectSpecular=mix(vec3(dot(reflectedLight.indirectSpecular,vec3(.2126,.7152,.0722))),reflectedLight.indirectSpecular,.40);
-  reflectedLight.indirectDiffuse+=uAmb*diffuseColor.rgb*exp(-abs(cp.y-uCabA.y+.06)*3.2); }`,
+  reflectedLight.indirectDiffuse+=uAmb*diffuseColor.rgb*exp(-abs(cp.y-uCabA.y+.06)*3.2);
+  // the six circuits of diodes, one half of the car at a time: diffuse light by distance and angle, and their stretched reflection in lacquer, carbon and metal
+  if(uLedOn>.5){ float sd=cp.x<0.?-1.:1.; vec3 lp=vec3(abs(cp.x),cp.yz), ln=vec3(cn.x*sd,cn.yz), lv=vec3(cv.x*sd,cv.yz), ld=vec3(0.), ls=vec3(0.); float ex=min(2./max(rs*rs*rs*rs,.0016),900.);
+    for(int i=0;i<6;i++){ vec3 ab=uLedB[i]-uLedA[i], to=uLedA[i]+ab*clamp(dot(lp-uLedA[i],ab)/dot(ab,ab),0.,1.)-lp; float d2=dot(to,to); vec3 l=to*inversesqrt(d2+1e-5); float wn=max(1.-d2*1.1,0.), k=smoothstep(-.10,.75,-dot(l,uLedD[i]))*wn*wn/(d2+.006); ld+=uLed[i]*k*max(dot(ln,l)*.9+.1,0.); ls+=uLed[i]*k*max(dot(ln,l),0.)*pow(max(dot(ln,normalize(l+lv)),0.),ex)*(ex+8.); }
+    reflectedLight.directDiffuse+=ld*diffuseColor.rgb; reflectedLight.directSpecular+=ls*.0065; } }`,
 };
 export function patch(mat, o) {
   if (o.cabin) { (o.uniforms ||= {}).uIn ||= { value: 0 }; o.head = (o.head || '') + CABIN.head; o.after = (o.after || '') + CABIN.after; }

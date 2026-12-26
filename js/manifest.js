@@ -15,6 +15,7 @@ export const MANIFEST = [
   ['assets/env/gold.webp', 69738, '01ada24f'],
   ['assets/env/night.webp', 165622, 'b3114c25'],
   ['assets/env/sunset.webp', 45010, '977d8d80'],
+  ['assets/kit.json', 114682, '6e034099'],
   ['assets/models/arms.glb', 529096, 'e615cacc'],
   ['assets/models/garage.glb', 3472808, 'e4770fe7'],
   ['assets/models/lamp.glb', 113976, 'd788e161'],
