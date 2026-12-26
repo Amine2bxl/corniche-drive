@@ -30,7 +30,7 @@ export const CARS = {
       // 720 Nm at 6,750 rpm and 770 PS at 8,500 rpm are published
       curve: [[600, 330], [1000, 430], [2000, 535], [3000, 590], [4000, 628], [5000, 664], [6000, 706], [6750, 720], [7500, 700], [8000, 670], [8500, 636], [8800, 600]],
       hp: 770, nm: 720, inertia: .20, fric: [55, 7, .75], pump: 30, turbo: null,
-      start: { crank: 260, time: .85, flare: 2300 },
+      start: { crank: 260, time: 1.05, flare: 2500, warm: 420 },
     },
     // Ratios published. The overall final ratio is derived from the published top speed of each gear (76, 121, 163, 203, 249 km/h).
     gearbox: { type: 'isr', gears: [3.909, 2.438, 1.810, 1.458, 1.185, .967, .844], reverse: 2.929, final: 3.86, eff: .87, clutch: 1250 },

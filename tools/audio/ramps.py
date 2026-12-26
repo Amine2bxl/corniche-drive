@@ -16,7 +16,6 @@ RATE = 32000
 # id: file, spans to keep (s), range of the firing frequency (Hz), periods per crank cycle, grain step (periods)
 RUNS = {
     # full-load climb of a five-cylinders-per-bank engine: the comb keeps bank harmonics only, common to both layouts
-    'v12_load': dict(src='457560', spans=[(.86, 3.62), (3.95, 5.66)], lo=60, hi=340, step=1, comb=5),
     'v12_free': dict(src='112075', spans=[(5.0, 7.7), (32.8, 36.2), (46.0, 50.5), (53.2, 55.6)], lo=50, hi=240, step=2, half=.12),
 }
 
@@ -89,7 +88,7 @@ def build(root, out):
     for m in meta.values():
         for s in m['spans']: s['g'] = [round(v, 4) for v in s['g']]; s['p'] = [round(v, 1) for v in s['p']]; s['f'] = [round(v, 1) for v in s['f']]
     # one-shots: starter motors and a manual gearbox engaging a gear
-    for name, src, a, b in (('start_v12', '564373', .31, .97), ('start_v8', '756000', .22, .98), ('clunk1', '697836', .95, 1.5), ('clunk2', '697836', 2.4, 3.1), ('clunk3', '697836', 7.8, 8.6)):
+    for name, src, a, b in (('start_v8', '756000', .22, .98), ('clunk1', '697836', .95, 1.5), ('clunk2', '697836', 2.4, 3.1), ('clunk3', '697836', 7.8, 8.6)):
         fs, x = wavfile.read(f'{root}/{src}/a.wav'); y = x[int(a * fs):int(b * fs)] / 32768.; y = sosfiltfilt(butter(2, 35 / (fs / 2), 'high', output='sos'), y)
         if name[0] == 'c': # cut on the hardest knock, then let it die away
             i = int(np.argmax(np.convolve(y * y, np.ones(200), 'same'))); i = max(0, i - int(.014 * fs)); y = y[i:i + int(.20 * fs)] * np.exp(-np.arange(min(len(y) - i, int(.20 * fs))) / (.05 * fs))
