@@ -6,7 +6,8 @@ import { Post } from './post.js';
 import { Sky, TIMES, DAY } from './sky.js';
 import { Garage } from './garage.js';
 import { Car, loadCar } from './car.js';
-import { DEFAULT, PACKS } from './catalog.js';
+import { DEFAULT, PACKS, READY } from './catalog.js';
+import { Saves } from './saves.js';
 import { fetchWorld, buildWorld } from './world.js';
 import { SunLightShadow } from './sunshadow.js';
 import { Arms, loadArms } from './hands.js';
@@ -35,7 +36,8 @@ export const app = window.app = { renderer, THREE, Q, G, TX, mode: 'load', ready
 const scene = app.scene = new THREE.Scene(), camera = app.camera = new THREE.PerspectiveCamera(38, 1, .06, 16000), post = app.post = new Post(renderer), sky = app.sky = new Sky(); scene.add(sky.dome);
 const sun = app.sun = new SunLight(0xffffff, 1); sun.shadow = new SunLightShadow(); scene.add(sun); const input = app.input = new Input(), audio = app.audio = new Audio(), V3 = THREE.Vector3;
 export const GP = new V3(1976, 258.59902, -834); // villa terrace above the harbour: 35 cm over the highest ground under the house, measured on the survey (tests/world.test.mjs)
-app.cfg = { rs6: { ...DEFAULT.rs6, ...load('cfg.rs6', {}) }, svj: { ...DEFAULT.svj, ...load('cfg.svj', {}) } }; app.pilot = load('pilot', { outfit: 'noir', skin: 'clair', watch: true }); app.time = params.get('t') || load('time', 'gold'); if (!TIMES[app.time] && app.time !== 'cycle') app.time = 'gold'; app.wet = 0;
+app.saves = new Saves(load, save); app.cfg = {}; for (const k of ['rs6', 'svj']) { // the black cars are the starting point since this version: what the player had is kept under a name
+    const old = load('cfg.' + k, null), first = !load('noir.' + k, false); if (first) { if (old) app.saves.add(k, 'Avant la mise à jour', { ...DEFAULT[k], ...old }); save('noir.' + k, true); save('cfg.' + k, { ...DEFAULT[k], ...READY[k][0].c }); } app.cfg[k] = { ...DEFAULT[k], ...load('cfg.' + k, READY[k][0].c) }; } app.pilot = load('pilot', { outfit: 'noir', skin: 'clair', watch: true }); app.time = params.get('t') || load('time', 'gold'); if (!TIMES[app.time] && app.time !== 'cycle') app.time = 'gold'; app.wet = 0;
 
 // ---------------------------------------------------------------- start-up
 // The garage opens with only what it shows: the room, one car, its light. The sound, Monaco and the other car follow while the player looks
@@ -106,8 +108,10 @@ app.setCar = (id, quiet) => { if (!app.cars[id]) return app.need(id).then(() => 
 function makeEngine(old) { const P = app.car.power, e = new Engine(CARS[app.carId].engine, P, P.id === 'gintani'); if (old?.live) { e.state = old.state; e.w = old.w; e.idleI = 20; } wake(e); }
 function wake(e) { e.ignition(true); e.ev.length = 0; app.eng = e; app.engT = 0; app.pops = 0; audio.setEngine(e); }
 function contact() { app.garage.bakeContact(renderer, app.car, post); app.car.root.updateMatrixWorld(true); app.garage.placeContact(app.car.root); if (app.drive) app.drive.fx.cu.t.value = app.garage.conTex; }
-app.setCfg = (k, v) => { const c = app.cfg[app.carId]; if (k === 'paint') { c.custom = null; c.finish = null; } c[k] = v; save('cfg.' + app.carId, c); app.car.apply(c); if (/pack|height|rim$/.test(k)) contact(); if (k === 'pack') { audio.setCar(app.carId, c.pack, c.exh); makeEngine(app.eng); } };
-app.resetCfg = () => { app.cfg[app.carId] = { ...DEFAULT[app.carId] }; save('cfg.' + app.carId, app.cfg[app.carId]); app.car.apply(app.cfg[app.carId]); contact(); };
+app.setCfg = (k, v) => { const c = app.cfg[app.carId]; if (k === 'paint') { c.custom = null; c.finish = null; } c[k] = v; save('cfg.' + app.carId, c); app.car.apply(c); if (/pack|kit|height|rim$/.test(k)) contact(); if (k === 'pack') { audio.setCar(app.carId, c.pack, c.exh); makeEngine(app.eng); } };
+/** The whole car at once: one of the player's, a ready-made one, or the factory one. */
+app.useCfg = (cfg) => { const k = app.carId, c = app.cfg[k] = { ...DEFAULT[k], ...cfg }; save('cfg.' + k, c); app.car.apply(c); contact(); audio.setCar(k, c.pack, c.exh); makeEngine(app.eng); };
+app.resetCfg = () => app.useCfg({});
 app.setTime = async (id) => { const on = id === 'cycle', going = on && app.time === 'cycle' && sky.day !== null; if (on && !going) app.dayT = Math.max(0, DAY.findIndex((d) => d[0] === sky.id)) + .1; app.time = id; save('time', id); if (!going || !sky.pass(app.dayT, renderer, scene, sun, app.wet, true)) await sky.set(on ? sky.id : id, renderer, scene, sun, app.wet); lamps(); if (app.mode === 'drive') { bakeRoomLater = true; app.live.setup(Q.cube || 64); liveAll(); app.drive.v.wet = app.wet ? 1 : 0; } else { bakeRoom(); envFor(app.roomEnv.texture, .74, 1.35, 1.1); app.car.updateLights(G.uNight.value); } };
 /** The hours go by while driving: about ten minutes for a full day. Light and shadows move every frame, the ambient light is baked again every second or so. */
 let bakeT = 0; function dayStep(dt) { if (app.time !== 'cycle') return; app.dayT = (app.dayT || 0) + dt / 75; bakeT += dt; const k0 = app.dayT % 1, bake = k0 > .30 && bakeT > 1.1; if (k0 < .30 && sky.day !== null && k0 > .02) return; if (sky.pass(app.dayT, renderer, scene, sun, app.wet, bake)) { if (bake) bakeT = 0; lamps(); } }

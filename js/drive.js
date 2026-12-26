@@ -70,7 +70,7 @@ export class Drive {
   lamps(night, L) {
     const R = this.R, v = this.v, P = v.P, A = G.uLamps.value, tun = !!P.tun, q = this._lp ||= new V(); G.uTail.value = (L.low * .10 * Math.max(night, tun ? .6 : 0) + L.brake * .9) * lerp(.35, 1, Math.max(night, G.uWet.value * .5, tun ? .8 : 0)); G.uLampCol.value.setRGB(1, tun ? .80 : .72, tun ? .55 : .42);
     for (let i = 0; i < 6; i++) { const a = A[i]; if (tun) { const n = Math.floor(P.s / 8) + (i >> 1) - 1; R.pos(n * 8 + 4, i & 1 ? 2.4 : -2.4, q); a.set(q.x, q.y + 4.6, q.z, 40); } else { const n = Math.floor(P.s / LAMP + .5) + i - 3 + (this.pd > 0 ? 1 : 0), j = R.i(Math.round(n * LAMP / 2)); R.pos(n * LAMP, (((n % 2) + 2) % 2 ? 1 : -1) * (R.w[j] / 2 + .6), q); a.set(q.x, q.y + 3.75, q.z, night > .3 && !R.tun[j] ? 107 * G.uNight.value * R.urb[j] : 0); } }
-    const m = this.car.mats.plate; m.emissive.setRGB(1, .96, .9); if (m.map && m.emissiveMap !== m.map) { m.emissiveMap = m.map; m.needsUpdate = true; } m.emissiveIntensity = L.low * .10 * night;
+    const m = this.car.mats.plateR; m.emissive.setRGB(1, .96, .9); if (m.map && m.emissiveMap !== m.map) { m.emissiveMap = m.map; m.needsUpdate = true; } m.emissiveIntensity = L.low * .10 * night;
   }
   /** Buttons while the free camera flies: the car's own commands are out of reach. */
   freeKeys(inp) { const f = this.rig.free; if (inp.start) { f.frozen = !f.frozen; this.say(f.frozen ? 'Temps figé' : 'Le temps repart, la voiture roule seule'); } if (inp.shot) this.app.photo(); if (inp.free || inp.cam) { inp.free = inp.cam = false; /* used up: the driving commands read the same keys next */ this.rig.use(this.rig.back); this.app.audio.pause(false); this.say('Caméra : ' + this.rig.name); } }

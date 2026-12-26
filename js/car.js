@@ -4,6 +4,8 @@ import * as M from './materials.js';
 import { PAINTS, RIM_COL, RIMS, CALIPERS, TIRE_TXT, TRIM_EXT, LEATHER, TRIMS, BELTS, AMBIENT, EXH, TINT, PACKS, DEFAULT, byId } from './catalog.js';
 import { Cluster, PRINT } from './screens.js';
 import { Wipers } from './wet.js';
+import { Kit, TRACK, loadKit, relievo } from './kit.js';
+import { Plate } from './plates.js';
 
 export const SPEC = {
   rs6: { f: { x: .975, y: .369, z: 1.575, R: .300, T: .369, W: .285 }, r: { x: .975, y: .369, z: -1.352, R: .300, T: .369, W: .285 }, disc: .212, discX: .905,
@@ -16,7 +18,7 @@ const FILES = { rs6: { rs6: ['rs6', 'rs6_hd'], cabin: ['rs6_cabin'] }, svj: { sv
 /** Reads what one car needs: its body and cabin, the rims and the shadow shapes shared by both. */
 export async function loadCar(id) {
   const want = { ...FILES[id], rims: ['rims'], proxy: ['proxy'] }, sheet = (n, max) => loadTex(`assets/tex/${n}.webp`, { srgb: true, flipY: false, max }), art = id === 'svj' ? [sheet('svj_interior', Q.out > 8 ? 4096 : 2048), sheet('svj_engine', 2048)] : [];
-  await Promise.all([...Object.entries(want).map(async ([k, [n, hd]]) => { lib[k] = await loadGLB(`assets/models/${Q.hd && hd || n}.glb`); }), ...art]); if (id !== 'svj') return;
+  await Promise.all([...Object.entries(want).map(async ([k, [n, hd]]) => { lib[k] = await loadGLB(`assets/models/${Q.hd && hd || n}.glb`); }), loadKit(), ...art]); if (id !== 'svj') return;
   // artwork redrawn at 4096 px replaces the 1024 px sheets of the source model
   const [seat, engine] = await Promise.all(art), hd = { Interior: seat, Logo_on_Seats: seat, Engine: engine }; lib.svj.scene.traverse((o) => { const t = o.isMesh && hd[o.material.name]; if (t) { o.material.map?.dispose(); o.material.map = t; } });
 }
@@ -44,14 +46,15 @@ export class Car {
     for (const w of this.wheels) { const c = new THREE.Mesh(new THREE.CylinderGeometry(w.a.T * .96, w.a.T * .96, w.a.W * .74, 28).rotateZ(Math.PI / 2), sm); c.position.x = (w.left ? -1 : 1) * w.a.W * .57; /* well inside the tyre: any closer and the sidewall shadows itself in a ragged ring */ c.castShadow = true; c.name = 'shadowproxy'; c.customDepthMaterial = dm; w.steer.add(c); }
     if (type === 'rs6') this.mats.li.userData.u.uSpan.value.set(.5, .95); this.cluster = new Cluster(type); this.applyScreens();
     this.mirrorSetup(); this.sideSetup(); this.wipers = new Wipers(this);
-    this.ambient = new THREE.Color();
+    this.ambient = new THREE.Color(); this.kit = new Kit(type, this.mats.trimExt); this.body.add(this.kit.root); this.plates = [new Plate('front', this.mats.plate), new Plate('rear', this.mats.plateR)]; for (const p of this.plates) this.body.add(p.root); for (const k of ['plateF|plate', 'plateR|plate']) for (const o of this.parts[k] || []) o.visible = false;
+    for (const p of this.plates) p.mats.forEach((m, i) => { this.mats[`plate${p.where}${i}`] = m; }); if (this.kit.core) this.mats.core = this.kit.core;
   }
   makeMats() {
     const rs = this.type === 'rs6';
     const m = {
       paint: M.paint(), roof: M.paint(), hoodc: M.paint(), trimExt: M.hard({ rough: .14, cc: 1 }), black: M.hard({ color: 0x070708, rough: .16, cc: 1 }), matte: M.hard({ color: 0x161617, rough: .62 }), grille: M.hard({ color: 0x08080a, rough: .3, metal: .3 }),
       badge: M.hard({ color: 0x0c0c0d, rough: .18, metal: .8 }), crest: M.hard({ color: 0xd0a24a, rough: .24, metal: 1 }), icrest: M.hard({ color: 0xd0a24a, rough: .3, metal: 1 }), ibadge: M.hard({ color: 0x0b0b0c, rough: .22, cc: 1 }), red: M.hard({ color: 0x9a0a0c, rough: .25, cc: 1 }), chrome: M.hard({ color: 0x9fa2a6, metal: 1, rough: .1 }), mirror: M.hard({ color: 0xdfe3e6, metal: 1, rough: .02 }), mcap: M.paint(),
-      rails: M.hard({ color: 0x0a0a0b, rough: .22, cc: 1 }), exh: M.hard({ metal: 1, rough: .2 }), plate: new THREE.MeshStandardMaterial({ roughness: .45 }),
+      rails: M.hard({ color: 0x0a0a0b, rough: .22, cc: 1 }), exh: M.hard({ metal: 1, rough: .2 }), plate: new THREE.MeshStandardMaterial({ roughness: .45 }), plateR: new THREE.MeshStandardMaterial({ roughness: .45 }),
       glass: M.glass({ opacity: .3, rain: 1 }), glassR: M.glass({ opacity: .6, rain: 1 }), lens: M.glass({ opacity: .08 }), lensR: M.glass({ color: 0x3a0204, opacity: .55 }),
       lf: M.emitter('#e8f1ff', 0x9aa0a6), lr: M.emitter('#ff1206', 0x3a0406), lb: M.emitter('#ff1a08', 0x3a0406), li: M.indicator(), lv: M.emitter('#f4f6ff', 0x88888c), lg: M.emitter('#e8f1ff', 0x9aa0a6), refl: M.hard({ color: 0x5a0508, rough: .2, cc: 1 }),
       cal: M.hard({ rough: .28, cc: 1 }), calm: M.hard({ color: 0x8e9296, metal: 1, rough: .35 }), rimMain: M.hard({ metal: .5, rough: .2 }), rimAcc: M.hard({ metal: .5, rough: .2 }), rimCap: M.hard({ color: 0x0a0a0b, rough: .25, cc: 1 }), bolt: M.hard({ color: 0x9a9da1, metal: 1, rough: .28 }), logo: M.hard({ color: 0xc8cacc, metal: 1, rough: .2 }), tire: M.rubber(),
@@ -146,20 +149,11 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
     m.stitch.color.set(S); const am = byId(AMBIENT, cfg.ambient).c; this.ambient.set(am || '#000'); m.amb.emissive.set(am || '#000'); this.ambientOn = am ? 1 : 0;
     m.lf.emissive.set(cfg.drl === 'jaune' ? '#ffc21a' : cfg.drl === 'bleu' ? '#8fb4ff' : cfg.drl === 'rouge' ? '#ff2010' : '#e8f1ff'); m.lg.emissive.copy(m.lf.emissive);
     // packs
-    const v = (k, on) => { for (const o of this.parts[k] || []) o.visible = on; }, pk = cfg.pack;
-    if (this.type === 'rs6') { const kits = { abt: pk === 'abt', mtm: pk === 'mtm', gt: pk === 'gt' }; for (const k in kits) { v(`kit_${k}|carbon`, kits[k]); v(`kit_${k}|exhaust`, kits[k]); } v('exh_stock|exhaust', !(kits.abt || kits.mtm)); }
-    else { const g = pk === 'gintani', r = pk === 'roadster'; v('kit_gintani|carbon', g); v('kit_gintani|exhaust', g); v('exh_stock|exhaust', !g); v('kit_roadster|gloss', r); for (const c of ['paint', 'leather', 'gloss', 'metal']) v('roofpanel|' + c, !r); }
-    this.body.position.y = -(cfg.height || 0) / 100; this.setPlate(cfg.plate, cfg.plateStyle || 'mc');
+    const v = (k, on) => { for (const o of this.parts[k] || []) o.visible = on; }, pk = cfg.pack, own = cfg.kit && cfg.kit !== 'pack' ? cfg.kit : pk, wide = cfg.kit === 'large'; this.kit.wide.visible = wide; for (const w of this.wheels) w.hub.position.x = (w.a.x + (wide ? TRACK : 0)) * (w.left ? 1 : -1);
+    if (this.type === 'rs6') { const kits = { abt: own === 'abt' || wide, mtm: own === 'mtm', gt: own === 'gt' }; for (const k in kits) { v(`kit_${k}|carbon`, kits[k]); v(`kit_${k}|exhaust`, kits[k]); } v('exh_stock|exhaust', !(kits.abt || kits.mtm)); }
+    else { const g = own === 'gintani' || wide, r = pk === 'roadster'; v('kit_gintani|carbon', g); v('kit_gintani|exhaust', g); v('exh_stock|exhaust', !g); v('kit_roadster|gloss', r); for (const c of ['paint', 'leather', 'gloss', 'metal']) v('roofpanel|' + c, !r); }
+    this.body.position.y = -(cfg.height || 0) / 100; const R = relievo(this.type); this.plates[0].set(cfg, this.type, R.nose); this.plates[1].set(cfg, this.type, R.tail);
     this.power = byId(PACKS[this.type], pk);
-  }
-  setPlate(txt, style) {
-    const k = txt + style; if (this.plateKey === k) return; this.plateKey = k; const c = this.pc ||= Object.assign(document.createElement('canvas'), { width: 1024, height: 224 }), x = c.getContext('2d');
-    x.fillStyle = '#eceae4'; x.fillRect(0, 0, 1024, 224); x.strokeStyle = '#1a1a1c'; x.lineWidth = 6; x.strokeRect(7, 7, 1010, 210); let l = 30, col = '#101014';
-    const band = (cc, f) => { x.fillStyle = '#0b3aa8'; x.fillRect(10, 10, 96, 204); x.fillStyle = '#f5d000'; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; x.beginPath(); x.arc(58 + Math.cos(a) * 28, 70 + Math.sin(a) * 28, 4.5, 0, 7); x.fill(); } x.fillStyle = '#fff'; x.font = 'bold 58px "Arial Narrow",Arial,sans-serif'; x.textAlign = 'center'; x.fillText(cc, 58, 188); l = 120; void f; };
-    if (style === 'mc') { col = '#12389a'; x.fillStyle = '#c8102e'; x.beginPath(); x.moveTo(34, 38); x.lineTo(122, 38); x.lineTo(122, 120); x.quadraticCurveTo(118, 168, 78, 188); x.quadraticCurveTo(38, 168, 34, 120); x.fill(); x.fillStyle = '#fff'; for (let j = 0; j < 7; j++) for (let i = 0; i < 4; i++) { const px = 45 + i * 22, py = 52 + j * 20; if (py > 160 && (i === 0 || i === 3)) continue; x.beginPath(); x.moveTo(px, py - 10); x.lineTo(px + 7, py); x.lineTo(px, py + 10); x.lineTo(px - 7, py); x.fill(); } l = 140; }
-    else if (style === 'fr') band('F'); else if (style === 'de') band('D'); else if (style === 'ae') { x.fillStyle = '#b3131b'; x.font = 'bold 44px Arial'; x.textAlign = 'left'; x.fillText('DUBAI', 24, 128); l = 190; } else if (style === 'ch') { x.fillStyle = '#d8151d'; x.fillRect(28, 60, 90, 104); x.fillStyle = '#fff'; x.fillRect(64, 78, 18, 68); x.fillRect(39, 103, 68, 18); l = 140; }
-    x.fillStyle = col; x.textAlign = 'center'; x.textBaseline = 'middle'; let s = 176; const t = (txt || '').toUpperCase().slice(0, 9); do { x.font = `700 ${s}px "DIN Condensed","Arial Narrow","Roboto Condensed",Arial,sans-serif`; s -= 6; } while (x.measureText(t).width > 1000 - l - 20 && s > 40); x.fillText(t, (l + 1004) / 2, 120); x.textBaseline = 'alphabetic';
-    if (!this.mats.plate.map) { const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = maxAniso; tx.flipY = false; this.mats.plate.map = tx; this.mats.plate.needsUpdate = true; } this.mats.plate.map.needsUpdate = true;
   }
   /** The shift paddles come welded into the steering meshes. Cut them out as parts of their own. On the RS6 they turn with the wheel, on the SVJ they are fixed to the column. */
   paddleSetup() {

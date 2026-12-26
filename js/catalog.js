@@ -1,11 +1,11 @@
 // Option catalogue for both cars. Colour hex values are visual approximations of the factory shades.
 export const FINISH = {
-  uni:    { n: 'Uni', metal: 0, rough: .42, cc: 1, ccr: .03, flake: 0 },
+  uni:    { n: 'Brillant uni', metal: 0, rough: .42, cc: 1, ccr: .03, flake: 0 },
   metal:  { n: 'Métallisé', metal: .55, rough: .34, cc: 1, ccr: .03, flake: .55 },
   perle:  { n: 'Perlé', metal: .35, rough: .3, cc: 1, ccr: .025, flake: .35 },
   cristal:{ n: 'Cristal', metal: .7, rough: .28, cc: 1, ccr: .02, flake: .9 },
   mat:    { n: 'Mat', metal: .45, rough: .52, cc: .12, ccr: .55, flake: .25 },
-  satin:  { n: 'Satin', metal: .6, rough: .38, cc: .3, ccr: .32, flake: .25 },
+  satin:  { n: 'Satiné', metal: .6, rough: .38, cc: .3, ccr: .32, flake: .25 },
   chrome: { n: 'Chrome teinté', metal: 1, rough: .06, cc: 1, ccr: .02, flake: 0 },
 };
 const p = (id, n, c, f = 'metal', c2) => ({ id, n, c, f, c2 });
@@ -46,7 +46,7 @@ export const CALIPERS = [c('noir', 'Noir brillant', '#0b0b0c'), c('rouge', 'Roug
 export const TIRE_TXT = [c('off', 'Sans marquage', null), c('blanc', 'Blanc', '#e8e8e6'), c('jaune', 'Jaune', '#f0c000'), c('rouge', 'Rouge', '#d01010'), c('bleu', 'Bleu', '#2468e0'), c('vert', 'Vert', '#4cc020'), c('orange', 'Orange', '#f07000'), c('violet', 'Violet', '#8a3be0'), c('rose', 'Rose', '#e85a9a')];
 export const TRIM_EXT = [c('noir', 'Noir brillant', '#08090a', 0, .12), c('carbone', 'Carbone brillant', 'carbon'), c('carbmat', 'Carbone mat', 'carbon', 0, .6), c('alu', 'Aluminium mat', '#a9adb1', .9, .42), c('body', 'Ton carrosserie', 'body'), c('forge', 'Carbone forgé', 'forged')];
 export const LEATHER = [c('noir', 'Noir', '#29292b'), c('gris', 'Gris Jet', '#3c4043'), c('argent', 'Gris Diamant', '#9da0a1'), c('blanc', 'Blanc Polaire', '#d8d6cf'), c('creme', 'Crème Leda', '#c9b999'), c('cognac', 'Cognac', '#7d4522'), c('brun', 'Brun Muscat', '#4a2a1b'),
-  c('rouge', 'Rouge Ala', '#8c0f14'), c('bordeaux', 'Bordeaux', '#4a0c16'), c('orange', 'Orange Leonis', '#c8501a'), c('jaune', 'Jaune Taurus', '#d2a21c'), c('bleu', 'Bleu Delphinus', '#1c3f73'), c('vert', 'Vert Fauns', '#4f8f1f'), c('nuit', 'Bleu nuit', '#121c33')];
+  c('rouge', 'Rouge Ala', '#8c0f14'), c('bordeaux', 'Bordeaux', '#4a0c16'), c('orange', 'Orange Leonis', '#c8501a'), c('hermes', 'Orange sellier Hermès', '#c4601c'), c('jaune', 'Jaune Taurus', '#d2a21c'), c('bleu', 'Bleu Delphinus', '#1c3f73'), c('vert', 'Vert Fauns', '#4f8f1f'), c('nuit', 'Bleu nuit', '#121c33')];
 export const SEATS = [{ id: 'lisse', n: 'Cuir Valcona lisse' }, { id: 'losange', n: 'Surpiqûre losange' }, { id: 'nid', n: 'Nid d’abeilles RS' }, { id: 'perf', n: 'Perforé' }, { id: 'alcan', n: 'Alcantara' }, { id: 'coque', n: 'Bandes sport' }];
 export const TRIMS = [c('carbone', 'Carbone', 'carbon'), c('forge', 'Carbone forgé', 'forged'), c('alu', 'Aluminium brossé', '#8f9296', 1, .36), c('piano', 'Laque noire', '#060607', 0, .08), c('bois', 'Noyer pores ouverts', 'wood'), c('body', 'Ton carrosserie', 'body')];
 export const BELTS = [c('noir', 'Noir', '#1c1c1e'), c('rouge', 'Rouge Express', '#a30d12'), c('jaune', 'Jaune', '#d6a310'), c('vert', 'Vert', '#3f9a18'), c('bleu', 'Bleu', '#1a4a9a'), c('orange', 'Orange', '#cf5410'), c('gris', 'Gris', '#6a6e71'), c('blanc', 'Blanc', '#d0d0cc')];
@@ -75,5 +75,19 @@ export const DEFAULT = {
     leather: 'noir', accent: 'rouge', stitch: 'rouge', seat: 'nid', trim: 'carbone', belts: 'noir', ambient: 'rouge', wheel: 'noir', plate: 'RS6 MC', drl: 'blanc' },
   svj: { car: 'svj', pack: 'stock', paint: 'mantis', custom: null, finish: null, rim: 'leirion', rimMain: 'noir', rimAcc: 'noir', rimSize: 1, caliper: 'vert', tire: 'blanc', trimExt: 'carbmat', roof: 'body', mirrors: 'carbone', badge: 'noir', tint: 'clair', exh: 'titane', height: 0,
     leather: 'noir', accent: 'vert', stitch: 'vert', seat: 'losange', trim: 'carbone', belts: 'vert', ambient: 'vert', wheel: 'noir', plate: 'SVJ 63', drl: 'blanc' },
+};
+/** Bodywork, apart from the preparation of the engine. 'pack': the one that goes with the preparation. */
+export const KITS = {
+  rs6: [{ id: 'pack', n: 'Selon la préparation' }, { id: 'usine', n: 'Usine' }, { id: 'large', n: 'Élargi carbone' }, { id: 'abt', n: 'Lame et diffuseur ABT' }, { id: 'mtm', n: 'Discret MTM' }, { id: 'gt', n: 'GT double aileron' }],
+  svj: [{ id: 'pack', n: 'Selon la préparation' }, { id: 'usine', n: 'Usine' }, { id: 'large', n: 'Élargi carbone' }, { id: 'gintani', n: 'Panneaux carbone Gintani' }],
+};
+/** What every plate starts from. plateX and plateY: centimetres from the chosen place. plateSize: percent. plateTilt: degrees, + looks up. */
+const PLATE = { plateCode: 'A', plateLook: 'blanc', plateF: 'centre', plateR: 'centre', plateFmt: 'long', plateFmtR: 'long', plateHold: 'cadre', plateX: 0, plateY: 0, plateSize: 100, plateTilt: 0 };
+for (const k in DEFAULT) Object.assign(DEFAULT[k], { kit: 'pack', plateStyle: 'mc', ...PLATE });
+/** Ready-made cars. */
+const NOIR = { custom: null, finish: 'mat', roof: 'body', mirrors: 'carbone', trimExt: 'forge', kit: 'large', rimMain: 'noirmat', rimAcc: 'noir', caliper: 'noir', tire: 'off', badge: 'noir', exh: 'noir', drl: 'blanc', leather: 'hermes', accent: 'hermes', stitch: 'creme', wheel: 'noir', trim: 'forge', belts: 'noir', ambient: 'orange', plateStyle: 'ae', plateLook: 'blanc' };
+export const READY = {
+  rs6: [{ id: 'noir', n: 'Noir mat, cuir Hermès', c: { ...NOIR, paint: 'sebmat', rim: 'rs7', seat: 'nid', tint: 'fonce', height: 1.5, plate: '606', plateCode: 'R', plateF: 'decale' } }, { id: 'usine', n: 'Sortie d’usine', c: {} }],
+  svj: [{ id: 'noir', n: 'Noir mat, cuir Hermès', c: { ...NOIR, paint: 'nemesis', rim: 'leirion', seat: 'losange', tint: 'usine', height: .5, plate: '63', plateCode: 'S', plateR: 'bas', plateFmtR: 'court' } }, { id: 'usine', n: 'Sortie d’usine', c: {} }],
 };
 export const byId = (l, id) => l.find((x) => x.id === id) || l[0];
