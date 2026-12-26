@@ -1,6 +1,7 @@
 // Car material library: paint with flakes, carbon weave, leather, glass, metals.
 import { THREE, G, TX, patch } from './core.js';
 import { FINISH } from './catalog.js';
+import { WATER } from './wet.js';
 const P = THREE.MeshPhysicalMaterial;
 const uf = (v) => ({ value: v });
 
@@ -30,16 +31,20 @@ export function paint() {
   const m = new P({ color: 0x888888, metalness: .5, roughness: .35, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1 });
   m.userData.u = u;
   return patch(m, { key: 'paint', lamps: 1, uniforms: u,
-    head: `uniform float uFlake,uPearl,uCarb,uDirt; uniform vec3 uCol2; ${CARBON} ${FLAKE}`,
+    head: `uniform float uFlake,uPearl,uCarb,uDirt; uniform vec3 uCol2; ${CARBON} ${FLAKE} ${WATER} vec3 gWt=vec3(0.),gWd=vec3(0.);`,
     color: `vec4 cw=vec4(0.); if(uCarb>.5){ vec2 cu=carbUV(vOPos,vONor)*(uCarb>1.5?34.:400.); cw=uCarb>1.5?forged(cu):twill(cu); diffuseColor.rgb=mix(vec3(.021),mix(vec3(.010),vec3(.045),cw.x),cw.w); }
       if(!gl_FrontFacing) diffuseColor.rgb=vec3(.012); float fdv=abs(dot(normalize(vViewPosition),normalize(vNormal)));
       if(uPearl>0.) diffuseColor.rgb=mix(diffuseColor.rgb,uCol2,uPearl*pow(1.-fdv,1.6));
       vec3 fr=vec3(.5); vec3 fp=vOPos*2400.; float ff=clamp(1.7-length(fwidth(fp))*.9,0.,1.); if(uFlake>0.&&ff>0.) fr=mix(fr,flake(fp),ff); // .4 mm flakes, gone before they reach the pixel size
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.2,.17),uDirt*smoothstep(.75,.0,vOPos.y)*(.35+.65*fbm(vOPos.zy*9.))*.6);`,
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.23,.2,.17),uDirt*smoothstep(.75,.0,vOPos.y)*(.35+.65*fbm(vOPos.zy*9.))*.6);
+      if(uRain>.01&&gl_FrontFacing){ vec3 an=abs(vONor); bool top=an.y>.62,sd=an.x>an.z; vec2 wp=top?vOPos.xz:sd?vOPos.zy:vOPos.xy; vec3 wx=!top&&sd?vec3(0.,0.,1.):vec3(1.,0.,0.),wy=top?vec3(0.,0.,1.):vec3(0.,1.,0.); gWt=addw(beads(wp,.0085,60.,5.),beads(wp+2.3,.017,60.,23.)); if(!top) gWt=addw(runs(wp,.045,60.),gWt); gWd=wx*gWt.x+wy*gWt.y;
+        float br=dot(gWt.xy,gWt.xy); diffuseColor.rgb*=1.+gWt.z*(.30*(1.-br)-.55*br*(top?1.:.5+.5*gWt.y)); } // water focuses light under the middle of a bead and leaves its edge dark
+`,
     rough: `if(uCarb>.5) roughnessFactor=mix(.42,.30,cw.w); roughnessFactor=mix(roughnessFactor,.75,uDirt*smoothstep(.7,.0,vOPos.y)*.7);`,
     normal: `if(uCarb>.5){ normal=normalize(normal+(viewMatrix*vec4(0.,cw.z*.5,cw.y*.5,0.)).xyz*cw.w*.8); } else if(uFlake>0.) normal=normalize(normal+(fr-.5)*uFlake*.42);`,
     // lacquer is never optically flat: 5 mm orange peel over longer waves. It only bends the reflection of the clear coat.
-    ccnormal: `{ vec3 pq=vOPos*210.; float pf=clamp(1.5-length(fwidth(pq))*.9,0.,1.); vec3 pl=vOPos*26.; float lf=clamp(1.5-length(fwidth(pl))*.9,0.,1.); vec3 pe=(vec3(vn(pq.zy),vn(pq.xz+7.),vn(pq.xy+13.))-.5)*.0115*pf+(vec3(vn(pl.zy),vn(pl.xz+3.),vn(pl.xy+5.))-.5)*.0085*lf; clearcoatNormal=normalize(clearcoatNormal+(viewMatrix*vec4(pe,0.)).xyz); }`,
+    ccnormal: `{ vec3 pq=vOPos*210.; float pf=clamp(1.5-length(fwidth(pq))*.9,0.,1.); vec3 pl=vOPos*26.; float lf=clamp(1.5-length(fwidth(pl))*.9,0.,1.); vec3 pe=(vec3(vn(pq.zy),vn(pq.xz+7.),vn(pq.xy+13.))-.5)*.0115*pf+(vec3(vn(pl.zy),vn(pl.xz+3.),vn(pl.xy+5.))-.5)*.0085*lf; clearcoatNormal=normalize(clearcoatNormal+(viewMatrix*vec4(pe,0.)).xyz); }
+      if(gWt.z>0.) clearcoatNormal=normalize(clearcoatNormal+(normalMatrix*gWd)*gWt.z*1.5);`,
   });
 }
 export function setPaint(m, hex, finish, hex2) {
@@ -78,18 +83,20 @@ export function leather(o = {}) {
     head: `${TRI} uniform float uMode,uAtlas,uAlc; uniform vec3 uStitch,uAccent;
       // quilting: x = groove depth, yz = tilt, w = stitch
       vec4 quilt(vec3 p, vec3 n, float mode){ if(mode<.5||mode>3.5) return vec4(0.); vec3 a=abs(n); vec2 q=a.y>.75?p.xz:(a.z>a.x?p.xy:p.zy); if(a.x>.8) return vec4(0.);
-        if(mode<1.5){ vec2 r=vec2(q.x+q.y,q.x-q.y)*23.; vec2 f=fract(r)-.5; vec2 d=.5-abs(f); float g=min(d.x,d.y); float s=smoothstep(.10,.0,g); float w=step(g,.055)*step(.02,g)*step(.45,fract((d.x<d.y?r.y:r.x)*7.)); vec2 t=d.x<d.y?vec2(sign(f.x),sign(f.x)):vec2(sign(f.y),-sign(f.y)); return vec4(s,t*s*.55+vec2(f.x+f.y,f.x-f.y)*.28,w); }
+        if(mode<1.5){ vec2 r=vec2(q.x+q.y,q.x-q.y)*23.; vec2 f=fract(r)-.5; vec2 d=.5-abs(f); float g=min(d.x,d.y); float s=smoothstep(.10,.0,g); float w=step(g,.043)*step(.022,g)*step(.34,fract((d.x<d.y?r.y:r.x)*9.)); vec2 t=d.x<d.y?vec2(sign(f.x),sign(f.x)):vec2(sign(f.y),-sign(f.y)); return vec4(s,t*s*.55+vec2(f.x+f.y,f.x-f.y)*.28,w); }
         if(mode<2.5){ vec2 r=q*25.; const vec2 s=vec2(1.,1.732); vec2 ha=mod(r,s)-s*.5, hb=mod(r-s*.5,s)-s*.5; vec2 g=dot(ha,ha)<dot(hb,hb)?ha:hb; vec2 ag=abs(g); float d=.5-max(dot(ag,normalize(s)),ag.x); float e=smoothstep(.09,.0,d); vec2 t=normalize(g+1e-4)*e*.6+g*.3; return vec4(e,t,step(d,.05)*step(.018,d)*step(.4,fract(atan(g.y,g.x)*6.))); }
         vec2 r=q*210.; vec2 c=mod(floor(r).yx,2.)*0.; vec2 f=fract(r+vec2(mod(floor(r.y),2.)*.5,0.))-.5; float h=smoothstep(.26,.16,length(f)); return vec4(h,0.,0.,0.); }`,
     color: `vec3 base=diffuse; float isAcc=0.;
       #ifdef USE_MAP
       { vec3 tx=sampledDiffuseColor.rgb; float sat=max(tx.r,max(tx.g,tx.b))-min(tx.r,min(tx.g,tx.b)); float red=smoothstep(.12,.3,tx.r-max(tx.g,tx.b)); float l=dot(tx,vec3(.333));
-        base=mix(diffuse*clamp(l/.021,.35,1.6),vec3(l),smoothstep(.16,.3,l)); base=mix(base,uAccent,red); isAcc=red; if(sat>.2&&red<.5) base=tx; }
+        base=mix(diffuse*clamp(l/.021,.35,1.6),vec3(l),smoothstep(.16,.3,l)); base=mix(base,uAccent*.82,red); isAcc=red; if(sat>.2&&red<.5) base=tx;
+        // rows of stitches at the edge of the atlas: thread in the chosen colour, round and slightly shaded. Too coarse on the sun visor, which only has a plain hem.
+        if(uAtlas>.5&&fract(vMapUv.y)<.084){ float th=smoothstep(.10,.42,l); vec3 lea=diffuse, cv=(uCarInv*vec4(vWPos,1.)).xyz; if(uIn>.5&&cv.z>.05&&cv.y>.9) th=0.; base=mix(lea*(1.-.35*smoothstep(.03,.10,l)*(1.-th)),uStitch*(.42+.40*smoothstep(.42,.85,l)),th); isAcc=th; } }
       #endif
       vec4 ql=quilt(vOPos,vONor,uMode); ql*=1.-isAcc; if(uIn>.5){ vec3 cq=(uCarInv*vec4(vWPos,1.)).xyz; if(cq.z>.18&&cq.y>.8) ql=vec4(0.); } // seats are quilted, sun visors are not
       float tw=clamp(1.4-length(fwidth(vOPos))*160.,0.,1.);
       if(uMode>4.5){ float s=smoothstep(.05,.052,abs(abs(vOPos.x)-.375)); vec3 st=mix(uAccent,base,smoothstep(.018,.0185,abs(abs(abs(vOPos.x)-.375)-.035))); if(vONor.z>.2||vONor.y>.6) base=st; }
-      base*=1.-ql.x*(uMode>2.5?.8:.45); base=mix(base,uStitch,ql.w*step(uMode,2.5)*tw);
+      base*=1.-ql.x*(uMode>2.5?.8:.45); base=mix(base,uStitch*.72,ql.w*step(uMode,2.5)*tw);
       diffuseColor.rgb=base; `,
     rough: `float lr=triR(normalize(vONor),vOPos*uTri); roughnessFactor=mix(clamp(lr*.75+.22,.3,.85),.95,uAlc);`,
     normal: `{ vec3 on=normalize(vONor); float k=mix(1.15,.35,uAlc); vec3 tn=triNormal(on,vOPos*uTri,k); if(ql.x+abs(ql.y)+abs(ql.z)>0.){ vec3 a=abs(on); vec3 t=a.y>.75?vec3(ql.y,0.,ql.z):(a.z>a.x?vec3(ql.y,ql.z,0.):vec3(0.,ql.z,ql.y)); tn=normalize(tn-t*(uMode>2.5?0.:1.)*.75); }
@@ -104,12 +111,24 @@ export function setLeather(m, hex, stitch, accent, mode) {
 export function glass(o = {}) {
   const m = new P({ color: o.color || 0x050607, metalness: 0, roughness: o.rough ?? .02, transparent: true, opacity: o.opacity ?? .35, envMapIntensity: 1, side: o.side ?? THREE.FrontSide, depthWrite: false });
   m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-  const u = { uRain: uf(0), uSeat: uf(0) }; m.userData.u = u; // uSeat: 1 when looking out from the seat. A pane then mirrors the dark cabin, not the sky; only the drops on it still catch the light.
+  // uSeat: 1 when looking out from the seat. A pane then mirrors the dark cabin, not the sky; only the drops on it still catch the light. uPane: 1 for the windscreen, cleared by the wipers.
+  const u = { uSeat: uf(0) }; m.userData.u = u; if (o.rain) Object.assign(u, { uPane: uf(0), uOrg: uf(new THREE.Vector3()), uSl: uf(new THREE.Vector3(0, 1, 0)), uWp: uf([new THREE.Vector4(), new THREE.Vector4()]), uWa: uf([new THREE.Vector2(), new THREE.Vector2()]), uWt: uf(new THREE.Vector4(60, 120, 1, 0)) });
   return patch(m, { key: 'glass' + (o.rain ? 'R' : ''), lamps: 1, uniforms: u,
-    head: 'uniform float uRain,uSeat; float gDrop=0.;',
-    normal: o.rain ? `if(uRain>0.){ vec2 q=vOPos.xy*vec2(1.,1.)*55.; vec2 c=floor(q); float r=h12(c+floor(uTime*.4+h12(c)*9.)); vec2 f=fract(q)-.5-(vec2(h12(c+3.),h12(c+5.))-.5)*.6; float d=length(f); float s=smoothstep(.24,.1,d)*step(1.-uRain*.6,r); normal=normalize(normal+vec3(f*s*3.,0.)); gDrop=s; }` : '',
-    out: `vec3 gsp=totalSpecular*mix(1.,max(.07,gDrop*.8),uSeat); float gf=pow(1.-saturate(abs(dot(normal,normalize(vViewPosition)))),4.); float ga=mix(diffuseColor.a,1.,gf*.55);`,
-    outEnd: `gl_FragColor=vec4(totalDiffuse*ga+gsp+totalEmissiveRadiance,ga);` });
+    head: `uniform float uSeat; float gDrop=0.;${o.rain ? `${WATER}
+      uniform float uPane; uniform vec3 uOrg,uSl; uniform vec4 uWp[2],uWt; uniform vec2 uWa[2]; vec3 gW=vec3(0.),gTx,gTs;
+      // seconds since a blade last went over this point
+      float wiped(vec2 p,out float arc){ float t=60.; arc=0.; for(int i=0;i<2;i++){ if(float(i)>=uWt.w) break; vec2 d=p-uWp[i].xy; float r=length(d); if(r<uWp[i].z||r>uWp[i].w) continue; float a=(atan(d.y,-d.x)-uWa[i].x)/(uWa[i].y-uWa[i].x); if(a<0.||a>1.) continue; float f=acos(1.-2.*a)*.1591549*uWt.z,b=uWt.z-f,k=uWt.x>b?uWt.x-b:uWt.x>f?uWt.x-f:uWt.y-b; if(k<t){ t=k; arc=r; } } return t; }` : ''}`,
+    normal: o.rain ? `if(uRain>.01){ vec3 bp=vOPos+uOrg; vec2 p; vec3 ts; float age=60.,arc=0.; if(uPane>.5){ p=vec2(bp.x,dot(bp,uSl)); ts=uSl; gTx=vec3(1.,0.,0.); age=wiped(p,arc); } else if(abs(vONor.x)>.55){ p=vec2(vOPos.z,vOPos.y); gTx=vec3(0.,0.,1.); ts=vec3(0.,1.,0.); } else { p=vec2(vOPos.x,vOPos.y-vOPos.z*.4); gTx=vec3(1.,0.,0.); ts=normalize(vec3(0.,.5,-.8)); }
+      gTx=normalize(normalMatrix*gTx); gTs=normalize(normalMatrix*ts); gW=addw(beads(p,.0062,age,0.),beads(p+3.7,.0125,age,31.)); gW=addw(gW,beads(p+1.9,.021,age,67.)); gW=addw(runs(p,.034,age),gW);
+      if(age<1.2){ float st=smoothstep(.62,.9,vn(vec2(arc*420.,floor(uTime*.7)))) * exp(-age*3.4)*.45; gW=addw(gW,vec3(.5,0.,st)); } // lines left by the lip, dry in a moment
+      gDrop=gW.z; normal=normalize(normal+(gTx*gW.x+gTs*gW.y)*gDrop*.9); }` : '',
+    // a drop is a small lens: it shows the surroundings upside down, with a dark rim
+    out: `vec3 dro=vec3(0.); ${o.rain ? `
+#ifdef USE_ENVMAP
+      if(gDrop>.002){ vec3 dv=normalize(-vViewPosition),dw=inverseTransformDirection(normalize(dv-(gTx*gW.x+gTs*gW.y)*1.5),viewMatrix); float rr=dot(gW.xy,gW.xy); dro=textureLod(envMap,envMapRotation*dw,roughnessToMip(.12)).rgb*envMapIntensity*mix(1.,.22,smoothstep(.45,1.,rr)); }
+#endif` : ''}
+      vec3 gsp=totalSpecular*mix(1.,max(.07,gDrop*.8),uSeat); float gf=pow(1.-saturate(abs(dot(normal,normalize(vViewPosition)))),4.); float ga=mix(mix(diffuseColor.a,1.,gf*.55),.93,gDrop);`,
+    outEnd: `gl_FragColor=vec4(totalDiffuse*ga*(1.-gDrop)+gsp+dro*gDrop+totalEmissiveRadiance,ga);` });
 }
 /** Lamp lens/emitter. Intensity is driven every frame through .emissiveIntensity */
 export function emitter(color, base = 0x101010) {

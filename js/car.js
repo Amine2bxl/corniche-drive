@@ -3,6 +3,7 @@ import { THREE, G, Q, TX, maxAniso, loadGLB, loadTex, clamp, lerp, damp, smooth,
 import * as M from './materials.js';
 import { PAINTS, RIM_COL, RIMS, CALIPERS, TIRE_TXT, TRIM_EXT, LEATHER, TRIMS, BELTS, AMBIENT, EXH, TINT, PACKS, DEFAULT, byId } from './catalog.js';
 import { Cluster, PRINT } from './screens.js';
+import { Wipers } from './wet.js';
 
 export const SPEC = {
   rs6: { f: { x: .975, y: .369, z: 1.575, R: .300, T: .369, W: .285 }, r: { x: .975, y: .369, z: -1.352, R: .300, T: .369, W: .285 }, disc: .212, discX: .905,
@@ -42,7 +43,7 @@ export class Car {
     const pr = lib.proxy.scene.getObjectByName('sh_' + type), sm = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); pr.updateMatrixWorld(true); const sh = new THREE.Mesh(pr.geometry, sm); pr.matrixWorld.decompose(sh.position, sh.quaternion, sh.scale); sh.castShadow = true; sh.name = 'shadowproxy'; sh.renderOrder = -5; const dm = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); dm.polygonOffset = true; dm.polygonOffsetFactor = 2; dm.polygonOffsetUnits = 400; sh.customDepthMaterial = dm; this.body.add(sh);
     for (const w of this.wheels) { const c = new THREE.Mesh(new THREE.CylinderGeometry(w.a.T * .96, w.a.T * .96, w.a.W * .74, 28).rotateZ(Math.PI / 2), sm); c.position.x = (w.left ? -1 : 1) * w.a.W * .57; /* well inside the tyre: any closer and the sidewall shadows itself in a ragged ring */ c.castShadow = true; c.name = 'shadowproxy'; c.customDepthMaterial = dm; w.steer.add(c); }
     if (type === 'rs6') this.mats.li.userData.u.uSpan.value.set(.5, .95); this.cluster = new Cluster(type); this.applyScreens();
-    this.mirrorSetup(); this.sideSetup();
+    this.mirrorSetup(); this.sideSetup(); this.wipers = new Wipers(this);
     this.ambient = new THREE.Color();
   }
   makeMats() {
@@ -51,7 +52,7 @@ export class Car {
       paint: M.paint(), roof: M.paint(), hoodc: M.paint(), trimExt: M.hard({ rough: .14, cc: 1 }), black: M.hard({ color: 0x070708, rough: .16, cc: 1 }), matte: M.hard({ color: 0x161617, rough: .62 }), grille: M.hard({ color: 0x08080a, rough: .3, metal: .3 }),
       badge: M.hard({ color: 0x0c0c0d, rough: .18, metal: .8 }), crest: M.hard({ color: 0xd0a24a, rough: .24, metal: 1 }), icrest: M.hard({ color: 0xd0a24a, rough: .3, metal: 1 }), ibadge: M.hard({ color: 0x0b0b0c, rough: .22, cc: 1 }), red: M.hard({ color: 0x9a0a0c, rough: .25, cc: 1 }), chrome: M.hard({ color: 0x9fa2a6, metal: 1, rough: .1 }), mirror: M.hard({ color: 0xdfe3e6, metal: 1, rough: .02 }), mcap: M.paint(),
       rails: M.hard({ color: 0x0a0a0b, rough: .22, cc: 1 }), exh: M.hard({ metal: 1, rough: .2 }), plate: new THREE.MeshStandardMaterial({ roughness: .45 }),
-      glass: M.glass({ opacity: .3, rain: 1 }), glassR: M.glass({ opacity: .6 }), lens: M.glass({ opacity: .08 }), lensR: M.glass({ color: 0x3a0204, opacity: .55 }),
+      glass: M.glass({ opacity: .3, rain: 1 }), glassR: M.glass({ opacity: .6, rain: 1 }), lens: M.glass({ opacity: .08 }), lensR: M.glass({ color: 0x3a0204, opacity: .55 }),
       lf: M.emitter('#e8f1ff', 0x9aa0a6), lr: M.emitter('#ff1206', 0x3a0406), lb: M.emitter('#ff1a08', 0x3a0406), li: M.indicator(), lv: M.emitter('#f4f6ff', 0x88888c), lg: M.emitter('#e8f1ff', 0x9aa0a6), refl: M.hard({ color: 0x5a0508, rough: .2, cc: 1 }),
       cal: M.hard({ rough: .28, cc: 1 }), calm: M.hard({ color: 0x8e9296, metal: 1, rough: .35 }), rimMain: M.hard({ metal: .5, rough: .2 }), rimAcc: M.hard({ metal: .5, rough: .2 }), rimCap: M.hard({ color: 0x0a0a0b, rough: .25, cc: 1 }), bolt: M.hard({ color: 0x9a9da1, metal: 1, rough: .28 }), logo: M.hard({ color: 0xc8cacc, metal: 1, rough: .2 }), tire: M.rubber(),
       letter: new THREE.MeshStandardMaterial({ alphaMap: TX.tyre, transparent: true, roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }),
@@ -70,7 +71,7 @@ export class Car {
     if (g === 'glassF') return m.glass; if (g.startsWith('glass')) return m.glassR; if (g.startsWith('exh') || c === 'exhaust') return m.exh; if (g.startsWith('kit')) return c === 'gloss' ? m.black : m.trimExt; if (g.startsWith('plate')) return m.plate;
     if (g === 'WF' || g === 'WR') return c === 'caliper' ? m.cal : m.calm;
     if (g === 'seats' && c === 'metal') return m.trim;
-    const map = src.map || null, at = (n, scale) => { if (!map) return m[n]; const key = n + 'M'; if (!m[key]) { map.anisotropy = maxAniso; m[key] = M.leather({ map, scale }); (this.mapped ||= {})[key] = n; } return m[key]; };
+    const map = src.map || null, at = (n, scale) => { if (!map) return m[n]; const key = n + 'M'; if (!m[key]) { map.anisotropy = maxAniso; m[key] = M.leather({ map, scale, atlas: this.type === 'svj' }); (this.mapped ||= {})[key] = n; } return m[key]; };
     if (g === 'seats') return at('seat', 7); if (g === 'steer') return { crest: m.icrest, badge: m.ibadge, chrome: m.ichrome, gloss: m.gloss, plastic: m.plastic, print: m.print, printr: m.printr }[c] || (c === 'screen' ? this.screenMat(src) : at('wheel', 9));
     if (g === 'int') {
       if (c === 'screen') return this.screenMat(src);
@@ -140,7 +141,7 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
     M.setHard(m.exh, byId(EXH, cfg.exh), hex); m.glassR.opacity = byId(TINT, cfg.tint).v; m.glass.opacity = .16;
     this.setRim(cfg.rim);
     const L = byId(LEATHER, cfg.leather).c, A = byId(LEATHER, cfg.accent).c, S = byId(LEATHER, cfg.stitch).c; const L2 = (mat, hexc, mode) => mat && M.setLeather(mat, hexc, S, A, mode);
-    L2(m.seat, L, cfg.seat); L2(m.seatM, L, cfg.seat); L2(m.dash, L, 'lisse'); L2(m.dashM, L, 'lisse'); L2(m.dash2, L, 'lisse'); L2(m.wheel, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse'); L2(m.wheelM, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse');
+    L2(m.seat, L, cfg.seat); L2(m.seatM, L, cfg.seat); L2(m.dash, L, 'lisse'); L2(m.dashM, L, 'lisse'); L2(m.dash2, L, 'lisse'); if (this.type === 'svj') m.head.color.set('#29292b'); /* black alcantara, like the pillars */ L2(m.wheel, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse'); L2(m.wheelM, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse');
     L2(m.belt, byId(BELTS, cfg.belts).c, 'lisse'); M.setHard(m.trim, byId(TRIMS, cfg.trim), hex);
     m.stitch.color.set(S); const am = byId(AMBIENT, cfg.ambient).c; this.ambient.set(am || '#000'); m.amb.emissive.set(am || '#000'); this.ambientOn = am ? 1 : 0;
     m.lf.emissive.set(cfg.drl === 'jaune' ? '#ffc21a' : cfg.drl === 'bleu' ? '#8fb4ff' : cfg.drl === 'rouge' ? '#ff2010' : '#e8f1ff'); m.lg.emissive.copy(m.lf.emissive);

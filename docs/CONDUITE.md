@@ -85,14 +85,14 @@ Sources : [Lamborghini](https://lamborghini.com/en-en/history/aventador-svj), [i
 
 Un vilebrequin virtuel, calé sur le régime simulé, pilote deux sources : des enregistrements découpés par cycle de combustion et un modèle qui produit une impulsion par cylindre dans l'ordre d'allumage. Le volume et la brillance suivent la charge.
 
+**SVJ.** L'échappement est calculé onde par onde (`V12` dans `js/engine-worklet.js`) : ouverture de chaque soupape dans l'ordre 1-12-4-9-2-11-6-7-3-10-5-8, douze tubes primaires, collecteurs 3 en 1, un tube par banc, silencieux commun avec clapets, sorties. Les ondes fortes vont plus vite que les faibles et se raidissent en chemin : c'est ce qui fait hurler le moteur à haut régime. Rien n'est lu en boucle au-dessus de 4 200 tr/min. En dessous, l'enregistrement d'un vrai V12 Lamborghini (Murciélago) se mêle au calcul. Les détonations à la décélération brûlent dans ces mêmes tubes. Les longueurs de tubes sont des estimations, pas des données du constructeur.
+
 Couches : ralenti, bas, milieu, haut, régime maximal, charge, décélération, frein moteur, passages, échappement, turbo (RS6), admission, transmission. L'habitacle filtre le moteur. Dehors s'ajoutent distance, direction, effet Doppler et échos des murs.
 
 | Enregistrement | Usage | Licence |
 |---|---|---|
-| [Lambo idle and rev](https://freesound.org/s/112075/), cheesepuff (Murciélago LP 670) | V12, ralenti et montées | CC0 |
-| [Sports car acceleration](https://freesound.org/s/457560/), florianreichelt (voiture non précisée) | V12 en charge, harmoniques recalées | CC0 |
+| [Lambo idle and rev](https://freesound.org/s/112075/), cheesepuff (Murciélago LP 670) | V12, ralenti et bas régime, et référence du timbre | CC0 |
 | [S63 AMG V8 Engine Revs](https://freesound.org/s/505321/), marcelweiss | couleur du V8 biturbo | CC0 |
-| [Lambo Start Up Sound](https://freesound.org/s/564373/), JaimeLopes | démarreur SVJ | CC0 |
 | [Car Ignition Starting with Idle and Stop](https://freesound.org/s/756000/), EvanBoyerman | démarreur RS6, coupé et filtré | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Shifting Lotus Elise 1-6](https://freesound.org/s/697836/), conicity | chocs de boîte | CC0 |
 
