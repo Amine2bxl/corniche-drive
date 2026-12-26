@@ -1,8 +1,9 @@
 // Checks of the sound of the engines: the physics of loud waves, the notes each engine must play, its noise, its stability.
 #include "Check.h"
 
-#include "Corniche/EngineSound.h"
+#include "Corniche/CarSound.h"
 
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -206,5 +207,159 @@ TEST("engine gas exchange: what goes in comes out, and pressures are those of re
 		EXPECT(highest > 40.0f && highest < 140.0f);
 		EXPECT(lowest > 0.3f && lowest < 2.0f);
 		EXPECT(svj ? (plenum > 0.85f && plenum < 1.2f) : (plenum > 1.7f && plenum < 2.5f));
+	}
+}
+
+namespace
+{
+struct VoiceBench
+{
+	CarVoice voice;
+	SoundInput input;
+	double time = 0.0;
+	std::vector<float> out;
+
+	VoiceBench(VoicePlace place, bool svj) { voice.setup(place, svj ? makeSVJEngine() : makeRS6Engine(), svj ? makeSVJCabin() : makeRS6Cabin(), kRate); }
+	/** Physics at 120 Hz delivered in bursts, one per picture, and audio in blocks of 512 samples: what a game does. */
+	void run(double seconds, double pictures = 60.0)
+	{
+		out.clear();
+		double nextPicture = time, physics = time;
+		const double end = time + seconds;
+		while (time < end - 1e-9)
+		{
+			while (nextPicture <= time)
+			{
+				nextPicture += 1.0 / pictures;
+				while (physics < nextPicture) { physics += 1.0 / 120.0; input.time = physics; voice.push(input); }
+			}
+			const std::size_t at = out.size(), n = 512 * static_cast<std::size_t>(voice.channels());
+			out.resize(at + n);
+			voice.render(&out[at], 512);
+			time += 512.0 / static_cast<double>(kRate);
+		}
+	}
+	void tail(double seconds) { const auto keep = static_cast<std::size_t>(seconds * kRate) * static_cast<std::size_t>(voice.channels()); if (out.size() > keep) out.erase(out.begin(), out.end() - static_cast<std::ptrdiff_t>(keep)); }
+};
+} // namespace
+
+TEST("tyres: silent at rest, louder with speed, squeal only when they slide on a dry road")
+{
+	VoiceBench b(VoicePlace::RearAxle, true);
+	for (SoundWheel& w : b.input.wheels) { w.load = 4500.0f; w.roughness = 0.3f; }
+	const auto measure = [&](float speed, float slideSpeed, float saturation, float water, float loose) {
+		for (SoundWheel& w : b.input.wheels) { w.rollingSpeed = speed; w.slideSpeed = slideSpeed; w.saturation = saturation; w.waterMm = water; w.loose = loose; }
+		b.run(0.8);
+		b.tail(0.4);
+		return decibels(static_cast<double>(b.voice.pressure()));
+	};
+	const double still = measure(0.0f, 0.0f, 0.0f, 0.0f, 0.0f), town = measure(13.9f, 0.05f, 0.2f, 0.0f, 0.0f), road = measure(27.8f, 0.05f, 0.2f, 0.0f, 0.0f);
+	const double rain = measure(27.8f, 0.05f, 0.2f, 1.0f, 0.0f), squeal = measure(22.0f, 2.5f, 1.2f, 0.0f, 0.0f);
+	// The squeal is a note: one narrow band holds a large share of it.
+	double strongest = 0.0, at = 0.0;
+	for (double f = 500.0; f < 1600.0; f += 2.5) { const double l = level(b.out, f); if (l > strongest) { strongest = l; at = f; } }
+	const double share = strongest / std::max(1e-9, rms(b.out));
+	const double wetSlide = measure(22.0f, 2.5f, 1.2f, 1.0f, 0.0f), gravel = measure(12.0f, 2.0f, 1.1f, 0.0f, 1.0f);
+	SHOW("two tyres at one metre: at rest %.0f dB, 50 km/h %.0f, 100 km/h %.0f, in the rain %.0f, squeal %.0f (note at %.0f Hz, %.0f %% of the sound), slide in the wet %.0f, gravel %.0f", still, town, road, rain, squeal, at, 100 * share, wetSlide, gravel);
+	EXPECT(still < 25.0);
+	EXPECT(town > 65.0 && town < 88.0);
+	EXPECT(road - town > 6.0 && road - town < 14.0);
+	EXPECT(rain > road + 1.0);
+	EXPECT(squeal > road + 3.0);
+	EXPECT(share > 0.25);
+	EXPECT(gravel > 78.0);
+}
+
+TEST("passing car: the pitch follows the speed towards the listener")
+{
+	// A note emitted by a car that comes and goes at 50 m/s, 6 m from the listener.
+	SoundPath path;
+	path.setup(kRate);
+	std::vector<float> before, after;
+	float turn = 0.0f;
+	std::array<float, 800> block{};
+	for (int picture = 0; picture < 240; ++picture) // 60 per second, the car passes after two seconds
+	{
+		const float x = 50.0f * (static_cast<float>(picture) / 60.0f - 2.0f);
+		for (float& v : block) { turn += 1000.0f / kRate; if (turn > 1.0f) turn -= 1.0f; v = 0.5f * std::sin(static_cast<float>(kTwoPi) * turn); }
+		path.render(block.data(), 800, std::sqrt(x * x + 36.0f), 0.0f);
+		if (picture >= 50 && picture < 75) before.insert(before.end(), block.begin(), block.end());
+		if (picture >= 170 && picture < 195) after.insert(after.end(), block.begin(), block.end());
+	}
+	const auto pitch = [](const std::vector<float>& x) { double best = 0.0, at = 0.0; for (double f = 750.0; f < 1300.0; f += 1.0) { const double l = level(x, f); if (l > best) { best = l; at = f; } } return at; };
+	const double coming = pitch(before), leaving = pitch(after);
+	SHOW("1000 Hz at 180 km/h: heard %.0f Hz coming (theory %.0f), %.0f Hz leaving (theory %.0f)", coming, 1000.0 * 343.0 / (343.0 - 50.0), leaving, 1000.0 * 343.0 / (343.0 + 50.0));
+	EXPECT_NEAR(coming, 1170.6, 8.0);
+	EXPECT_NEAR(leaving, 872.8, 8.0);
+}
+
+TEST("voices: steady pitch whatever the frame rate, samples within range")
+{
+	for (const double pictures : {144.0, 60.0, 24.0})
+	{
+		VoiceBench b(VoicePlace::Tail, true);
+		b.input.engineRpm = 6000.0f;
+		b.input.filling = 0.9f;
+		b.input.speed = 50.0f;
+		b.voice.setListener(6.0f, 0.0f);
+		b.run(1.0, pictures);
+		b.run(1.0, pictures);
+		// Order 6 at 6000 rpm = 600 Hz: with a wobbling pitch its energy would spread into sidebands.
+		const double note = level(b.out, 600.0), beside = std::max(level(b.out, 600.0 - pictures), level(b.out, 600.0 + pictures));
+		double peak = 0.0;
+		for (float v : b.out) peak = std::max(peak, static_cast<double>(std::abs(v)));
+		SHOW("%.0f pictures per second: sidebands %.0f dB under the note, peak %.2f", pictures, 20.0 * std::log10(note / std::max(1e-9, beside)), peak);
+		EXPECT(note > 10.0 * beside);
+		EXPECT(peak <= 1.0 && peak > 0.1);
+	}
+}
+
+TEST("cabin: an RS6 is a quiet place, an SVJ is not")
+{
+	std::array<double, 2> cruise{}, pull{};
+	for (const bool svj : {false, true})
+	{
+		VoiceBench b(VoicePlace::Cabin, svj);
+		b.input.engineRpm = 1800.0f;
+		b.input.filling = 0.3f;
+		b.input.speed = b.input.airSpeed = 36.1f;
+		b.input.outputRpm = 1000.0f;
+		b.input.torque = 0.15f;
+		for (SoundWheel& w : b.input.wheels) { w.load = 5000.0f; w.rollingSpeed = 36.1f; w.roughness = 0.25f; w.saturation = 0.2f; }
+		b.run(1.5);
+		cruise[svj ? 1 : 0] = decibels(static_cast<double>(b.voice.pressure()));
+		b.input.engineRpm = 0.95f * (svj ? 8700.0f : 6800.0f);
+		b.input.filling = 1.0f;
+		b.input.boost = svj ? 0.0f : 1.0f;
+		b.input.torque = 0.8f;
+		b.run(1.5);
+		pull[svj ? 1 : 0] = decibels(static_cast<double>(b.voice.pressure()));
+		double peak = 0.0;
+		for (float v : b.out) peak = std::max(peak, static_cast<double>(std::abs(v)));
+		EXPECT(peak < 1.0 && std::isfinite(peak));
+	}
+	SHOW("at the ears: 130 km/h RS6 %.0f dB, SVJ %.0f dB; full load RS6 %.0f dB, SVJ %.0f dB", cruise[0], cruise[1], pull[0], pull[1]);
+	EXPECT(cruise[1] > cruise[0] + 4.0);
+	EXPECT(pull[1] > pull[0] + 8.0);
+	EXPECT(cruise[0] > 55.0 && cruise[0] < 82.0);
+	EXPECT(pull[1] < 112.0);
+}
+
+TEST("cost of the sound: one car stays a small share of one core")
+{
+	for (const VoicePlace place : {VoicePlace::Tail, VoicePlace::EngineBay, VoicePlace::RearAxle, VoicePlace::Cabin})
+	{
+		VoiceBench b(place, true);
+		b.input.engineRpm = 7500.0f;
+		b.input.filling = 1.0f;
+		b.input.speed = b.input.airSpeed = 60.0f;
+		for (SoundWheel& w : b.input.wheels) { w.load = 5000.0f; w.rollingSpeed = 60.0f; w.slideSpeed = 1.0f; w.saturation = 1.1f; }
+		b.run(0.3);
+		const auto start = std::chrono::steady_clock::now();
+		b.run(1.0);
+		const double share = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+		constexpr std::array<const char*, 5> kNames{"tail", "engine bay", "front axle", "rear axle", "cabin"};
+		SHOW("%s: %.1f %% of one core", kNames[static_cast<std::size_t>(place)], 100.0 * share);
+		EXPECT(share < 0.9);
 	}
 }

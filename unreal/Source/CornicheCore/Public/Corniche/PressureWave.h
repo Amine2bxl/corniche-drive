@@ -10,7 +10,9 @@ namespace corniche
 /** Quiet waves keep their shape. */
 struct CORNICHECORE_API QuietWave
 {
-	static constexpr unsigned kLine = 512, kMask = kLine - 1; // longest delay a pipe can hold
+	// One declaration each: MSVC refuses a second static member in the same one when the class is exported.
+	static constexpr unsigned kLine = 512; // longest delay a pipe can hold
+	static constexpr unsigned kMask = kLine - 1;
 	std::array<float, kLine> samples{};
 
 	void push(unsigned at, float value, float) { samples[at & kMask] = value; }
@@ -24,7 +26,8 @@ struct CORNICHECORE_API QuietWave
  */
 struct CORNICHECORE_API LoudWave
 {
-	static constexpr unsigned kLine = 512, kMask = kLine - 1;
+	static constexpr unsigned kLine = 512;
+	static constexpr unsigned kMask = kLine - 1;
 	struct Sample
 	{
 		unsigned index = 0;      // when it entered the pipe
