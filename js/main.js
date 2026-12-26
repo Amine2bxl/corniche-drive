@@ -12,6 +12,7 @@ import { SunLightShadow } from './sunshadow.js';
 import { Arms, loadArms } from './hands.js';
 import { LiveEnv } from './env.js';
 import { Intro } from './intro.js';
+import { Bench } from './bench.js';
 import { Drive, SPOTS } from './drive.js';
 import { WEATHER } from './wet.js';
 import { Input } from './input.js';
@@ -49,7 +50,7 @@ async function boot(hot) {
   const garage = app.garage = new Garage(kit); garage.group.position.copy(GP); garage.key.target.updateMatrixWorld(); scene.add(garage.group); garage.group.updateMatrixWorld(true); app.arms = new Arms(); app.arms.makeWatch(); app.arms.makeSleeves(); app.live = new LiveEnv(renderer, scene, sky.pmrem, sky); sky.dome.layers.enable(1); sun.layers.enable(1); garage.group.traverse((o) => { if (o.isMesh && o !== garage.floor) o.layers.enable(1); });
   ready(first); app.setPilot(app.pilot); app.setCar(first, true); app.mode = 'garage'; resize(); ui.loading(1, 'Moteur graphique');
   const light = sky.light(renderer, cubeRT.width); garage.setEnv(light.texture); envFor(light.texture, .74, 1.35, 1.1); if (!TEST) await linked(programs(scene)); /* the light of the sky in the size of the room's own reflections: the same programs */ bakeRoom(); light.dispose(); enterGarage();
-  link(app).catch((e) => console.warn('Desktop application not answering', e)); app.ready = true; ui.ready(); last = performance.now(); if (!TEST) requestAnimationFrame(loop);
+  link(app).catch((e) => console.warn('Desktop application not answering', e)); app.ready = true; app.readyAt = performance.now(); app.bench = new Bench(app); ui.ready(); last = performance.now(); if (!TEST) requestAnimationFrame(loop);
   progress.cb = null; stage(); app.all = app.monaco().then(rehearse).then(() => app.need(first === 'rs6' ? 'svj' : 'rs6')).then(() => { release(renderer); }); app.all.catch((e) => { console.error('The loading stopped', e); ui.toast('Chargement interrompu. Prendre la route réessaie.', 6000); });
 }
 /** Shader programs of a part of the scene, handed to the driver: compile() does not wait for them. They depend on the target they draw into, so it has to be the one of the frame. */
@@ -59,14 +60,14 @@ async function linked(set) { for (const p of set) { while (p.program && !p.isRea
 /** The same for a large part, one kind of mesh at a time. as: how to set the scene meanwhile, for a view other than the current one. */
 async function prepare(root, as = (f) => f()) { const seen = new Set(), list = [], out = new Set(); root.traverse((o) => { if (!(o.isMesh || o.isPoints || o.isLine)) return; const k = `${[].concat(o.material).map((m) => m?.id)}|${o.isInstancedMesh}|${o.isSkinnedMesh}|${o.receiveShadow}|${Object.keys(o.geometry.attributes)}`; if (!seen.has(k)) { seen.add(k); list.push(o); } }); for (const o of list) { for (const p of as(() => programs(o))) out.add(p); await breath(); } await linked(out); }
 app.cars = {}; const asked = {}, built = {};
-function ready(id) { if (app.cars[id]) return app.cars[id]; const c = new Car(id); splitMats(c); if (app.drive) c.cluster.route = app.drive.route; app.cars[id] = c; if (envNow) envFor(...envNow); return c; }
+function ready(id) { if (app.cars[id]) return app.cars[id]; const c = new Car(id); splitMats(c); if (app.drive) c.cluster.route(app.drive.track); app.cars[id] = c; if (envNow) envFor(...envNow); return c; }
 /** A car, read and built the first time it is asked for. */
 app.need = (id) => asked[id] ||= loadCar(id).then(async () => { await breath(); const c = ready(id); if (c !== app.car && !TEST) { c.apply(app.cfg[id]); await prepare(c.root); await onTheRoad(c); } return c; }).catch((e) => { delete asked[id]; throw e; });
 /** Monaco: read, built, lit, then shown through the haze if the player is already in the garage. */
 app.monaco = () => built.world ||= (async () => {
   audio.preload().catch((e) => console.warn('Sounds not loaded', e)); progress.cb = (k) => app.ui.coming(k * .7); const files = await fetchWorld(renderer); progress.cb = null; const w = await buildWorld(files, renderer, GP); app.ui.coming(.85);
   for (const x of worldPictures(w)) { renderer.initTexture(x); await breath(); } if (!TEST) { await upload(w.group); await prepare(w.group); } app.ui.coming(.95); await picture();
-  const drive = new Drive(Object.assign(app, { world: w })); for (const k in app.cars) app.cars[k].cluster.route = drive.route; drive.fx.cu.t.value = app.garage.conTex; app.live.mark(w.group, sky.dome, [sun]); app.live.mark(drive.group, sky.dome, [sun, drive.spot]); /* the same lights in every view, or three.js changes programs between the reflections and the road at each picture */
+  const drive = new Drive(Object.assign(app, { world: w })); for (const k in app.cars) app.cars[k].cluster.route(drive.track); drive.fx.cu.t.value = app.garage.conTex; app.live.mark(w.group, sky.dome, [sun]); app.live.mark(drive.group, sky.dome, [sun, drive.spot]); /* the same lights in every view, or three.js changes programs between the reflections and the road at each picture */
   const seen = app.ui.entered && !TEST; if (seen) sky.air(scene, 1); app.drive = drive; scene.add(w.group); lamps(); w.veg.update(camera.position, true); w.boats.userData.update(camera.position); bakeRoom(); envFor(app.roomEnv.texture, .74, 1.35, 1.1); mirDirty = true; app.ui.coming(1);
   return w;
 })().catch((e) => { built.world = null; throw e; });
@@ -175,7 +176,7 @@ export function frame(dt) {
   if (drv) { if (camera.view) { camera.clearViewOffset(); } if (!app.paused) { app.drive.update(dt, input); if (!app.drive.rig.frozen) dayStep(dt); if (app.drive.rig.cutNow) post.first = true; } } else garageCam(dt);
   if (app.blind) { app.ui.hud(dt); return; } // tests: run the car without drawing
   sun.intensity = sky.si * (drv ? 1 : .27); const p = camera.position; G.uCam.value.copy(p); sky.dome.position.copy(p); if (w) { w.sea.position.set(p.x, 0, p.z); w.sea.updateMatrix(); w.veg.update(p); if (drv) w.city.update(p); } if (sky.mist > 0) sky.air(scene, Math.max(0, sky.mist - real / 2.6)); auxT += real; const turn = auxT > 1 / 66; if (turn) { auxT = Math.min(auxT - 1 / 66, 1 / 66); aux++; } /* mirrors and reflections: one of them per picture, up to 66 times a second */ if (w && turn && (aux & 15) === 1) { w.boats.userData.update(p); w.lamps.userData.update(p); }
-  renderer.info.reset(); const car = app.car; car.root.updateMatrixWorld(true); G.uCarInv.value.copy(car.body.matrixWorld).invert();
+  renderer.info.reset(); const car = app.car; car.cluster.flush(renderer); car.root.updateMatrixWorld(true); G.uCarInv.value.copy(car.body.matrixWorld).invert();
   car.sideMode(drv && app.drive.rig.inside && Q.cube > 0, p); car.seat(0); if (turn && drv && app.drive.rig.inside && Q.cube && car.sides && !app.paused) sides(car, w);
   if (turn && drv && !app.paused) { const c = car.root.position; if (app.drive.rig.inside && (aux & 1)) { app.arms.root.visible = false; car.root.visible = false; app.live.mirror(car, w.terrain); car.root.visible = true; app.arms.root.visible = true; } else if (Q.cube || (aux & 7) === 0) { car.root.visible = false; const t = app.live.step(c.x, c.y + 1.0, c.z, w.terrain, false); car.root.visible = true; void t; } }
   w?.terrain.update(camera, drv ? 1 : .8);
@@ -191,7 +192,7 @@ let acc = 0, cnt = 0, covered = false; app.fps = 60;
 function loop(t) {
   requestAnimationFrame(loop); if (document.hidden || (covered && !app.ui.entered)) { last = t; pace.rest(); if (!document.hidden) { input.poll(.016, 0); app.ui.input(input, .016); } return; } covered = true; /* the opening screen hides the garage: after one picture the whole machine works on Monaco */ if (hz < screenHz * .9 && t - last < 1000 / hz - 500 / screenHz) return; /* slower than the screen on purpose: one picture out of so many */
   const dt = (t - last) / 1000; last = t; if (dt <= 0) return; acc += dt; cnt++; if (acc > .5) { app.fps = cnt / acc; acc = 0; cnt = 0; app.ui.rate(); if (!free && app.fps > screenHz * 1.08) setScreen(refresh(Array(9).fill(1000 / app.fps))); }
-  const on = app.auto !== false && !Q.fixed, a = performance.now(); if (on) clock.begin(); frame(Math.min(dt, .05)); if (!on) return; clock.end(); clock.read((ms) => pace.sample(ms));
+  const b = app.bench, on = app.auto !== false && !Q.fixed, a = performance.now(); if (on || b.on) clock.begin(); frame(Math.min(dt, .05)); if (b.on) { clock.end(); clock.read((ms) => b.sample(ms)); pace.rest(); b.tick(dt, performance.now() - a); return; } /* the definition does not move during a measure */ if (!on) return; clock.end(); clock.read((ms) => pace.sample(ms));
   if (pace.tick(dt, performance.now() - a)) { const k = load('pace', {}); k[paceKey] = pace.i; save('pace', k); resize(); }
 }
 app.frame = frame; app.resize = resize; app.G = G; app.GP = GP; app.goal = goal; app.camS = cam;

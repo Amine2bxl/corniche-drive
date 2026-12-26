@@ -61,7 +61,7 @@ export class Car {
       screen: null, engine: null, carpet: M.leather({ color: 0x1b1b1d, scale: 14 }), print: M.emitter('#f2f5f8', 0xd9dcdf), printr: M.emitter('#ff2214', 0xb01810), amb: M.emitter('#ff1a10', 0x050505), metalp: M.hard({ color: 0xa4a8ac, metal: 1, rough: .38 }), stitch: M.hard({ color: 0xa01010, rough: .7 }), perf: M.hard({ color: 0x8d9195, metal: .9, rough: .42 }), fg: M.hard({ color: 0x0a7a2a }), fw: M.hard({ color: 0xe8e8e8 }), fr: M.hard({ color: 0xb00c10 }),
     };
     m.head.userData.u.uAlc.value = 1; m.seat = M.leather({ scale: 7 }); m.dash = M.leather({ scale: 8 }); m.dash2 = M.leather({ scale: 8 }); m.panel = M.leather({ scale: 8 });
-    m.plastic.sheen = 0; m.perf.userData.u.uCarb.value = 5; for (const k of ['paint', 'roof', 'black', 'trimExt', 'matte', 'glass']) { m[k].side = THREE.DoubleSide; } void rs; return m;
+    m.plastic.sheen = 0; m.perf.userData.u.uCarb.value = 5; for (const k of ['paint', 'roof', 'black', 'trimExt', 'matte', 'glass']) { m[k].side = THREE.DoubleSide; } m.glass.forceSinglePass = true; /* or three.js prepares this material again twice per picture */ void rs; return m;
   }
   matFor(k, src) {
     const m = this.mats, [g, c] = k.split('|');
