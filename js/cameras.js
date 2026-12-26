@@ -2,7 +2,7 @@
 // The rig only reads the car. It never touches the driving inputs, so every view can be changed or turned while driving.
 import { THREE, clamp, lerp, damp, smooth, load, save } from './core.js';
 import { FreeCam } from './freecam.js';
-const V = THREE.Vector3, PI = Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const V = THREE.Vector3, PI = Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), UP = new V(0, 1, 0), TURN = new THREE.Quaternion();
 export const CAMS = [['cockpit', 'Cockpit'], ['chase', 'Poursuite'], ['hood', 'Capot'], ['front', 'Pare-chocs avant'], ['rear', 'Pare-chocs arrière'], ['orbit', 'Inspection'], ['cine', 'Cinéma'], ['free', 'Caméra libre']];
 const CYCLE = CAMS.map((c) => c[0]).filter((id) => id !== 'cine' && id !== 'free');
 /** How much of the body's jolts each mount passes on: the head moves on a neck, a bumper camera is bolted down, a chase camera trails behind. */
@@ -34,7 +34,7 @@ export class Rig {
   get shotName() { return this.shots[this.shot]?.id; }
   /** A written sequence instead of the endless one: plays its shots in order, then stays on the last. The player's own view is kept for afterwards. */
   play(list) { this.list = list; this.id = 'cine'; this.shot = -1; this.k = 0; this.zoom = 1; this.snap = true; this.m.yaw = this.m.pit = 0; }
-  use(id) { this.list = null; if (id === 'free') { if (this.id !== 'free') this.free.enter(); } else if (id !== 'cine') this.back = id; this.id = id; this.snap = true; this.m.yaw = this.m.pit = 0; this.shot = -1; this.zoom = 1; if (id !== 'free') save('cam', id); }
+  use(id) { const was = this.id; this.mix = this.last && id !== was && id !== 'cine' && id !== 'free' && was !== 'cine' && was !== 'free' ? { t: 0, kind: id === 'cockpit' ? 'in' : was === 'cockpit' ? 'out' : 'arc', from: this.last } : null; if (this.mix) this.last = null; this.list = null; if (id === 'free') { if (this.id !== 'free') this.free.enter(); } else if (id !== 'cine') this.back = id; this.id = id; this.snap = true; this.m.yaw = this.m.pit = 0; this.shot = -1; this.zoom = 1; if (id !== 'free') save('cam', id); }
   next() { this.use(this.id === 'cine' || this.id === 'free' ? this.back : CYCLE[(CYCLE.indexOf(this.id) + 1) % CYCLE.length]); }
   /** The car waits while the free camera looks around. */
   get frozen() { return this.id === 'free' && this.free.frozen; }
@@ -47,7 +47,7 @@ export class Rig {
     if (this.id !== 'orbit' && this.id !== 'cine' && m.idle > (sp > 2 ? 1.3 : 6)) { const r = Math.min(1, (m.idle - 1.3) * 2); m.yaw = damp(wrap(m.yaw), 0, 3.4 * r, dt); m.pit = damp(m.pit, 0, 3.4 * r, dt); }
   }
   update(dt, snap, inp) {
-    const D = this.d, v = D.v, c = D.car, cam = D.app.camera, s = c.spec, B = c.body.matrixWorld, sp = v.speed, S = this.set, R = RIG[c.type], F = D.app.post.fx, id = this.id, m = this.m, p = this.p, l = this.l; snap = snap || this.snap; this.snap = false; this.cutNow = snap; if (snap) { this.cor.set(0, 0, 0); this.gz = 0; }
+    const D = this.d, v = D.v, c = D.car, cam = D.app.camera, s = c.spec, B = c.body.matrixWorld, sp = v.speed, S = this.set, R = RIG[c.type], F = D.app.post.fx, id = this.id, m = this.m, p = this.p, l = this.l; if (snap) this.mix = null; snap = snap || this.snap; this.snap = false; this.cutNow = snap && this.mix?.kind !== 'arc'; if (snap) { this.cor.set(0, 0, 0); this.gz = 0; }
     this.look(dt, inp, sp); const z = inp?.zoom || 0, rear = inp?.lookBack, st = this.s; F.dof = 0; F.blur = lerp(.18, 1, smooth(12, 50, sp)); /* a film camera at 24 im/s would blur walking pace too; here the picture stays crisp in town and streaks at speed */ cam.near = .06; this.up.set(0, 1, 0); let fov = 60; if (z && /cockpit|hood|front|rear/.test(id)) this.option('fov', clamp(S.fov + z * .012, -22, 16)); this.gz = damp(this.gz || 0, clamp(v.gz, -1.4, 1.4), 3.6, dt);
     if (id === 'cockpit') {
       // the head leans with the car, looks into the bend, and is kept inside the cabin
@@ -68,12 +68,23 @@ export class Rig {
     }
     const E = FELT[id], J = D.feel; if (E && !snap) { const w = this.w.set(0, 0, 1).transformDirection(B); p.addScaledVector(w, J.z * E[0]); p.y += J.y * E[1]; if (id !== 'chase') { l.addScaledVector(w, J.z * E[0]); l.y += J.y * E[1]; } }
     cam.position.copy(p); cam.up.copy(this.up); cam.lookAt(l); if (E && !snap) cam.rotateX(-J.pitch * E[2]); this.shake = damp(this.shake, 0, 6, dt); const film = id === 'cine' || id === 'free', amp = id === 'free' ? 0 : (this.shake * .05 + smooth(35, 95, sp) * .0025 + v.rough * .004 * smooth(2, 15, sp)) * (film ? .25 : id === 'orbit' ? .15 : 1); if (amp > 1e-5) { const n = D.t * 38; cam.position.x += Math.sin(n) * amp * .5; cam.position.y += Math.sin(n * 1.31 + 2) * amp; cam.rotateZ(Math.sin(n * .77) * amp * .25); }
-    cam.fov = snap ? fov : damp(cam.fov, fov, film ? 14 : 6, dt); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    this.fv = snap || !this.fv ? fov : damp(this.fv, fov, film ? 14 : 6, dt); cam.fov = this.fv; if (this.mix) { F.blur = 0; this.blend(dt, cam); } this.last = this.pose(cam, this.last); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
   }
+  /** The lens in the frame of the car: metres from its centre and angles, heading taken away. */
+  pose(cam, out) { const D = this.d, o = out || { p: new V(), q: new THREE.Quaternion(), fov: 60 }; o.p.copy(cam.position).sub(D.car.root.position).applyAxisAngle(UP, -D.v.view.yaw); o.q.copy(TURN.setFromAxisAngle(UP, -D.v.view.yaw)).multiply(cam.quaternion); o.fov = cam.fov; return o; }
+  /** From one view to the next. Outside, the lens travels round the car. The cabin is not entered through the metal: the picture changes at once, then the lens settles. */
+  blend(dt, cam) {
+    const M = this.mix, D = this.d, T = M.kind === 'arc' ? .8 : .5; M.t += dt; if (M.t >= T) { this.mix = null; return; } const x = M.t / T, k = x * x * (3 - 2 * x), out = 1 - (1 - x) ** 3, a = M.from, b = M.to = this.pose(cam, M.to), yaw = D.v.view.yaw, o = D.car.root.position;
+    if (M.kind === 'in') { cam.fov = b.fov * lerp(.84, 1, out); return; }
+    if (M.kind === 'out') { if (this.id === 'chase' || this.id === 'orbit') { const r = Math.hypot(b.p.x, b.p.z), near = Math.max(3.1, r * .66); b.p.multiplyScalar(lerp(Math.min(1, near / r), 1, out)); cam.position.copy(b.p).applyAxisAngle(UP, yaw).add(o); this.fence(cam.position); } else cam.fov = b.fov * lerp(.84, 1, out); return; }
+    const a0 = Math.atan2(a.p.x, a.p.z), r0 = Math.hypot(a.p.x, a.p.z), a1 = Math.atan2(b.p.x, b.p.z), r1 = Math.hypot(b.p.x, b.p.z); if (M.da === undefined) { M.da = wrap(a1 - a0); if (Math.abs(M.da) > 2.6) { const P = D.v.P, room = (P.limR - P.lat > P.limL + P.lat ? -1 : 1) * (Math.sin(yaw) * P.tx + Math.cos(yaw) * P.tz > 0 ? 1 : -1); if (Math.sin(a0 + M.da / 2) * room < 0) M.da -= Math.sign(M.da) * PI * 2; } } else M.da += wrap(a1 - a0 - M.da); /* round the side that has room */
+    const mid = Math.sin(PI * k), an = a0 + M.da * k, r = lerp(r0, r1, k) + mid * Math.min(1.5, Math.abs(M.da) * .55), y = lerp(a.p.y, b.p.y, k) + mid * .3; cam.position.set(Math.sin(an) * r, y, Math.cos(an) * r).applyAxisAngle(UP, yaw).add(o); this.fence(cam.position); cam.quaternion.copy(a.q).slerp(b.q, k).premultiply(TURN.setFromAxisAngle(UP, yaw)); cam.fov = lerp(a.fov, b.fov, k);
+  }
+  /** Above the ground, inside the walls and the tunnel. */
+  fence(P) { const R = this.d.R, q = this.q; R.project(P.x, P.z, this.d.v.P.i, q); const lim = Math.max(.6, (q.lat < 0 ? q.limL : q.limR) - .32), a = Math.abs(q.lat); if (a > lim && a < 30) { const k = (a - lim) * Math.sign(q.lat); P.x += q.tz * k; P.z -= q.tx * k; } P.y = Math.max(P.y, R.yAt(q.i, q.f) + .24); if (q.tun) P.y = Math.min(P.y, q.y + 3.9); }
   /** Keep the lens above the ground, inside the road corridor and the tunnel, and out of the car. A push is immediate, its release is smooth. */
   keep(p, dt, snap) {
-    const D = this.d, R = D.R, v = D.v, q = this.q, c = this.w.set(0, 0, 0), x = p.x, y = p.y, z = p.z; const hold = (P) => { R.project(P.x, P.z, v.P.i, q); const lim = Math.max(.6, (q.lat < 0 ? q.limL : q.limR) - .32), a = Math.abs(q.lat); if (a > lim && a < 30) { const k = (a - lim) * Math.sign(q.lat); P.x += q.tz * k; P.z -= q.tx * k; } P.y = Math.max(P.y, R.yAt(q.i, q.f) + .24); if (q.tun) P.y = Math.min(P.y, q.y + 3.9); };
-    hold(p); c.set(p.x - x, p.y - y, p.z - z); if (!snap && c.lengthSq() < this.cor.lengthSq()) this.cor.lerp(c, 1 - Math.exp(-4.5 * dt)); else this.cor.copy(c); p.set(x + this.cor.x, y + this.cor.y, z + this.cor.z); hold(p);
+    const D = this.d, v = D.v, c = this.w.set(0, 0, 0), x = p.x, y = p.y, z = p.z; this.fence(p); c.set(p.x - x, p.y - y, p.z - z); if (!snap && c.lengthSq() < this.cor.lengthSq()) this.cor.lerp(c, 1 - Math.exp(-4.5 * dt)); else this.cor.copy(c); p.set(x + this.cor.x, y + this.cor.y, z + this.cor.z); this.fence(p);
     // inside the bodywork: rise above the roof instead
     const s = D.car.spec, sn = Math.sin(v.view.yaw), cs = Math.cos(v.view.yaw), dx = p.x - D.car.root.position.x, dz = p.z - D.car.root.position.z, lx = Math.abs(dx * cs - dz * sn), lz = Math.abs(dx * sn + dz * cs), e = Math.max(lx - s.wid / 2, lz - s.len / 2), top = D.car.root.position.y + s.hgt + .28; if (e < .30 && p.y < top) p.y = lerp(top, p.y, smooth(-.05, .30, e));
   }
