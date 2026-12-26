@@ -15,10 +15,11 @@ Site statique : le déploiement ne fait que lister les fichiers (`tools/files.mj
     node tests/smoke.mjs low drive svj
     node tests/smoke.mjs low sky rs6
     node tests/play.mjs svj keyboard
+    node tests/weather.mjs svj
     node tests/film.mjs rs6
     node tests/start.mjs leave
 
-`play.mjs` accepte `rs6` ou `svj`, puis `keyboard`, `pad`, `camera`, `audio`, `simple`, `raw` ou `around`. `film.mjs` joue la sortie du garage jusqu'à la prise du volant. `start.mjs` suit le démarrage réel en deux temps : `leave` part avant l'arrivée de Monaco, `swap` change de voiture tôt, `lost` coupe le réseau.
+`play.mjs` accepte `rs6` ou `svj`, puis `keyboard`, `pad`, `camera`, `audio`, `simple`, `raw` ou `around`. `weather.mjs` contrôle la météo, les essuie-glaces et la montre. `film.mjs` joue la sortie du garage jusqu'à la prise du volant. `start.mjs` suit le démarrage réel en deux temps : `leave` part avant l'arrivée de Monaco, `swap` change de voiture tôt, `lost` coupe le réseau.
 
 Après un changement de fichier dans `assets/`, lancer `node tools/manifest.mjs`. Après un nouveau module, `node tools/preload.mjs`. Un test signale l'oubli.
 
@@ -27,6 +28,7 @@ La première commande vérifie le code, les modèles, les commandes et la physiq
 ## Documentation
 
 - [Audit](docs/AUDIT.md)
+- [Photoréalisme : limites et suite](docs/PHOTOREALISME.md)
 - [Feuille de route](docs/ROADMAP.md)
 - [Conduite, son et sources](docs/CONDUITE.md)
 - [Rendu, effets et limites](docs/RENDU.md)
