@@ -2,9 +2,8 @@
 // smooth value in between, never a snapshot repeated or skipped. One writer thread, one reader thread, no lock: a ring that the reader empties each frame.
 #pragma once
 
+#include "Corniche/SnapshotQueue.h"
 #include "Corniche/Vehicle.h"
-
-#include <atomic>
 
 namespace corniche
 {
@@ -28,20 +27,18 @@ struct VisualState
 class CORNICHECORE_API PoseHistory
 {
 public:
-	/** Snapshots on their way between the threads: half a second at 120 Hz. */
-	static constexpr unsigned kInFlight = 64;
 	/** Snapshots kept by the reader. */
 	static constexpr unsigned kKept = 16;
 
 	/** Reader thread, while no physics is running. */
 	void clear();
 	/** Physics thread. Times must increase. When the reader has been away too long the snapshot is dropped and counted. */
-	void push(const VisualState& state);
+	void push(const VisualState& state) { ring.push(state); }
 	/** Reader thread. Returns false until two snapshots exist. Beyond the newest snapshot the state is carried on for at most `maxAhead` seconds. */
 	bool sample(Real time, VisualState& out, Real maxAhead = 0.02);
 	/** Reader thread. Time of the newest snapshot received so far, -1 when there is none. */
 	Real newestTime();
-	unsigned dropped() const { return lost.load(std::memory_order_relaxed); }
+	unsigned dropped() const { return ring.dropped(); }
 
 	/** Snapshot of a car. */
 	static VisualState capture(Real time, const ChassisState& body, const Telemetry& car, const VehicleSpec& spec);
@@ -50,10 +47,7 @@ private:
 	void drain();
 	const VisualState& back(unsigned age) const { return kept[(count - 1 - age) % kKept]; }
 
-	std::array<VisualState, kInFlight> ring;
-	std::atomic<unsigned> head{0};   // next slot to write, owned by the writer
-	std::atomic<unsigned> tail{0};   // next slot to read, owned by the reader
-	std::atomic<unsigned> lost{0};
+	SnapshotQueue<VisualState, 64> ring; // on their way between the threads: half a second at 120 Hz
 	std::array<VisualState, kKept> kept; // reader only
 	unsigned count = 0;
 };

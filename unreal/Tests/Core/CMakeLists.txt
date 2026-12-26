@@ -21,7 +21,7 @@ target_include_directories(CornicheCore PUBLIC ${CORE}/Public)
 option(CORNICHE_SANITIZE "Address and undefined behaviour sanitizers" OFF)
 if(MSVC)
 	target_compile_options(CornicheCore PUBLIC /W4 /WX /permissive- /EHs-c- /GR-)
-	target_compile_definitions(CornicheCore PUBLIC _HAS_EXCEPTIONS=0)
+	target_compile_definitions(CornicheCore PUBLIC _HAS_EXCEPTIONS=0 _CRT_SECURE_NO_WARNINGS)
 else()
 	# The same restrictions as Unreal: no exceptions, no run-time type information, no shadowed names.
 	target_compile_options(CornicheCore PUBLIC -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror -fno-exceptions -fno-rtti)

@@ -68,6 +68,7 @@ struct Telemetry
 	Vec3 acceleration{};             // m/s² in car axes, what an accelerometer feels minus gravity at rest
 	Real yawRate = 0.0;
 	Real engineRpm = 0.0, engineTorque = 0.0, engineLoad = 0.0, boost = 0.0;
+	Real filling = 0.0;              // share of the full cylinder filling, whether or not the fuel burns
 	Real shaftTorque = 0.0, clutchTorque = 0.0;
 	int gear = 0, targetGear = 0;
 	bool shifting = false, limiter = false, fuelCut = false;

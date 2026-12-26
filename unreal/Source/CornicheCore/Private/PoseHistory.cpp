@@ -4,24 +4,13 @@ namespace corniche
 {
 void PoseHistory::clear()
 {
-	tail.store(head.load(std::memory_order_acquire), std::memory_order_release);
+	ring.clear();
 	count = 0;
-}
-
-void PoseHistory::push(const VisualState& state)
-{
-	const unsigned h = head.load(std::memory_order_relaxed);
-	if (h - tail.load(std::memory_order_acquire) >= kInFlight) { lost.fetch_add(1, std::memory_order_relaxed); return; }
-	ring[h % kInFlight] = state;
-	head.store(h + 1, std::memory_order_release);
 }
 
 void PoseHistory::drain()
 {
-	unsigned t = tail.load(std::memory_order_relaxed);
-	const unsigned h = head.load(std::memory_order_acquire);
-	for (; t != h; ++t) kept[count++ % kKept] = ring[t % kInFlight];
-	tail.store(t, std::memory_order_release);
+	ring.drain([this](const VisualState& state) { kept[count++ % kKept] = state; });
 }
 
 Real PoseHistory::newestTime()

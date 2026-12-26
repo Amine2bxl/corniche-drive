@@ -480,6 +480,7 @@ void Vehicle::substep(ChassisState& body, const Controls& controls, const std::a
 	out.engineRpm = drive.engineRpm();
 	out.engineTorque = train.engineTorque;
 	out.engineLoad = train.indicatedLoad;
+	out.filling = train.charge;
 	out.boost = train.boost;
 	out.shaftTorque = train.shaftTorque;
 	out.clutchTorque = train.clutchTorque;

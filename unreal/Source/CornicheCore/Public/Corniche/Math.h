@@ -8,7 +8,10 @@
 #include <cstddef>
 #include <initializer_list>
 
-#ifndef CORNICHECORE_API
+#ifdef CORNICHECORE_API
+// Unreal defines the macro as DLLEXPORT or DLLIMPORT, and those in this header.
+#include "HAL/Platform.h"
+#else
 #define CORNICHECORE_API
 #endif
 
