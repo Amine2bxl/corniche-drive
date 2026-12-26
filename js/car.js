@@ -7,6 +7,7 @@ import { Wipers } from './wet.js';
 import { Kit, TRACK, loadKit, relievo } from './kit.js';
 import { Plate } from './plates.js';
 import { Leds } from './leds.js';
+import { Roof } from './roof.js';
 
 export const SPEC = {
   rs6: { f: { x: .975, y: .369, z: 1.575, R: .300, T: .369, W: .285 }, r: { x: .975, y: .369, z: -1.352, R: .300, T: .369, W: .285 }, disc: .212, discX: .905,
@@ -47,7 +48,7 @@ export class Car {
     for (const w of this.wheels) { const c = new THREE.Mesh(new THREE.CylinderGeometry(w.a.T * .96, w.a.T * .96, w.a.W * .74, 28).rotateZ(Math.PI / 2), sm); c.position.x = (w.left ? -1 : 1) * w.a.W * .57; /* well inside the tyre: any closer and the sidewall shadows itself in a ragged ring */ c.castShadow = true; c.name = 'shadowproxy'; c.customDepthMaterial = dm; w.steer.add(c); }
     if (type === 'rs6') this.mats.li.userData.u.uSpan.value.set(.5, .95); this.cluster = new Cluster(type); this.applyScreens();
     this.mirrorSetup(); this.sideSetup(); this.wipers = new Wipers(this);
-    this.leds = new Leds(this); this.kit = new Kit(type, this.mats.trimExt); this.body.add(this.kit.root); this.plates = [new Plate('front', this.mats.plate), new Plate('rear', this.mats.plateR)]; for (const p of this.plates) this.body.add(p.root); for (const k of ['plateF|plate', 'plateR|plate']) for (const o of this.parts[k] || []) o.visible = false;
+    this.leds = new Leds(this); this.roof = new Roof(this); this.kit = new Kit(type, this.mats.trimExt); this.body.add(this.kit.root); this.plates = [new Plate('front', this.mats.plate), new Plate('rear', this.mats.plateR)]; for (const p of this.plates) this.body.add(p.root); for (const k of ['plateF|plate', 'plateR|plate']) for (const o of this.parts[k] || []) o.visible = false;
     for (const p of this.plates) p.mats.forEach((m, i) => { this.mats[`plate${p.where}${i}`] = m; }); if (this.kit.core) this.mats.core = this.kit.core;
   }
   makeMats() {
@@ -56,7 +57,7 @@ export class Car {
       paint: M.paint(), roof: M.paint(), hoodc: M.paint(), trimExt: M.hard({ rough: .14, cc: 1 }), black: M.hard({ color: 0x070708, rough: .16, cc: 1 }), matte: M.hard({ color: 0x161617, rough: .62 }), grille: M.hard({ color: 0x08080a, rough: .3, metal: .3 }),
       badge: M.hard({ color: 0x0c0c0d, rough: .18, metal: .8 }), crest: M.hard({ color: 0xd0a24a, rough: .24, metal: 1 }), icrest: M.hard({ color: 0xd0a24a, rough: .3, metal: 1 }), ibadge: M.hard({ color: 0x0b0b0c, rough: .22, cc: 1 }), red: M.hard({ color: 0x9a0a0c, rough: .25, cc: 1 }), chrome: M.hard({ color: 0x9fa2a6, metal: 1, rough: .1 }), mirror: M.hard({ color: 0xdfe3e6, metal: 1, rough: .02 }), mcap: M.paint(),
       rails: M.hard({ color: 0x0a0a0b, rough: .22, cc: 1 }), exh: M.hard({ metal: 1, rough: .2 }), plate: new THREE.MeshStandardMaterial({ roughness: .45 }), plateR: new THREE.MeshStandardMaterial({ roughness: .45 }),
-      glass: M.glass({ opacity: .3, rain: 1 }), glassR: M.glass({ opacity: .6, rain: 1 }), lens: M.glass({ opacity: .08 }), lensR: M.glass({ color: 0x3a0204, opacity: .55 }),
+      glass: M.glass({ opacity: .3, rain: 1 }), glassR: M.glass({ opacity: .6, rain: 1 }), glassP: M.glass({ opacity: .5, rain: 1 }), lens: M.glass({ opacity: .08 }), lensR: M.glass({ color: 0x3a0204, opacity: .55 }),
       lf: M.emitter('#e8f1ff', 0x9aa0a6), lr: M.emitter('#ff1206', 0x3a0406), lb: M.emitter('#ff1a08', 0x3a0406), li: M.indicator(), lv: M.emitter('#f4f6ff', 0x88888c), lg: M.emitter('#e8f1ff', 0x9aa0a6), refl: M.hard({ color: 0x5a0508, rough: .2, cc: 1 }),
       cal: M.hard({ rough: .28, cc: 1 }), calm: M.hard({ color: 0x8e9296, metal: 1, rough: .35 }), rimMain: M.hard({ metal: .5, rough: .2 }), rimAcc: M.hard({ metal: .5, rough: .2 }), rimCap: M.hard({ color: 0x0a0a0b, rough: .25, cc: 1 }), bolt: M.hard({ color: 0x9a9da1, metal: 1, rough: .28 }), logo: M.hard({ color: 0xc8cacc, metal: 1, rough: .2 }), tire: M.rubber(),
       letter: new THREE.MeshStandardMaterial({ alphaMap: TX.tyre, transparent: true, roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }),
@@ -65,7 +66,7 @@ export class Car {
       screen: null, engine: null, carpet: M.leather({ color: 0x1b1b1d, scale: 14 }), print: M.emitter('#f2f5f8', 0xd9dcdf), printr: M.emitter('#ff2214', 0xb01810), amb: M.emitter('#ff1a10', 0x050505), metalp: M.hard({ color: 0xa4a8ac, metal: 1, rough: .38 }), stitch: M.hard({ color: 0xa01010, rough: .7 }), perf: M.hard({ color: 0x8d9195, metal: .9, rough: .42 }), fg: M.hard({ color: 0x0a7a2a }), fw: M.hard({ color: 0xe8e8e8 }), fr: M.hard({ color: 0xb00c10 }),
     };
     m.head.userData.u.uAlc.value = 1; m.seat = M.leather({ scale: 7 }); m.dash = M.leather({ scale: 8 }); m.dash2 = M.leather({ scale: 8 }); m.panel = M.leather({ scale: 8 });
-    m.plastic.sheen = 0; m.perf.userData.u.uCarb.value = 5; for (const k of ['paint', 'roof', 'black', 'trimExt', 'matte', 'glass']) { m[k].side = THREE.DoubleSide; } m.glass.forceSinglePass = true; /* or three.js prepares this material again twice per picture */ void rs; return m;
+    m.plastic.sheen = 0; m.perf.userData.u.uCarb.value = 5; for (const k of ['paint', 'roof', 'black', 'trimExt', 'matte', 'glass']) { m[k].side = THREE.DoubleSide; } m.glassP.side = THREE.DoubleSide; m.glass.forceSinglePass = m.glassP.forceSinglePass = true; /* or three.js prepares this material again twice per picture */ void rs; return m;
   }
   matFor(k, src) {
     const m = this.mats, [g, c] = k.split('|');
@@ -137,7 +138,7 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
   apply(cfg) {
     this.cfg = cfg; const m = this.mats, P = byId(PAINTS[this.type], cfg.paint), hex = cfg.custom || P.c, fin = cfg.finish || P.f, c2 = cfg.custom ? null : P.c2;
     M.setPaint(m.paint, hex, fin, c2); const lay = (mat, v) => v === 'carbone' ? M.setPaint(mat, 'carbon', fin) : v === 'forge' ? M.setPaint(mat, 'forged', fin) : v === 'noir' ? M.setPaint(mat, '#060607', 'uni') : M.setPaint(mat, hex, fin, c2);
-    lay(m.roof, cfg.pack === 's63' ? 'carbone' : cfg.roof); lay(m.hoodc, cfg.pack === 's63' ? 'carbone' : 'body'); lay(m.mcap, cfg.mirrors);
+    lay(m.roof, cfg.pack === 's63' ? 'carbone' : cfg.roof); lay(m.hoodc, cfg.pack === 's63' ? 'carbone' : 'body'); lay(m.mcap, cfg.mirrors); this.roof.set(cfg.roof);
     M.setHard(m.trimExt, byId(TRIM_EXT, cfg.trimExt), hex); if (cfg.trimExt === 'body') { m.trimExt.metalness = m.paint.metalness; m.trimExt.roughness = m.paint.roughness; m.trimExt.clearcoat = m.paint.clearcoat; m.trimExt.clearcoatRoughness = m.paint.clearcoatRoughness; }
     M.setHard(m.badge, cfg.badge === 'chrome' ? { c: '#b9bcc0', m: 1, r: .12 } : { c: '#0b0b0c', m: .4, r: .2 }, hex);
     M.setHard(m.rimMain, byId(RIM_COL, cfg.rimMain), hex); M.setHard(m.rimAcc, byId(RIM_COL, cfg.rimAcc), hex); if (cfg.rim === 'bbs' && cfg.rimAcc === cfg.rimMain) M.setHard(m.rimAcc, byId(RIM_COL, 'poli'), hex);
@@ -191,7 +192,7 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
   }
   /** Inside, the glass shows the rendered rear view. From outside it reflects the surroundings like the rest of the body. */
   /** Panes seen from the seat or from outside. */
-  seat(on) { for (const k of ['glass', 'glassR']) this.mats[k].userData.u.uSeat.value = on ? 1 : 0; }
+  seat(on) { for (const k of ['glass', 'glassR', 'glassP']) this.mats[k].userData.u.uSeat.value = on ? 1 : 0; }
   sideMode(inside, cam) { const m = this.sideMesh; if (!m) return; const mat = inside ? this.sideMat : m.userData.plain; if (m.material !== mat) m.material = mat; if (inside) this.sideMat.uniforms.uEye.value.copy(cam).applyMatrix4((this._bi ||= new THREE.Matrix4()).copy(this.body.matrixWorld).invert()); }
   updateLights(night) {
     const l = this.lights, m = this.mats, k = lerp(1, .55, night); m.lf.emissiveIntensity = (l.drl * 5 + l.low * 12 + (l.high || 0) * 14) * k; m.lg.emissiveIntensity = l.low * 6 * k; m.lr.emissiveIntensity = (l.low * 1.6 + l.brake * 8) * k; m.lb.emissiveIntensity = l.brake * 12 * k; m.li.emissiveIntensity = Math.max(l.left, l.right) * 9 * k; m.li.userData.u.uSide.value.set(l.left, l.right); m.li.userData.u.uSweep.value = this.type === 'rs6' ? l.sweep ?? 1 : 1; m.lv.emissiveIntensity = l.rev * 6 * k;

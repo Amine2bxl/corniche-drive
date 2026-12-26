@@ -1,0 +1,41 @@
+// RS6 roof. The model has its roof in one piece with the sides: the sheet is cut out so that it can have its own finish, and pierced for the panoramic glass, lining included.
+import { THREE } from './core.js';
+const SKIN = { x: .585, y: 1.25, z0: -1.62, z1: .45 }, HOLE = { x: .44, y: 1.2, z0: -1.08, z1: .12 }, PANE = { x: .50, z0: -1.14, z1: .18 }, BAR = [-.45, -.38];
+/** Cuts a triangle mesh with a box (|x| < x, y > y, z0 < z < z1), exactly along its faces. pos and nor: flat arrays; at(i): the same corner in car space. Returns the kept index list and the vertices of the pieces on both sides. */
+export function cut(pos, nor, index, M, box) {
+  const n = pos.length / 3, C = new Float32Array(pos.length), keep = [], out = { p: [], n: [] }, ins = { p: [], n: [] }; for (let i = 0; i < n; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; for (let k = 0; k < 3; k++) C[i * 3 + k] = M[k] * x + M[4 + k] * y + M[8 + k] * z + M[12 + k]; }
+  const F = [(v) => box.x - v[6], (v) => box.x + v[6], (v) => v[7] - box.y, (v) => v[8] - box.z0, (v) => box.z1 - v[8]], corner = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], C[i * 3], C[i * 3 + 1], C[i * 3 + 2]];
+  const emit = (P, T) => { for (let i = 1; i < P.length - 1; i++) for (const v of [P[0], P[i], P[i + 1]]) { T.p.push(v[0], v[1], v[2]); const l = Math.hypot(v[3], v[4], v[5]) || 1; T.n.push(v[3] / l, v[4] / l, v[5] / l); } };
+  for (let t = 0; t < index.length; t += 3) {
+    const tri = [corner(index[t]), corner(index[t + 1]), corner(index[t + 2])]; if (F.some((f) => tri.every((v) => f(v) <= 0))) { keep.push(index[t], index[t + 1], index[t + 2]); continue; }
+    let P = tri; for (const f of F) { const A = [], B = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], da = f(a), db = f(b); (da > 0 ? A : B).push(a); if ((da > 0) !== (db > 0)) { const k = da / (da - db), m = a.map((x, j) => x + (b[j] - x) * k); A.push(m); B.push(m); } } if (B.length > 2) emit(B, out); P = A; if (P.length < 3) break; } if (P.length > 2) emit(P, ins);
+  }
+  return { keep, out, ins };
+}
+const flat = (a) => { const r = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { r[i * 3] = a.getX(i); r[i * 3 + 1] = a.getY(i); r[i * 3 + 2] = a.getZ(i); } return r; };
+const geo = (p, n, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p instanceof Float32Array ? p : new Float32Array(p), 3)); if (n) g.setAttribute('normal', new THREE.BufferAttribute(n instanceof Float32Array ? n : new Float32Array(n), 3)); if (idx) g.setIndex(idx); else if (!n) g.computeVertexNormals(); return g; };
+const pierce = (g, m, box) => { m.updateMatrix(); const p = flat(g.attributes.position), n = flat(g.attributes.normal), ix = g.index ? g.index.array : Uint32Array.from({ length: p.length / 3 }, (_, i) => i), c = cut(p, n, ix, m.matrix.elements, box), k = p.length / 3, P = new Float32Array(p.length + c.out.p.length), N = new Float32Array(P.length); P.set(p); P.set(c.out.p, p.length); N.set(n); N.set(c.out.n, n.length); for (let i = 0; i < c.out.p.length / 3; i++) c.keep.push(k + i); return { rest: geo(P, N, c.keep), piece: geo(c.ins.p, c.ins.n) }; };
+/** Height of a surface under a point, seen from above. */
+function height(g, m) { const p = flat(g.attributes.position), e = m.matrix.elements, v = []; for (let i = 0; i < p.length; i += 3) v.push([0, 1, 2].map((k) => e[k] * p[i] + e[4 + k] * p[i + 1] + e[8 + k] * p[i + 2] + e[12 + k])); return (x, z) => { let y = null; for (let i = 0; i < v.length; i += 3) { const [a, b, c] = [v[i], v[i + 1], v[i + 2]], d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); if (Math.abs(d) < 1e-12) continue; const u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d, w = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d; if (u < -1e-4 || w < -1e-4 || u + w > 1.0001) continue; const h = a[1] + u * (b[1] - a[1]) + w * (c[1] - a[1]); if (y === null || h > y) y = h; } return y; }; }
+export class Roof {
+  constructor(car) { this.car = car; this.sheet = (car.parts['body|paint'] || [])[0]; this.lining = car.parts['int|headliner'] || []; this.on = 'body'; }
+  /** kind: 'body', 'pano' or a finish. The cutting is done the first time it is needed. */
+  set(kind) {
+    if (this.car.type !== 'rs6' || !this.sheet || kind === this.on) return; const c = this.car, m = c.mats, add = (g, mat, name) => { const o = new THREE.Mesh(g, mat); o.name = name; o.receiveShadow = true; c.body.add(o); return o; }; this.on = kind;
+    if (kind !== 'body' && !this.skin) { const s = this.sheet; this.whole = s.geometry; const a = pierce(s.geometry, s, SKIN); this.rest = a.rest; this.full = a.piece; this.skin = add(a.piece, m.roof, 'roof|skin'); for (const k of ['position', 'quaternion', 'scale']) this.skin[k].copy(s[k]); this.skin.layers.enable(2); }
+    if (kind === 'pano' && !this.pane) this.glaze(add);
+    const p = kind === 'pano'; if (this.skin) { this.skin.visible = kind !== 'body'; this.sheet.geometry = kind === 'body' ? this.whole : this.rest; this.skin.geometry = p ? this.open : this.full; } if (this.pane) { for (const o of [this.pane, this.edge, this.frame]) o.visible = p; this.lining.forEach((o, i) => { o.geometry = p ? this.cutLining[i] : this.oldLining[i]; }); }
+  }
+  glaze(add) {
+    const m = this.car.mats, s = this.skin, H = height(this.full, (s.updateMatrix(), s)); this.open = pierce(this.full, s, HOLE).rest; this.oldLining = this.lining.map((o) => o.geometry); const L = [], cuts = this.lining.map((o) => { const r = pierce(o.geometry, o, HOLE); if (r.piece.attributes.position.count) L.push(height(r.piece, o)); return r.rest; }); this.cutLining = cuts;
+    const top = (x, z) => H(x, z) ?? 1.43, low = (x, z) => { let y = null; for (const f of L) { const h = f(x * .985, Math.min(HOLE.z1 - .008, Math.max(HOLE.z0 + .008, z))); if (h !== null && (y === null || h < y)) y = h; } return Math.min(y ?? 9, top(x, z) - .012); };
+    const line = (a, b, st) => { const n = Math.max(1, Math.round((b - a) / st)); return Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n); }, X = [...line(-PANE.x, -HOLE.x, .06), ...line(-HOLE.x, HOLE.x, .08).slice(1), PANE.x], Z = [PANE.z0, ...line(HOLE.z0, BAR[0], .08), ...line(BAR[1], HOLE.z1, .08), PANE.z1], P = [], glass = [], black = []; for (const z of Z) for (const x of X) P.push(x, top(x, z) + .0022, z);
+    for (let j = 0; j < Z.length - 1; j++) for (let i = 0; i < X.length - 1; i++) { const a = j * X.length + i, b = a + 1, c = a + X.length, d = c + 1, edge = i === 0 || i === X.length - 2 || j === 0 || j === Z.length - 2 || Z[j] === BAR[0]; (edge ? black : glass).push(a, c, b, b, c, d); }
+    const g = geo(P, null, [...glass, ...black]); g.computeVertexNormals(); const part = (ix) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', g.attributes.position); q.setAttribute('normal', g.attributes.normal); q.setIndex(ix); return q; };
+    this.pane = add(part(glass), m.glassP, 'roof|glass'); this.pane.renderOrder = 5; this.edge = add(part(black), m.black, 'roof|edge'); for (const o of [this.pane, this.edge]) o.layers.enable(2);
+    // seen from the seats: the thickness of the roof all round, a narrow frame, the bar between the two panes
+    const T = [], quad = (a, b, c, d) => T.push(...a, ...b, ...c, ...a, ...c, ...d, ...a, ...c, ...b, ...a, ...d, ...c), side = (pts, ox, oz) => { for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], y0 = low(x0, z0) - .007, y1 = low(x1, z1) - .007; quad([x0, top(x0, z0), z0], [x1, top(x1, z1), z1], [x1, y1, z1], [x0, y0, z0]); quad([x0, y0, z0], [x1, y1, z1], [x1 + ox, y1 + .003, z1 + oz], [x0 + ox, y0 + .003, z0 + oz]); } };
+    const zs = line(HOLE.z0, HOLE.z1, .06), xs = line(-HOLE.x, HOLE.x, .08); side(zs.map((z) => [-HOLE.x, z]), -.022, 0); side(zs.map((z) => [HOLE.x, z]), .022, 0); side(xs.map((x) => [x, HOLE.z0]), 0, -.022); side(xs.map((x) => [x, HOLE.z1]), 0, .022); side(xs.map((x) => [x, BAR[0]]), 0, BAR[1] - BAR[0]); side(xs.map((x) => [x, BAR[1]]), 0, BAR[0] - BAR[1]);
+    this.frame = add(geo(T), m.gloss, 'int|roofframe');
+  }
+}

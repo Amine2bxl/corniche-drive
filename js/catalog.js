@@ -87,7 +87,7 @@ for (const k in DEFAULT) Object.assign(DEFAULT[k], { kit: 'pack', duo: 'plein', 
 /** Ready-made cars. */
 const NOIR = { custom: null, finish: 'mat', roof: 'body', mirrors: 'carbone', trimExt: 'forge', kit: 'large', rimMain: 'noirmat', rimAcc: 'noir', caliper: 'noir', tire: 'off', badge: 'noir', exh: 'noir', drl: 'blanc', leather: 'hermes', accent: 'hermes', duo: 'haut', stitch: 'creme', wheel: 'noir', trim: 'forge', belts: 'noir', ambient: 'orange', plateStyle: 'ae', plateLook: 'blanc' };
 export const READY = {
-  rs6: [{ id: 'noir', n: 'Noir mat, cuir Hermès', c: { ...NOIR, paint: 'sebmat', rim: 'rs7', seat: 'nid', tint: 'fonce', height: 1.5, plate: '606', plateCode: 'R', plateF: 'decale' } }, { id: 'usine', n: 'Sortie d’usine', c: {} }],
+  rs6: [{ id: 'noir', n: 'Noir mat, cuir Hermès', c: { ...NOIR, paint: 'sebmat', rim: 'rs7', seat: 'nid', tint: 'fonce', height: 1.5, roof: 'pano', plate: '606', plateCode: 'R', plateF: 'decale' } }, { id: 'usine', n: 'Sortie d’usine', c: {} }],
   svj: [{ id: 'noir', n: 'Noir mat, cuir Hermès', c: { ...NOIR, paint: 'nemesis', rim: 'leirion', seat: 'losange', tint: 'usine', height: .5, plate: '63', plateCode: 'S', plateR: 'bas', plateFmtR: 'court' } }, { id: 'usine', n: 'Sortie d’usine', c: {} }],
 };
 export const byId = (l, id) => l.find((x) => x.id === id) || l[0];
