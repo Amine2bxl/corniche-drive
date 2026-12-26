@@ -214,7 +214,8 @@ namespace
 {
 struct VoiceBench
 {
-	CarVoice voice;
+	std::unique_ptr<CarVoice> own = std::make_unique<CarVoice>(); // too large for the stack
+	CarVoice& voice = *own;
 	SoundInput input;
 	double time = 0.0;
 	std::vector<float> out;
@@ -273,7 +274,8 @@ TEST("tyres: silent at rest, louder with speed, squeal only when they slide on a
 TEST("passing car: the pitch follows the speed towards the listener")
 {
 	// A note emitted by a car that comes and goes at 50 m/s, 6 m from the listener.
-	SoundPath path;
+	const auto own = std::make_unique<SoundPath>();
+	SoundPath& path = *own;
 	path.setup(kRate);
 	std::vector<float> before, after;
 	float turn = 0.0f;

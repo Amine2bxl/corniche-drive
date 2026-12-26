@@ -1,6 +1,7 @@
 #include "Corniche/EngineSound.h"
 
 #include <initializer_list>
+#include <memory>
 
 namespace corniche
 {
@@ -124,7 +125,9 @@ void EngineSound::tune(PipeShape& pipe, float speed) const
 
 void EngineSound::setup(const EngineLayout& layout, float sampleRate, unsigned wantedParts, unsigned seed)
 {
-	*this = EngineSound{};
+	// Starts afresh in place: half a megabyte does not belong on the stack of whichever thread calls.
+	std::destroy_at(this);
+	std::construct_at(this);
 	spec = layout;
 	parts = wantedParts;
 	hostRate = sampleRate;
