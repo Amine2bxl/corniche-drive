@@ -25,7 +25,7 @@ export function setQuality(id) { if (!QUALITY[id]) id = 'high'; Object.assign(Q,
 
 // Uniform objects shared by every patched material.
 export const G = {
-  uTime: { value: 0 }, uWet: { value: 0 }, uNight: { value: 0 },
+  uTime: { value: 0 }, uWet: { value: 0 }, uNight: { value: 0 }, uRain: { value: 0 }, uRun: { value: 0 }, uFlow: { value: 0 }, // rain falling on the car, metres run by the drops on it, and which way they go
   uSunDir: { value: new THREE.Vector3(.4, .6, .5) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uCam: { value: new THREE.Vector3() }, uCarPos: { value: new THREE.Vector3(0, -1e4, 0) }, uCarDir: { value: new THREE.Vector3(0, 0, 1) },
   uHead: { value: 0 }, uFrame: { value: 0 },

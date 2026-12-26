@@ -112,6 +112,7 @@ export class Audio {
     else if (n === 'upstart' || n === 'downstart') this.puff(svj ? 2400 : 1500, svj ? 1500 : 1100, .05, svj ? .16 : .02, 1.4, both); /* hydraulic actuators */
     else if (n === 'up') { any(.6 + .5 * x); if (svj) this.thud(58, .12, .30 * (.3 + .7 * x), both); } else if (n === 'down') { any(.75); if (svj) this.thud(52, .10, .18, both); } else if (n === 'out') any(.2);
     else if (n === 'mode' || n === 'esc') { this.tone(svj ? 1320 : 1050, .07, .04, this.game); } else if (n === 'lcarm') this.tone(880, .1, .05, this.game); else if (n === 'lcready') { this.tone(1175, .1, .06, this.game); setTimeout(() => this.tone(1175, .1, .06, this.game), 120); } else if (n === 'lcoff') this.tone(520, .12, .045, this.game);
+    else if (n === 'wipe') { this.puff(520, 340, .30, .020, 1.4, this.cMe); this.thud(95, .05, .035, this.cMe); }
     else if (n === 'hit') this.one('crash', clamp(x, .1, 1), .8 + Math.random() * .4); else if (n === 'tick') this.puff(2300 + 900 * x, 2100, .028, .10 * x, 3.2, this.game);
   }
   /** Measured output level, for tests and diagnosis. */

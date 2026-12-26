@@ -13,6 +13,7 @@ import { Arms, loadArms } from './hands.js';
 import { LiveEnv } from './env.js';
 import { Intro } from './intro.js';
 import { Drive, SPOTS } from './drive.js';
+import { WEATHER } from './wet.js';
 import { Input } from './input.js';
 import { Engine } from './sim/engine.js';
 import { CARS } from './sim/specs.js';
@@ -109,13 +110,15 @@ app.resetCfg = () => { app.cfg[app.carId] = { ...DEFAULT[app.carId] }; save('cfg
 app.setTime = async (id) => { const on = id === 'cycle', going = on && app.time === 'cycle' && sky.day !== null; if (on && !going) app.dayT = Math.max(0, DAY.findIndex((d) => d[0] === sky.id)) + .1; app.time = id; save('time', id); if (!going || !sky.pass(app.dayT, renderer, scene, sun, app.wet, true)) await sky.set(on ? sky.id : id, renderer, scene, sun, app.wet); lamps(); if (app.mode === 'drive') { bakeRoomLater = true; app.live.setup(Q.cube || 64); liveAll(); app.drive.v.wet = app.wet ? 1 : 0; } else { bakeRoom(); envFor(app.roomEnv.texture, .74, 1.35, 1.1); app.car.updateLights(G.uNight.value); } };
 /** The hours go by while driving: about ten minutes for a full day. Light and shadows move every frame, the ambient light is baked again every second or so. */
 let bakeT = 0; function dayStep(dt) { if (app.time !== 'cycle') return; app.dayT = (app.dayT || 0) + dt / 75; bakeT += dt; const k0 = app.dayT % 1, bake = k0 > .30 && bakeT > 1.1; if (k0 < .30 && sky.day !== null && k0 > .02) return; if (sky.pass(app.dayT, renderer, scene, sun, app.wet, bake)) { if (bake) bakeT = 0; lamps(); } }
-app.setWet = (w) => { app.wet = w ? 1 : 0; return app.setTime(app.time); };
+/** One of WEATHER in wet.js. setWet: the two basic states, dry or rain. */
+app.setWeather = (id) => { app.weather = sky.w = WEATHER[id] ? id : 'dry'; app.wet = WEATHER[app.weather].wet; return app.setTime(app.time); };
+app.setWet = (w) => app.setWeather(w ? 'rain' : 'dry');
 app.setQuality = (id) => { const ortho = Q.ortho, hd = Q.hd; setQuality(id); eased = 0; shadows(); resize(true); if (app.mode === 'drive') { app.live.setup(Q.cube || 64); liveAll(); } if (ortho !== Q.ortho || hd !== Q.hd) app.ui.toast('Modèles et textures de ce niveau chargés à la prochaine ouverture'); };
 /** Prepares every shader program before the picture shows. They depend on the target they draw into, so it has to be the one of the frame. */
 app.warm = async () => { if (app.mode === 'drive') app.car.sideMode(true, camera.position); /* the mirror glass of the cabin too; the next frame puts back what the view needs */ await linked(programs(scene)); };
 let bakeRoomLater = false, snapCam = true, last = 0;
 function liveAll() { const p = app.car.root.position; const v = app.car.root.visible; app.car.root.visible = false; let tex = app.live.step(p.x, p.y + 1.0, p.z, app.world.terrain, true); app.car.root.visible = v; if (tex) envFor(tex, 1, app.carId === 'svj' ? 1.5 : 1.6, app.carId === 'svj' ? 1.3 : .95); }
-function enterGarage() { app.mode = 'garage'; resize(); app.garage.group.visible = true; app.garage.door(0); if (app.drive) app.drive.group.visible = false; const c = app.car; c.root.position.copy(GP); c.root.rotation.set(0, 0, 0); c.root.updateMatrixWorld(true); app.garage.placeContact(c.root); app.arms.update(.016, 0); if (bakeRoomLater) { bakeRoomLater = false; bakeRoom(); } envFor(app.roomEnv.texture, .74, 1.35, 1.1); c.updateLights(G.uNight.value); const e = app.drive?.v.engine; makeEngine(e?.running ? e : null); snapCam = true; const cam = camera; cam.position.copy(GP).add(new V3(4, 1.5, 6)); cam.updateMatrixWorld(true); app.world?.veg.update(cam.position, true); app.world?.boats.userData.update(cam.position); G.uCarPos.value.set(0, -1e4, 0); }
+function enterGarage() { app.mode = 'garage'; G.uRain.value = 0; resize(); app.garage.group.visible = true; app.garage.door(0); if (app.drive) app.drive.group.visible = false; const c = app.car; c.root.position.copy(GP); c.root.rotation.set(0, 0, 0); c.root.updateMatrixWorld(true); app.garage.placeContact(c.root); app.arms.update(.016, 0); if (bakeRoomLater) { bakeRoomLater = false; bakeRoom(); } envFor(app.roomEnv.texture, .74, 1.35, 1.1); c.updateLights(G.uNight.value); const e = app.drive?.v.engine; makeEngine(e?.running ? e : null); snapCam = true; const cam = camera; cam.position.copy(GP).add(new V3(4, 1.5, 6)); cam.updateMatrixWorld(true); app.world?.veg.update(cam.position, true); app.world?.boats.userData.update(cam.position); G.uCarPos.value.set(0, -1e4, 0); }
 /** Monaco may still be on its way. The black falls first, then the building work takes the whole thread. */
 async function arrive(film) { if (app.drive) return; await app.ui.fade(1); const slice = work.slice; work.slice = 60; app.ui.waiting(true, film); try { await app.monaco(); } catch (e) { app.ui.toast('Monaco n’a pas pu être chargé. Vérifie la connexion puis réessaie.', 6000); await app.ui.fade(0); throw e; } finally { work.slice = slice; app.ui.waiting(false, film); } }
 app.park = () => { if (app.mode === 'garage') enterGarage(); };
