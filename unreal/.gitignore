@@ -1,0 +1,23 @@
+# Made by the engine and the build
+/Binaries/
+/Intermediate/
+/DerivedDataCache/
+/Saved/
+/Build/
+/.vs/
+*.sln
+*.slnx
+*.vsconfig
+/Plugins/NVIDIA/
+/Plugins/*/Binaries/
+/Plugins/*/Intermediate/
+/Tests/**/build*/
+
+# Made by the asset pipelines and the editor scripts, from sources already in the repository
+/Import/
+/Content/Generated/
+/Content/__ExternalActors__/Generated/
+/Content/__ExternalObjects__/Generated/
+
+__pycache__/
+*.blend1
