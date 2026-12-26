@@ -39,6 +39,9 @@ const LAMPLIGHT = { head: 'uniform vec4 uLamps[6]; uniform vec3 uLampCol;', afte
 
 // ---- global shader chunk overrides: aerial perspective instead of plain fog
 const C = THREE.ShaderChunk;
+// Shape of the car's headlights, the only spot lights with a decay below 1: most of the light far ahead, little in front of the bumper, and for the low beam nothing above the horizon of the car.
+{ const a = 'light.color = spotLight.color * spotAttenuation;'; if (!C.lights_pars_begin.includes(a)) console.warn('Headlight shape not applied'); C.lights_pars_begin = C.lights_pars_begin.replace(a, `${a}
+			if ( spotLight.decay < 1. ) { vec3 up = normalize( viewMatrix[1].xyz - spotLight.direction * dot( viewMatrix[1].xyz, spotLight.direction ) ); float el = - dot( light.direction, up ); light.color *= ( .07 + .93 * exp( min( el, 0. ) * 15. ) ) * ( spotLight.decay < .93 ? smoothstep( .022, -.012, el ) : 1. ); }`); }
 // The soft shadow filter turns its sample disk by a fixed per-pixel noise, which stays on screen as a dot pattern.
 // Shift it with the sub-pixel camera jitter (it lives in the projection) so the temporal pass averages it out.
 { const from = 'interleavedGradientNoise( gl_FragCoord.xy ) * PI2', k = C.shadowmap_pars_fragment; if (!k.includes(from)) console.warn('Shadow filter changed in three.js: temporal shadow noise is off'); C.shadowmap_pars_fragment = '#ifndef USE_TRANSMISSION\nuniform mat4 projectionMatrix;\n#endif\n' + k.replaceAll(from, '( interleavedGradientNoise( gl_FragCoord.xy ) + fract( projectionMatrix[ 2 ][ 0 ] * 91733. + projectionMatrix[ 2 ][ 1 ] * 37171. ) ) * PI2'); }
