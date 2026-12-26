@@ -46,6 +46,13 @@ Cinq moments fixes, et « Les heures passent » : un jour complet dure environ d
 
 Le ciel vient de panoramas photographiés, pas de nuages en volume. Les matins réutilisent les panoramas du soir tournés d'un demi-tour.
 
+### Nuit
+
+- **Étoiles** : les plus brillantes sont à leur vraie place et à leur éclat relatif, elles tournent avec l'heure et apparaissent par ordre d'éclat quand la nuit tombe. Les plus faibles et la Voie lactée sont tirées au hasard selon une densité plausible.
+- **Lune** : dessinée environ deux fois plus grande qu'en réalité, sinon elle se réduit à quelques pixels.
+- **Feux de croisement** : coupure à l'horizon de la voiture, lumière portée loin, sol proche peu éclairé. La forme est réglée à l'œil, pas relevée sur les phares réels.
+- **LED d'habitacle** : six zones calculées dans la matière de l'habitacle. Elles éclairent cuir, carbone et moquette, mais ne projettent pas d'ombre.
+
 ## Caméras
 
 Sept vues, plus une caméra libre (touche U, ou appui long sur Select). Elle arrête le temps ou laisse la voiture rouler seule dans sa voie. Zoom de 8 à 95°, photo enregistrée en PNG à la définition de l'écran (T, ou X à la manette). En conduite simple, elle s'ouvre par le bouton Photo du menu.
