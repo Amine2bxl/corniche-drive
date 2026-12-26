@@ -71,7 +71,7 @@ export class Car {
     if (g === 'glassF') return m.glass; if (g.startsWith('glass')) return m.glassR; if (g.startsWith('exh') || c === 'exhaust') return m.exh; if (g.startsWith('kit')) return c === 'gloss' ? m.black : m.trimExt; if (g.startsWith('plate')) return m.plate;
     if (g === 'WF' || g === 'WR') return c === 'caliper' ? m.cal : m.calm;
     if (g === 'seats' && c === 'metal') return m.trim;
-    const map = src.map || null, at = (n, scale) => { if (!map) return m[n]; const key = n + 'M'; if (!m[key]) { map.anisotropy = maxAniso; m[key] = M.leather({ map, scale }); (this.mapped ||= {})[key] = n; } return m[key]; };
+    const map = src.map || null, at = (n, scale) => { if (!map) return m[n]; const key = n + 'M'; if (!m[key]) { map.anisotropy = maxAniso; m[key] = M.leather({ map, scale, atlas: this.type === 'svj' }); (this.mapped ||= {})[key] = n; } return m[key]; };
     if (g === 'seats') return at('seat', 7); if (g === 'steer') return { crest: m.icrest, badge: m.ibadge, chrome: m.ichrome, gloss: m.gloss, plastic: m.plastic, print: m.print, printr: m.printr }[c] || (c === 'screen' ? this.screenMat(src) : at('wheel', 9));
     if (g === 'int') {
       if (c === 'screen') return this.screenMat(src);
@@ -141,7 +141,7 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
     M.setHard(m.exh, byId(EXH, cfg.exh), hex); m.glassR.opacity = byId(TINT, cfg.tint).v; m.glass.opacity = .16;
     this.setRim(cfg.rim);
     const L = byId(LEATHER, cfg.leather).c, A = byId(LEATHER, cfg.accent).c, S = byId(LEATHER, cfg.stitch).c; const L2 = (mat, hexc, mode) => mat && M.setLeather(mat, hexc, S, A, mode);
-    L2(m.seat, L, cfg.seat); L2(m.seatM, L, cfg.seat); L2(m.dash, L, 'lisse'); L2(m.dashM, L, 'lisse'); L2(m.dash2, L, 'lisse'); L2(m.wheel, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse'); L2(m.wheelM, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse');
+    L2(m.seat, L, cfg.seat); L2(m.seatM, L, cfg.seat); L2(m.dash, L, 'lisse'); L2(m.dashM, L, 'lisse'); L2(m.dash2, L, 'lisse'); if (this.type === 'svj') m.head.color.set('#29292b'); /* black alcantara, like the pillars */ L2(m.wheel, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse'); L2(m.wheelM, byId(LEATHER, cfg.wheel).c, cfg.seat === 'alcan' ? 'alcan' : 'lisse');
     L2(m.belt, byId(BELTS, cfg.belts).c, 'lisse'); M.setHard(m.trim, byId(TRIMS, cfg.trim), hex);
     m.stitch.color.set(S); const am = byId(AMBIENT, cfg.ambient).c; this.ambient.set(am || '#000'); m.amb.emissive.set(am || '#000'); this.ambientOn = am ? 1 : 0;
     m.lf.emissive.set(cfg.drl === 'jaune' ? '#ffc21a' : cfg.drl === 'bleu' ? '#8fb4ff' : cfg.drl === 'rouge' ? '#ff2010' : '#e8f1ff'); m.lg.emissive.copy(m.lf.emissive);

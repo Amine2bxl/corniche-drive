@@ -83,18 +83,20 @@ export function leather(o = {}) {
     head: `${TRI} uniform float uMode,uAtlas,uAlc; uniform vec3 uStitch,uAccent;
       // quilting: x = groove depth, yz = tilt, w = stitch
       vec4 quilt(vec3 p, vec3 n, float mode){ if(mode<.5||mode>3.5) return vec4(0.); vec3 a=abs(n); vec2 q=a.y>.75?p.xz:(a.z>a.x?p.xy:p.zy); if(a.x>.8) return vec4(0.);
-        if(mode<1.5){ vec2 r=vec2(q.x+q.y,q.x-q.y)*23.; vec2 f=fract(r)-.5; vec2 d=.5-abs(f); float g=min(d.x,d.y); float s=smoothstep(.10,.0,g); float w=step(g,.055)*step(.02,g)*step(.45,fract((d.x<d.y?r.y:r.x)*7.)); vec2 t=d.x<d.y?vec2(sign(f.x),sign(f.x)):vec2(sign(f.y),-sign(f.y)); return vec4(s,t*s*.55+vec2(f.x+f.y,f.x-f.y)*.28,w); }
+        if(mode<1.5){ vec2 r=vec2(q.x+q.y,q.x-q.y)*23.; vec2 f=fract(r)-.5; vec2 d=.5-abs(f); float g=min(d.x,d.y); float s=smoothstep(.10,.0,g); float w=step(g,.043)*step(.022,g)*step(.34,fract((d.x<d.y?r.y:r.x)*9.)); vec2 t=d.x<d.y?vec2(sign(f.x),sign(f.x)):vec2(sign(f.y),-sign(f.y)); return vec4(s,t*s*.55+vec2(f.x+f.y,f.x-f.y)*.28,w); }
         if(mode<2.5){ vec2 r=q*25.; const vec2 s=vec2(1.,1.732); vec2 ha=mod(r,s)-s*.5, hb=mod(r-s*.5,s)-s*.5; vec2 g=dot(ha,ha)<dot(hb,hb)?ha:hb; vec2 ag=abs(g); float d=.5-max(dot(ag,normalize(s)),ag.x); float e=smoothstep(.09,.0,d); vec2 t=normalize(g+1e-4)*e*.6+g*.3; return vec4(e,t,step(d,.05)*step(.018,d)*step(.4,fract(atan(g.y,g.x)*6.))); }
         vec2 r=q*210.; vec2 c=mod(floor(r).yx,2.)*0.; vec2 f=fract(r+vec2(mod(floor(r.y),2.)*.5,0.))-.5; float h=smoothstep(.26,.16,length(f)); return vec4(h,0.,0.,0.); }`,
     color: `vec3 base=diffuse; float isAcc=0.;
       #ifdef USE_MAP
       { vec3 tx=sampledDiffuseColor.rgb; float sat=max(tx.r,max(tx.g,tx.b))-min(tx.r,min(tx.g,tx.b)); float red=smoothstep(.12,.3,tx.r-max(tx.g,tx.b)); float l=dot(tx,vec3(.333));
-        base=mix(diffuse*clamp(l/.021,.35,1.6),vec3(l),smoothstep(.16,.3,l)); base=mix(base,uAccent,red); isAcc=red; if(sat>.2&&red<.5) base=tx; }
+        base=mix(diffuse*clamp(l/.021,.35,1.6),vec3(l),smoothstep(.16,.3,l)); base=mix(base,uAccent*.82,red); isAcc=red; if(sat>.2&&red<.5) base=tx;
+        // rows of stitches at the edge of the atlas: thread in the chosen colour, round and slightly shaded. Too coarse on the sun visor, which only has a plain hem.
+        if(uAtlas>.5&&fract(vMapUv.y)<.084){ float th=smoothstep(.10,.42,l); vec3 lea=diffuse, cv=(uCarInv*vec4(vWPos,1.)).xyz; if(uIn>.5&&cv.z>.05&&cv.y>.9) th=0.; base=mix(lea*(1.-.35*smoothstep(.03,.10,l)*(1.-th)),uStitch*(.42+.40*smoothstep(.42,.85,l)),th); isAcc=th; } }
       #endif
       vec4 ql=quilt(vOPos,vONor,uMode); ql*=1.-isAcc; if(uIn>.5){ vec3 cq=(uCarInv*vec4(vWPos,1.)).xyz; if(cq.z>.18&&cq.y>.8) ql=vec4(0.); } // seats are quilted, sun visors are not
       float tw=clamp(1.4-length(fwidth(vOPos))*160.,0.,1.);
       if(uMode>4.5){ float s=smoothstep(.05,.052,abs(abs(vOPos.x)-.375)); vec3 st=mix(uAccent,base,smoothstep(.018,.0185,abs(abs(abs(vOPos.x)-.375)-.035))); if(vONor.z>.2||vONor.y>.6) base=st; }
-      base*=1.-ql.x*(uMode>2.5?.8:.45); base=mix(base,uStitch,ql.w*step(uMode,2.5)*tw);
+      base*=1.-ql.x*(uMode>2.5?.8:.45); base=mix(base,uStitch*.72,ql.w*step(uMode,2.5)*tw);
       diffuseColor.rgb=base; `,
     rough: `float lr=triR(normalize(vONor),vOPos*uTri); roughnessFactor=mix(clamp(lr*.75+.22,.3,.85),.95,uAlc);`,
     normal: `{ vec3 on=normalize(vONor); float k=mix(1.15,.35,uAlc); vec3 tn=triNormal(on,vOPos*uTri,k); if(ql.x+abs(ql.y)+abs(ql.z)>0.){ vec3 a=abs(on); vec3 t=a.y>.75?vec3(ql.y,0.,ql.z):(a.z>a.x?vec3(ql.y,ql.z,0.):vec3(0.,ql.z,ql.y)); tn=normalize(tn-t*(uMode>2.5?0.:1.)*.75); }
