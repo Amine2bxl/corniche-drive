@@ -34,5 +34,6 @@ def run(out=frame.IMPORT / "world/photo", tiles=None):
     paths = ign.many([job(tile) for tile in tiles])
     out.mkdir(parents=True, exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        list(pool.map(lambda pair: shutil.copyfile(pair[1], out / f"{name(pair[0])}.jpg"), zip(tiles, paths)))
+        copies = list(pool.map(lambda pair: shutil.copyfile(pair[1], out / f"{name(pair[0])}.jpg"), zip(tiles, paths)))
     print(f"photo: {len(tiles)} pictures, {sum(p.stat().st_size for p in paths) / 1e6:.0f} MB")
+    return copies

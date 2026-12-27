@@ -271,11 +271,12 @@ def run(out=frame.IMPORT / "world/terrain", tiles=None):
     def one(tile):
         mesh = build(tile)
         if mesh is None:
-            return 0, 0
+            return None, 0, 0
         touch = build(tile, True)
-        glb.write(out / f"{mesh.name}.glb", [m for m in (mesh, touch) if m])
-        return mesh.triangles, touch.triangles if touch else 0
+        return glb.write(out / f"{mesh.name}.glb", [m for m in (mesh, touch) if m]), mesh.triangles, touch.triangles if touch else 0
 
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        counts = np.array(list(pool.map(one, tiles or TILES)))
+        paths, *counts = zip(*pool.map(one, tiles or TILES))
+    counts = np.array(counts).T
     print(f"terrain: {(counts[:, 0] > 0).sum()} tiles, {counts[:, 0].sum() / 1e6:.1f} million triangles, at most {counts[:, 0].max() / 1e3:.0f} thousand in one tile; {(counts[:, 1] > 0).sum()} of them can be touched, with {counts[:, 1].sum() / 1e6:.2f} million")
+    return [path for path in paths if path]

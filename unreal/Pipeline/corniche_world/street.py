@@ -50,5 +50,5 @@ def run(out=frame.IMPORT / "world"):
             for side in road.sides:
                 x, z = road.place(q, side.sign * 2.1)
                 pieces.add("tunnel_light", (x, road.y[q] + TUBE - 0.32, z), (road.rx[q], road.rz[q]), (1.0, 1.0, 1.0), chance)
-    total = pieces.write(out / "instances", "street")
-    print(f"street: {total} pieces: " + ", ".join(f"{name} {len(rows)}" for name, rows in sorted(pieces.rows.items())))
+    print(f"street: {pieces.count()} pieces: " + ", ".join(f"{name} {len(rows)}" for name, rows in sorted(pieces.rows.items())))
+    return pieces.write(out / "instances", "street")

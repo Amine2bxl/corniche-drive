@@ -140,3 +140,4 @@ def run():
     slope = np.abs(np.roll(samples[:, 1], -1) - samples[:, 1]) / 2.0
     print(f"route: measured on {100 * sure.mean():.0f} % of its length, height moved by {np.median(np.abs(samples[:, 1] - sources.road()[:, 1])):.2f} m (median), steepest slope {100 * slope.max():.1f} %")
     print(f"route: banking up to {100 * np.abs(samples[:, 4]).max():.1f} %, {100 * usual:.1f} % in an ordinary tight bend, crown {100 * np.median(samples[:, 5]):.1f} %, vertical curvature up to {np.abs(bend_of(samples[:, 1])).max():.4f} per metre")
+    return [PATH]

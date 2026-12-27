@@ -303,6 +303,5 @@ def build():
 
 def run(out=frame.IMPORT / "world/modules"):
     meshes = build()
-    for mesh in meshes:
-        glb.write(out / f"{mesh.name}.glb", [mesh])
     print("modules: " + ", ".join(f"{mesh.name[3:]} {mesh.triangles}" for mesh in meshes) + " triangles")
+    return [glb.write(out / f"{mesh.name}.glb", [mesh]) for mesh in meshes]

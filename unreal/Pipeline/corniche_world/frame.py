@@ -22,6 +22,17 @@ X0, X1 = -17 * TILE, 17 * TILE
 Z0, Z1 = -10 * TILE, 10 * TILE
 
 
+def kept(name, make):
+    """An array of the cache, made if it is not there. Written beside its place, then moved: a run that is cut short leaves nothing broken behind."""
+    path = CACHE / f"{name}.npy"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = CACHE / f"{name}.part.npy"
+        np.save(partial, make())
+        partial.replace(path)
+    return np.load(path, mmap_mode="r")
+
+
 def degrees(x, z):
     """Longitude and latitude (WGS 84) of a point of the map."""
     return LONGITUDE + np.asarray(x) / METRES_PER_DEGREE_EAST, LATITUDE - np.asarray(z) / METRES_PER_DEGREE_NORTH

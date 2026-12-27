@@ -154,3 +154,4 @@ def run():
     for side in road.sides:
         share = [f"{name} {100 * (side.kind == k).mean():.0f} %" for k, name in enumerate(names)]
         print(f"layout: {'left' if side.sign < 0 else 'right'}: {', '.join(share)}; walls {side.wall[side.kind == WALL].mean():.1f} m high on average, up to {side.wall.max():.1f} m")
+    return []

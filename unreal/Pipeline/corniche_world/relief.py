@@ -16,20 +16,14 @@ _kept = {}
 def survey():
     """Bare ground as measured, NaN on the open sea."""
     if "survey" not in _kept:
-        path = frame.CACHE / "ground.npy"
-        if not path.exists():
-            np.save(path, ign.relief(ign.GROUND, frame.X0, frame.Z0, NX, NZ, STEP))
-        _kept["survey"] = np.load(path, mmap_mode="r")
+        _kept["survey"] = frame.kept("ground", lambda: ign.relief(ign.GROUND, frame.X0, frame.Z0, NX, NZ, STEP))
     return _kept["survey"]
 
 
 def surface():
     """What a laser from above meets first, with trees and roofs, every metre: [j, i] at frame.X0 + i, frame.Z0 + j."""
     if "surface" not in _kept:
-        path = frame.CACHE / "surface.npy"
-        if not path.exists():
-            np.save(path, ign.relief(ign.SURFACE, frame.X0, frame.Z0, NX // 2 + 1, NZ // 2 + 1, 1.0, post=1.0))
-        _kept["surface"] = np.load(path, mmap_mode="r")
+        _kept["surface"] = frame.kept("surface", lambda: ign.relief(ign.SURFACE, frame.X0, frame.Z0, NX // 2 + 1, NZ // 2 + 1, 1.0, post=1.0))
     return _kept["surface"]
 
 
@@ -63,19 +57,19 @@ def water():
     return _kept["water"]
 
 
+def _bed():
+    wet = water()
+    depth = np.minimum(0.8 + 0.22 * ndimage.distance_transform_edt(wet[::2, ::2], sampling=2.0), 14.0).astype(np.float32)
+    j, i = np.minimum(np.arange(NZ) // 4, depth.shape[0] - 1), np.minimum(np.arange(NX) // 4, depth.shape[1] - 1)
+    out = np.array(survey())
+    under = wet[np.minimum(np.arange(NZ) // 2, wet.shape[0] - 1)][:, np.minimum(np.arange(NX) // 2, wet.shape[1] - 1)]
+    return np.where(under | np.isnan(out), -depth[j][:, i], out).astype(np.float32)
+
+
 def ground():
     """Bare ground every 50 cm, without holes; the bed of the sea falls away from the shore."""
     if "ground" not in _kept:
-        path = frame.CACHE / "bed.npy"
-        if not path.exists():
-            wet = water()
-            depth = np.minimum(0.8 + 0.22 * ndimage.distance_transform_edt(wet[::2, ::2], sampling=2.0), 14.0).astype(np.float32)
-            j, i = np.minimum(np.arange(NZ) // 4, depth.shape[0] - 1), np.minimum(np.arange(NX) // 4, depth.shape[1] - 1)
-            out = np.array(survey())
-            under = wet[np.minimum(np.arange(NZ) // 2, wet.shape[0] - 1)][:, np.minimum(np.arange(NX) // 2, wet.shape[1] - 1)]
-            out = np.where(under | np.isnan(out), -depth[j][:, i], out).astype(np.float32)
-            np.save(path, out)
-        _kept["ground"] = np.load(path, mmap_mode="r")
+        _kept["ground"] = frame.kept("bed", _bed)
     return _kept["ground"]
 
 
@@ -87,7 +81,16 @@ def at(grid, x, z, step=STEP):
     return (grid[j, i] * (1 - u) + grid[j, i + 1] * u) * (1 - v) + (grid[j + 1, i] * (1 - u) + grid[j + 1, i + 1] * u) * v
 
 
+def forget():
+    """Drops what is worked out from the survey, not the survey itself."""
+    _kept.clear()
+    for name in ("ground", "surface", "bed"):
+        (frame.CACHE / f"{name}.npy").unlink(missing_ok=True)
+
+
 def run():
+    forget()
     wet = water()
     height = ground()
     print(f"relief: {NX} x {NZ} heights, {height.min():.0f} to {height.max():.0f} m, {100 * wet.mean():.0f} % of sea")
+    return []
