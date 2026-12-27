@@ -4,6 +4,7 @@ import { THREE, G, breath } from './core.js';
 const BRIDGE = 1200; // a hidden gap shorter than this many indices is drawn with its neighbours: cheaper than another draw call
 const SETS = 6; // three.js keeps the runs of the main view while it draws the shadow cascades: one set of runs per view being prepared
 
+const NEAREST = (a, b) => a.d - b.d;
 export class Batch extends THREE.Mesh {
   /** meshes: same material, same attributes, placed in world space (no transform of their own). */
   constructor(meshes) {
@@ -15,13 +16,13 @@ export class Batch extends THREE.Mesh {
   }
   /** Asked by three.js for every view and every shadow cascade: lists the runs to draw, nearest first. */
   intersectsFrustum(f) {
-    const P = f.planes, B = this.ball, S = this.start, set = this.sets[this.turn = (this.turn + 1) % SETS], cam = G.uCam.value, out = this.geometry.groups = []; let c = 0, run = null;
+    const P = f.planes, B = this.ball, S = this.start, set = this.sets[this.turn = (this.turn + 1) % SETS], cam = G.uCam.value, out = this.geometry.groups = set.list ||= []; out.length = 0; let c = 0, run = null;
     for (let i = 0; i < this.n; i++) {
       const x = B[i * 4], y = B[i * 4 + 1], z = B[i * 4 + 2], r = B[i * 4 + 3]; let see = true; for (let k = 0; k < 6; k++) { const p = P[k], q = p.normal; if (q.x * x + q.y * y + q.z * z + p.constant < -r) { see = false; break; } } if (!see) continue;
-      const d = Math.hypot(x - cam.x, y - cam.y, z - cam.z) - r; if (run && S[i] - run.start - run.count <= BRIDGE) { run.count = S[i + 1] - run.start; if (d < run.d) run.d = d; continue; }
+      const ex = x - cam.x, ey = y - cam.y, ez = z - cam.z, d = Math.sqrt(ex * ex + ey * ey + ez * ez) - r; if (run && S[i] - run.start - run.count <= BRIDGE) { run.count = S[i + 1] - run.start; if (d < run.d) run.d = d; continue; }
       run = set[c++] ||= { start: 0, count: 0, materialIndex: 0, d: 0 }; run.start = S[i]; run.count = S[i + 1] - S[i]; run.d = d; out.push(run);
     }
-    if (c > 1) out.sort((a, b) => a.d - b.d); return c > 0;
+    if (c > 1) out.sort(NEAREST); return c > 0;
   }
 }
 /** Position on a curve that keeps close places close together, so that what is seen at once lies side by side in the buffer. */

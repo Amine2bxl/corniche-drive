@@ -29,6 +29,8 @@ export const G = {
   uSunDir: { value: new THREE.Vector3(.4, .6, .5) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uCam: { value: new THREE.Vector3() }, uCarPos: { value: new THREE.Vector3(0, -1e4, 0) }, uCarDir: { value: new THREE.Vector3(0, 0, 1) },
   uHead: { value: 0 }, uFrame: { value: 0 },
+  // reflections (js/env.js): where the map was taken, the map itself for the wet road, and whether it is there
+  uEnvAt: { value: new THREE.Vector3() }, uLive: { value: null }, uLiveW: { value: 0 },
   // cabin openings in car space: A = half width, belt line, roof; C = windscreen header z, rear z, front z, floor
   uCarInv: { value: new THREE.Matrix4() }, uCabA: { value: new THREE.Vector3(.74, .93, 1.33) }, uCabC: { value: new THREE.Vector4(.43, -1.9, 1.1, .32) }, uAmb: { value: new THREE.Color(0, 0, 0) }, uLedOn: { value: 0 }, uLed: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLedA: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLedB: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLedD: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   // street or tunnel lamps closest to the car (world position, strength), their colour, and the light its rear lamps throw on the road
@@ -76,6 +78,25 @@ C.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, ff); }
 #endif`;
 
+// A reflection map shows the surroundings as seen from the one point where it was taken. Looked up by direction alone, a wall 3 m away reflects as if it were on the
+// horizon, and everything jumps when the map is taken again further on. js/env.js keeps the distance of what each texel shows (its inverse, in the alpha of the sharpest
+// level): here the reflected ray is followed to that surface. An approximation, not ray tracing: what the map did not see is not there.
+export const ENVNEAR = `
+#define LIVEBOX
+uniform vec3 uEnvAt; uniform float uEnvK;
+vec3 envNear(samplerCube m, vec3 d, vec3 q){ // d: reflected direction, q: point of the car or of the road, from where the map was taken. Exact for a flat surface
+  float a=max(textureLod(m,d,0.).a,1.2e-4), t=1./a; vec3 e=q+d*t; float g=length(e)*max(textureLod(m,e,0.).a,1.2e-4), u=t+(1.-g)/a;
+  return q+d*(u<t*.12?t/g:u);
+}
+`;
+{ const a = 'vec4 envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );', k = C.envmap_physical_pars_fragment; if (!k.includes(a)) console.warn('Reflection lookup changed in three.js: nearby reflections are off');
+  C.envmap_physical_pars_fragment = k.replace(a, `#ifdef LIVEBOX
+			vec3 envQ = cameraPosition + ( vec4( - vViewPosition, 0. ) * viewMatrix ).xyz - uEnvAt, envD = reflectVec; if ( uEnvK > .5 ) reflectVec = envNear( envMap, envD, envQ );
+			#endif
+			${a}
+			#ifdef LIVEROAD
+			float liveW = uLiveW * smoothstep( 120., 45., length( envQ ) ); if ( liveW > 0. ) envMapColor.rgb = mix( envMapColor.rgb, textureLod( uLive, envNear( uLive, envD, envQ ), roughnessToMip( roughness ) * 5. / ENVMAP_MAX_LOD ).rgb / max( envMapIntensity, .001 ), liveW );
+			#endif`); }
 // Textures sampled half a mip sharper than the hardware default.
 const LODB = '#undef texture2D\n#define texture2D(s,u) texture(s,u,-.6)\n';
 /** Extend a built-in material. Each hook is GLSL; `key` must identify the variant. */
@@ -104,8 +125,8 @@ float cabVis(vec3 p,vec3 r,float s){ r+=vec3(1e-4); vec3 q=vec3(r.x>0.?uCabA.x:-
 export function patch(mat, o) {
   if (o.cabin) { (o.uniforms ||= {}).uIn ||= { value: 0 }; o.head = (o.head || '') + CABIN.head; o.after = (o.after || '') + CABIN.after; }
   if (o.lamps) { o.head = (o.head || '') + LAMPLIGHT.head; o.after = (o.cabin ? LAMPLIGHT.after.replace('if(uLamps[i].w<=0.)', 'if(uLamps[i].w<=0.||uIn>.5)') : LAMPLIGHT.after) + (o.after || ''); }
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, G, o.uniforms || {});
+  const envK = mat.userData.envK = { value: 0 }; mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, G, o.uniforms || {}, { uEnvK: envK });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vOPos; varying vec3 vONor; uniform float uTime;\n${o.vhead || ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vnormal || ''}`)
@@ -116,7 +137,7 @@ export function patch(mat, o) {
  vWPos = (modelMatrix*wq).xyz; }`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>\n${o.vend || ''}`);
     let f = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vOPos; varying vec3 vONor; uniform float uTime,uWet,uNight,uHead,uFrame; uniform vec3 uSunDir,uSunCol,uCam,uCarPos,uCarDir;\n${NOISE}\n${o.head || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vOPos; varying vec3 vONor; uniform float uTime,uWet,uNight,uHead,uFrame; uniform vec3 uSunDir,uSunCol,uCam,uCarPos,uCarDir;\n${ENVNEAR}\n${NOISE}\n${o.head || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.rough || ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${o.metal || ''}`)
@@ -130,6 +151,12 @@ export function patch(mat, o) {
   };
   mat.customProgramCacheKey = () => o.key;
   return mat;
+}
+const SHADOWS = {};
+/** three.js draws all shadows with one material, and prepares it again each time a single object follows a repeated or skinned one. With one material for each case it is ready for good. */
+export function shadowKinds(root) {
+  root.traverse((o) => { if (!o.isMesh || o.customDepthMaterial || !(o.isInstancedMesh || o.isSkinnedMesh) || [].concat(o.material).some((m) => m.alphaTest > 0 || m.alphaMap || m.alphaToCoverage || m.displacementMap)) return; const k = o.isSkinnedMesh ? 'skin' : o.instanceColor ? 'colour' : 'many'; o.customDepthMaterial = SHADOWS[k] ||= new THREE.MeshDepthMaterial(); });
+  return root;
 }
 export const NOISE = `
 float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }

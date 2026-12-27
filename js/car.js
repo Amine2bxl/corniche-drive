@@ -8,6 +8,7 @@ import { Kit, TRACK, loadKit, relievo } from './kit.js';
 import { Plate } from './plates.js';
 import { Leds } from './leds.js';
 import { Roof } from './roof.js';
+import { Extras } from './extras.js';
 
 export const SPEC = {
   rs6: { f: { x: .975, y: .369, z: 1.575, R: .300, T: .369, W: .285 }, r: { x: .975, y: .369, z: -1.352, R: .300, T: .369, W: .285 }, disc: .212, discX: .905,
@@ -49,7 +50,7 @@ export class Car {
     if (type === 'rs6') this.mats.li.userData.u.uSpan.value.set(.5, .95); this.cluster = new Cluster(type); this.applyScreens();
     this.mirrorSetup(); this.sideSetup(); this.wipers = new Wipers(this);
     this.leds = new Leds(this); this.roof = new Roof(this); this.kit = new Kit(type, this.mats.trimExt); this.body.add(this.kit.root); this.plates = [new Plate('front', this.mats.plate), new Plate('rear', this.mats.plateR)]; for (const p of this.plates) this.body.add(p.root); for (const k of ['plateF|plate', 'plateR|plate']) for (const o of this.parts[k] || []) o.visible = false;
-    for (const p of this.plates) p.mats.forEach((m, i) => { this.mats[`plate${p.where}${i}`] = m; }); if (this.kit.core) this.mats.core = this.kit.core;
+    for (const p of this.plates) p.mats.forEach((m, i) => { this.mats[`plate${p.where}${i}`] = m; }); if (this.kit.core) this.mats.core = this.kit.core; this.extras = new Extras(this, relievo(type).nose); this.body.add(this.extras.root); Object.assign(this.mats, this.extras.mats);
   }
   makeMats() {
     const rs = this.type === 'rs6';
@@ -60,7 +61,7 @@ export class Car {
       glass: M.glass({ opacity: .3, rain: 1 }), glassR: M.glass({ opacity: .6, rain: 1 }), glassP: M.glass({ opacity: .5, rain: 1 }), lens: M.glass({ opacity: .08 }), lensR: M.glass({ color: 0x3a0204, opacity: .55 }),
       lf: M.emitter('#e8f1ff', 0x9aa0a6), lr: M.emitter('#ff1206', 0x3a0406), lb: M.emitter('#ff1a08', 0x3a0406), li: M.indicator(), lv: M.emitter('#f4f6ff', 0x88888c), lg: M.emitter('#e8f1ff', 0x9aa0a6), refl: M.hard({ color: 0x5a0508, rough: .2, cc: 1 }),
       cal: M.hard({ rough: .28, cc: 1 }), calm: M.hard({ color: 0x8e9296, metal: 1, rough: .35 }), rimMain: M.hard({ metal: .5, rough: .2 }), rimAcc: M.hard({ metal: .5, rough: .2 }), rimCap: M.hard({ color: 0x0a0a0b, rough: .25, cc: 1 }), bolt: M.hard({ color: 0x9a9da1, metal: 1, rough: .28 }), logo: M.hard({ color: 0xc8cacc, metal: 1, rough: .2 }), tire: M.rubber(),
-      letter: new THREE.MeshStandardMaterial({ alphaMap: TX.tyre, transparent: true, roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }),
+      letter: patch(new THREE.MeshStandardMaterial({ alphaMap: TX.tyre, transparent: true, roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }), { key: 'std' }),
       paddle: M.hard({ color: 0x0d0d0e, metal: .5, rough: .34 }), disc: M.hard({ color: 0x4a4b4e, metal: .85, rough: .42 }), hat: M.hard({ color: 0x1a1a1c, metal: .5, rough: .5 }), barrel: M.hard({ color: 0x0c0c0d, metal: .6, rough: .35, side: THREE.DoubleSide }),
       seat: null, dash: null, dash2: null, wheel: M.leather({ scale: 9 }), plastic: M.leather({ scale: 11, color: 0x1f1f21 }), gloss: M.hard({ color: 0x060607, rough: .1, cc: 1 }), head: M.leather({ color: 0x3c3c40, scale: 8 }), belt: M.leather({ scale: 14 }), ichrome: M.hard({ color: 0x8c9094, metal: 1, rough: .28 }), trim: M.hard({ rough: .3, cc: 1 }),
       screen: null, engine: null, carpet: M.leather({ color: 0x1b1b1d, scale: 14 }), print: M.emitter('#f2f5f8', 0xd9dcdf), printr: M.emitter('#ff2214', 0xb01810), amb: M.emitter('#ff1a10', 0x050505), metalp: M.hard({ color: 0xa4a8ac, metal: 1, rough: .38 }), stitch: M.hard({ color: 0xa01010, rough: .7 }), perf: M.hard({ color: 0x8d9195, metal: .9, rough: .42 }), fg: M.hard({ color: 0x0a7a2a }), fw: M.hard({ color: 0xe8e8e8 }), fr: M.hard({ color: 0xb00c10 }),
@@ -80,7 +81,7 @@ export class Car {
     if (g === 'seats') return at('seat', 7); if (g === 'steer') return { crest: m.icrest, badge: m.ibadge, chrome: m.ichrome, gloss: m.gloss, plastic: m.plastic, print: m.print, printr: m.printr }[c] || (c === 'screen' ? this.screenMat(src) : at('wheel', 9));
     if (g === 'int') {
       if (c === 'screen') return this.screenMat(src);
-      if (c === 'engine') return m.engine ||= new THREE.MeshStandardMaterial({ map: src.map, roughness: .4, metalness: .35 });
+      if (c === 'engine') return m.engine ||= patch(new THREE.MeshStandardMaterial({ map: src.map, roughness: .4, metalness: .35 }), { key: 'std' });
       return { plastic: m.plastic, gloss: m.gloss, leather: at('dash', 8), leather2: m.dash2, headliner: m.head, belt: m.belt, chrome: m.ichrome, metal: m.trim, trim: m.trim, mesh: m.grille, carpet: m.carpet, mirror: m.mirror, print: m.print, printr: m.printr, amb: m.amb, metalp: m.metalp, stitch: m.stitch, perf: m.perf }[c] || m.plastic;
     }
     return m.matte;
@@ -154,7 +155,7 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
     const v = (k, on) => { for (const o of this.parts[k] || []) o.visible = on; }, pk = cfg.pack, own = cfg.kit && cfg.kit !== 'pack' ? cfg.kit : pk, wide = cfg.kit === 'large'; this.kit.wide.visible = wide; for (const w of this.wheels) w.hub.position.x = (w.a.x + (wide ? TRACK : 0)) * (w.left ? 1 : -1);
     if (this.type === 'rs6') { const kits = { abt: own === 'abt' || wide, mtm: own === 'mtm', gt: own === 'gt' }; for (const k in kits) { v(`kit_${k}|carbon`, kits[k]); v(`kit_${k}|exhaust`, kits[k]); } v('exh_stock|exhaust', !(kits.abt || kits.mtm)); }
     else { const g = own === 'gintani' || wide, r = pk === 'roadster'; v('kit_gintani|carbon', g); v('kit_gintani|exhaust', g); v('exh_stock|exhaust', !g); v('kit_roadster|gloss', r); for (const c of ['paint', 'leather', 'gloss', 'metal']) v('roofpanel|' + c, !r); }
-    this.body.position.y = -(cfg.height || 0) / 100; const R = relievo(this.type); this.plates[0].set(cfg, this.type, R.nose); this.plates[1].set(cfg, this.type, R.tail);
+    this.body.position.y = -(cfg.height || 0) / 100; const R = relievo(this.type); this.plates[0].set(cfg, this.type, R.nose); this.plates[1].set(cfg, this.type, R.tail); this.extras.set(cfg);
     this.power = byId(PACKS[this.type], pk);
   }
   /** The shift paddles come welded into the steering meshes. Cut them out as parts of their own. On the RS6 they turn with the wheel, on the SVJ they are fixed to the column. */

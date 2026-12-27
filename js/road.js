@@ -74,7 +74,7 @@ export function roadMaterials(ortho) {
   const HD = `varying vec4 vR; varying vec2 vS; uniform sampler2D tA,tN,tR,tStone,tStoneN,tConc,tConcN,tRock,tRockN,tGrass,tGrassN,tDry,tDryN,tOrtho; uniform vec4 uB; ${LIGHTPOOL}
     vec3 perturb(vec3 n, vec3 t, vec3 p, vec2 uv){ vec3 q0=dFdx(p),q1=dFdy(p); vec2 s0=dFdx(uv),s1=dFdy(uv); vec3 q1p=cross(q1,n),q0p=cross(n,q0); vec3 T=q1p*s0.x+q0p*s1.x,B=q1p*s0.y+q0p*s1.y; float d=max(dot(T,T),dot(B,B)); float sc=d==0.?0.:inversesqrt(d); return normalize(T*(t.x*sc)+B*(t.y*sc)+n*t.z); }`;
   // vR = (urban, half width, tunnel, curvature*10 + gp*100)
-  const road = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), { key: 'road', uniforms: u, vhead: RV, vend: RVV, head: HD,
+  const road = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), { key: 'road', uniforms: u, vhead: RV, vend: RVV, head: `#define LIVEROAD\nuniform samplerCube uLive; uniform float uLiveW;\n${HD}`,
     color: `float lat=vS.x,s=vS.y,hw=vR.y,urb=vR.x; float al=abs(lat); vec2 auv=vec2(lat,s)*.36; float cd=length(vViewPosition); vec3 a1=texture2D(tA,auv).rgb; vec3 a2=texture2D(tA,auv*.27+.37).rgb; float m1=fbm(vec2(lat*.22,s*.035)), m2=vn(vec2(lat*.9+4.,s*.11));
       vec3 as=mix(a1,a2,smoothstep(8.,60.,cd)*.6+.12)*mix(.50,.74,m1); as=mix(vec3(dot(as,vec3(.333))),as,.45)*vec3(1.42,1.38,1.30); as*=mix(1.,.86,smoothstep(.55,.0,abs(al-hw*.5-.0)-.55)*.0+smoothstep(.45,.1,abs(abs(al-hw*.48)-.78)));
       float pat=step(.80,h12(vec2(floor(s/11.),step(0.,lat)+floor(s/53.))))*step(.12,fract(s/11.))*smoothstep(.0,.03,al-.15)*step(al,hw-.5); as*=1.-.28*pat*(.7+.6*m2);

@@ -83,7 +83,7 @@ export const KITS = {
 };
 /** What every plate starts from. plateX and plateY: centimetres from the chosen place. plateSize: percent. plateTilt: degrees, + looks up. */
 const PLATE = { plateCode: 'A', plateLook: 'blanc', plateF: 'centre', plateR: 'centre', plateFmt: 'long', plateFmtR: 'long', plateHold: 'cadre', plateX: 0, plateY: 0, plateSize: 100, plateTilt: 0 };
-for (const k in DEFAULT) Object.assign(DEFAULT[k], { kit: 'pack', duo: 'plein', ledC: null, ledI: 70, ledMode: 'fixe', ledSpeed: 40, ledWhen: 'auto', ledZ: 'ensemble', plateStyle: 'mc', ...PLATE });
+for (const k in DEFAULT) Object.assign(DEFAULT[k], { kit: 'pack', duo: 'plein', ledC: null, ledI: 70, ledMode: 'fixe', ledSpeed: 40, ledWhen: 'auto', ledZ: 'ensemble', plateStyle: 'mc', rack: 'sans', strap: 'sans', dash: 'sans', ...PLATE });
 /** Ready-made cars. */
 const NOIR = { custom: null, finish: 'mat', roof: 'body', mirrors: 'carbone', trimExt: 'forge', kit: 'large', rimMain: 'noirmat', rimAcc: 'noir', caliper: 'noir', tire: 'off', badge: 'noir', exh: 'noir', drl: 'blanc', leather: 'hermes', accent: 'hermes', duo: 'haut', stitch: 'creme', wheel: 'noir', trim: 'forge', belts: 'noir', ambient: 'orange', plateStyle: 'ae', plateLook: 'blanc' };
 export const READY = {

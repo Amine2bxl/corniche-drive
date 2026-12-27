@@ -135,7 +135,7 @@ export function glass(o = {}) {
 }
 /** Lamp lens/emitter. Intensity is driven every frame through .emissiveIntensity */
 export function emitter(color, base = 0x101010) {
-  return new THREE.MeshStandardMaterial({ color: base, emissive: new THREE.Color(color), emissiveIntensity: 0, roughness: .25, metalness: 0 });
+  return patch(new THREE.MeshStandardMaterial({ color: base, emissive: new THREE.Color(color), emissiveIntensity: 0, roughness: .25, metalness: 0 }), { key: 'std' });
 }
 /** Indicator lamps: left and right are lit separately; `sweep` runs the light outwards like the RS6 sequential units. */
 export function indicator() {
