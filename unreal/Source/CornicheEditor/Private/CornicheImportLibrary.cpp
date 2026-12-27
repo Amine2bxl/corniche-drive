@@ -5,6 +5,7 @@
 #include "Async/ParallelFor.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Corniche/Surface.h"
 #include "CornicheRouteAsset.h"
 #include "Editor.h"
 #include "Engine/StaticMesh.h"
@@ -18,6 +19,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshAttributes.h"
 #include "UObject/Package.h"
@@ -35,6 +37,19 @@ using corniche::glb::Shape;
 
 /** Metres, y up, z to the south, as in glTF; centimetres, z up, y to the south in the engine. The two are mirror images, and so are the ways in which they turn triangles: indices stay as they are. */
 FVector ToEngine(const float* P) { return FVector(100.0 * P[0], 100.0 * P[2], 100.0 * P[1]); }
+
+/** The asset of a package, made if there is none. */
+template <typename T>
+T* Obtain(const FString& Package, bool* bNew = nullptr)
+{
+	const FString Name = FPackageName::GetShortName(Package);
+	T* Asset = FPackageName::DoesPackageExist(Package) ? LoadObject<T>(nullptr, *(Package + TEXT(".") + Name)) : nullptr;
+	if (bNew) *bNew = !Asset;
+	if (Asset) return Asset;
+	Asset = NewObject<T>(CreatePackage(*Package), *Name, RF_Public | RF_Standalone);
+	FAssetRegistryModule::AssetCreated(Asset);
+	return Asset;
+}
 
 bool IsTouchedOnly(const FString& Name) { return Name.StartsWith(TEXT("COL_")); }
 
@@ -118,14 +133,12 @@ UStaticMesh* Prepare(const FString& PackageName, const Shape& Source, const TMap
 {
 	const FString Name = FPackageName::GetShortName(PackageName);
 	const bool bTouched = IsTouchedOnly(Name);
-	UStaticMesh* Mesh = FPackageName::DoesPackageExist(PackageName) ? LoadObject<UStaticMesh>(nullptr, *(PackageName + TEXT(".") + Name)) : nullptr;
-	if (!Mesh)
+	bool bNew = false;
+	UStaticMesh* Mesh = Obtain<UStaticMesh>(PackageName, &bNew);
+	if (bNew)
 	{
-		UPackage* Package = CreatePackage(*PackageName);
-		Mesh = NewObject<UStaticMesh>(Package, *Name, RF_Public | RF_Standalone);
 		Mesh->InitResources();
 		Mesh->SetLightingGuid(FGuid::NewGuid());
-		FAssetRegistryModule::AssetCreated(Mesh);
 	}
 	Mesh->SetNumSourceModels(1);
 	FMeshBuildSettings& Build = Mesh->GetSourceModel(0).BuildSettings;
@@ -142,7 +155,8 @@ UStaticMesh* Prepare(const FString& PackageName, const Shape& Source, const TMap
 	for (const Part& Piece : Source.parts)
 	{
 		const FName Slot(UTF8_TO_TCHAR(Piece.material.c_str()));
-		const UMaterialInterface* const* Found = Whole ? Whole : Materials.Find(Slot);
+		const UMaterialInterface* const* Touched = bTouched ? Materials.Find(FName(*(TEXT("COL_") + Slot.ToString()))) : nullptr;
+		const UMaterialInterface* const* Found = Whole ? Whole : Touched ? Touched : Materials.Find(Slot);
 		if (!Found || !*Found) UE_LOG(LogCornicheImport, Warning, TEXT("%s: no material for %s"), *Name, *Slot.ToString());
 		FMeshSectionInfo Section(Slots.Num());
 		Section.bEnableCollision = bTouched;
@@ -364,6 +378,22 @@ int32 UCornicheImportLibrary::ClearFolder(FName Folder)
 	return Old.Num();
 }
 
+UPhysicalMaterial* UCornicheImportLibrary::MakeSurface(const FString& Package, int32 Kind, float Friction, float Rebound)
+{
+	if (Kind < 0 || Kind >= static_cast<int32>(corniche::SurfaceKind::Count))
+	{
+		UE_LOG(LogCornicheImport, Error, TEXT("%s: there is no surface %d"), *Package, Kind);
+		return nullptr;
+	}
+	UPhysicalMaterial* Surface = Obtain<UPhysicalMaterial>(Package);
+	Surface->SurfaceType = static_cast<EPhysicalSurface>(Kind);
+	Surface->Friction = Friction;
+	Surface->StaticFriction = Friction;
+	Surface->Restitution = Rebound;
+	Surface->MarkPackageDirty();
+	return UEditorLoadingAndSavingUtils::SavePackages({Surface->GetPackage()}, false) ? Surface : nullptr;
+}
+
 bool UCornicheImportLibrary::ImportRoute(const FString& File, const FString& Package)
 {
 	TArray<uint8> Bytes;
@@ -373,13 +403,7 @@ bool UCornicheImportLibrary::ImportRoute(const FString& File, const FString& Pac
 		UE_LOG(LogCornicheImport, Error, TEXT("%s is not a road"), *File);
 		return false;
 	}
-	const FString Name = FPackageName::GetShortName(Package);
-	UCornicheRouteAsset* Road = FPackageName::DoesPackageExist(Package) ? LoadObject<UCornicheRouteAsset>(nullptr, *(Package + TEXT(".") + Name)) : nullptr;
-	if (!Road)
-	{
-		Road = NewObject<UCornicheRouteAsset>(CreatePackage(*Package), *Name, RF_Public | RF_Standalone);
-		FAssetRegistryModule::AssetCreated(Road);
-	}
+	UCornicheRouteAsset* Road = Obtain<UCornicheRouteAsset>(Package);
 	Road->Samples.SetNumUninitialized(Bytes.Num() / static_cast<int32>(sizeof(float)));
 	FMemory::Memcpy(Road->Samples.GetData(), Bytes.GetData(), Bytes.Num());
 	Road->bClosed = true;

@@ -1,7 +1,7 @@
 // A pane with a room behind it, without drawing the room: the view is followed to the walls of a box. UV0 = place on the pane, UV1 = its size, metres.
 float Night = Weather.w;
 float3 Chance = C.Hash3(float2(Tint.a * 971.0, Tint.a * 311.0));
-float3 Inward = -View;
+float3 Inward = -ToEye;
 float3 Right = normalize(cross(VertexNormal, float3(0.0, 0.0, 1.0)));
 float3 Ray = float3(dot(Inward, Right), Inward.z, max(-dot(Inward, VertexNormal), 0.05));
 float3 Room = float3(UV1.x + 1.6, 2.55, 3.2 + 1.5 * Chance.x);

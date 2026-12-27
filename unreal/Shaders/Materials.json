@@ -1,8 +1,9 @@
 {
  "about": "All materials of the generated world. Content/Python/corniche/materials.py builds them in Unreal; Pipeline/corniche_preview traces rays through the same code without the engine.",
  "inputs": {
-  "UV0": 2, "UV0X": 2, "UV0Y": 2, "UV1": 2, "Paint": 4, "Tint": 4, "Position": 3, "PositionX": 3, "PositionY": 3, "VertexNormal": 3, "View": 3, "Depth": 1, "Time": 1, "Weather": 4
+  "UV0": 2, "UV0X": 2, "UV0Y": 2, "UV1": 2, "Paint": 4, "Tint": 4, "Position": 3, "PositionX": 3, "PositionY": 3, "VertexNormal": 3, "ToEye": 3, "Depth": 1, "Time": 1, "Weather": 4
  },
+ "surfaces": {"Asphalt": 0, "WornAsphalt": 1, "Concrete": 2, "RoadPaint": 3, "Paving": 4, "Kerb": 5, "Metal": 6, "Gravel": 7, "Grass": 8},
  "outputs": {"Normal": 3, "Roughness": 1, "Metallic": 1, "Specular": 1, "Occlusion": 1, "Emissive": 3},
  "masters": {
   "M_Road": {
@@ -52,7 +53,7 @@
   },
   "M_Glass": {
    "code": "Glass.hlsl",
-   "inputs": ["UV0", "UV1", "Tint", "VertexNormal", "View", "Weather"],
+   "inputs": ["UV0", "UV1", "Tint", "VertexNormal", "ToEye", "Weather"],
    "outputs": ["Roughness", "Metallic", "Specular", "Emissive"],
    "textures": {}
   },

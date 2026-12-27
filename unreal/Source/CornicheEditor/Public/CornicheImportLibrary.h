@@ -6,6 +6,7 @@
 #include "CornicheImportLibrary.generated.h"
 
 class UMaterialInterface;
+class UPhysicalMaterial;
 class UStaticMesh;
 
 USTRUCT(BlueprintType)
@@ -80,7 +81,7 @@ class CORNICHEEDITOR_API UCornicheImportLibrary : public UBlueprintFunctionLibra
 public:
 	/**
 	 * Makes or remakes one static mesh for each object of some GLB files, builds them together and saves them.
-	 * Materials: by slot, or by the name of a mesh for all the slots of that mesh. What failed is in the log and missing from the result.
+	 * Materials: by slot, by COL_ and the slot for what is only touched, or by the name of a mesh for all the slots of that mesh. What failed is in the log and missing from the result.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
 	static TArray<FCornicheMesh> ImportMeshes(const TArray<FString>& Files, const FString& Folder, const TMap<FName, UMaterialInterface*>& Materials, const FCornicheMeshOptions& Options);
@@ -96,6 +97,10 @@ public:
 	/** Removes the actors that an earlier import has put in a folder of the open level. */
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
 	static int32 ClearFolder(FName Folder);
+
+	/** Physical material of a kind of ground, numbered as in Surface.h. The tyres have their own model: friction and rebound are for the body of the car. */
+	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
+	static UPhysicalMaterial* MakeSurface(const FString& Package, int32 Kind, float Friction, float Rebound);
 
 	/** The centre line of the road, from Data/route.bin. */
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")

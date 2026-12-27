@@ -174,7 +174,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			input.PositionX = wideX.xzy;
 			input.PositionY = wideY.xzy;
 			input.VertexNormal = n.xzy;
-			input.View = -toward.xzy;
+			input.ToEye = -toward.xzy;
 			input.Depth = bounce == 0 ? far * dot(toward, view.ahead) : max(far, 30.0);
 			input.Time = view.time;
 			input.Weather = view.weather;
