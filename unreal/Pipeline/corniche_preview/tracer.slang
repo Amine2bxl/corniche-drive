@@ -10,11 +10,11 @@ StructuredBuffer<uint> indices;
 StructuredBuffer<uint> faces;
 StructuredBuffer<Record, ScalarDataLayout> records;
 StructuredBuffer<Lamp, ScalarDataLayout> lamps;
-Texture2D<float4> skyMap;
+Texture2D<float4> skyMap, veilAdded, veilThrough;
 SamplerState skyTaps;
 RWTexture2D<float4> light, albedo, facing;
 
-struct View { float3 eye, right, up, ahead, sun, sunLight; float2 size; float tangent, sunSize, skyGain; uint frame, bounces, lampCount; float4 weather; float time; float seaLevel; float4 dents[24]; };
+struct View { float3 eye, right, up, ahead, sun, sunLight; float2 size; float tangent, sunSize, skyGain; uint frame, bounces, lampCount; float4 weather; float time; float4 wind; float3 centre; float4 dents[24]; };
 static const uint SOLID = 1, GLASS = 2;		// groups of placements: light passes through the second one
 ConstantBuffer<View> view;
 
@@ -112,35 +112,30 @@ void Trace(uint3 id : SV_DispatchThreadID)
 	while (bounce <= view.bounces)
 	{
 		RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-		RayDesc ray = { from, 0.0, toward, 60000.0 };
+		RayDesc ray = { from, 0.0, toward, 150000.0 };
 		query.TraceRayInline(world, RAY_FLAG_NONE, 0xff, ray);
 		query.Proceed();
 		const bool hit = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 		const float far = hit ? query.CommittedRayT() : 60000.0;
-		// The sea, a plane, unless something stands in front of it.
-		const float sea = toward.y < -1e-5 ? (view.seaLevel - from.y) / toward.y : -1.0;
-		const bool onSea = sea > 0.0 && sea < far;
-		if (!hit && !onSea)
+		if (!hit)
 		{
 			total += share * sky(toward);
 			if (!seen) { albedo[id.xy] += 1.0; facing[id.xy] += float4(0, 0, 0, 1); }
 			break;
 		}
 
+		if (far > 100.0)
+		{
+			// Blue distance: what the air adds on the way, and what it takes.
+			const float2 way = float2(frac(atan2(toward.z, toward.x) / 6.2831853), (sqrt(far / 150000.0) * 64.0 + 0.5) / 65.0);
+			total += share * veilAdded.SampleLevel(skyTaps, way, 0).rgb;
+			share *= veilThrough.SampleLevel(skyTaps, way, 0).rgb;
+		}
+
 		In input = {};
 		Out o = {};
 		o.Base = 0.5; o.Normal = float3(0, 0, 1); o.Roughness = 0.5; o.Specular = 0.5; o.Occlusion = 1.0;
 		float3 where, plain, n, under;
-		if (onSea)
-		{
-			where = from + toward * sea;
-			plain = float3(0, 1, 0);
-			const float2 w = where.xz;
-			const float calm = 1.0 / (1.0 + 0.0008 * sea);
-			n = normalize(float3(0.030 * sin(w.x * 1.1 + 2.0 * sin(w.y * 0.31)) + 0.025 * sin(w.x * 3.7 + w.y * 2.9) + 0.02 * sin(w.y * 9.1 - w.x * 5.3), 1.0, 0.030 * sin(w.y * 1.4 + 1.7 * sin(w.x * 0.23)) + 0.025 * sin(w.y * 4.1 - w.x * 2.2) + 0.02 * sin(w.x * 8.3 + w.y * 6.1)) * float3(calm, 1.0, calm));
-			o.Base = float3(0.008, 0.030, 0.040); o.Roughness = 0.12 + 0.10 * (1.0 - calm); o.Specular = 0.25;
-		}
-		else
 		{
 			const Record r = records[query.CommittedInstanceID()];
 			const uint face = query.CommittedPrimitiveIndex(), first = r.firstIndex + 3 * face;
@@ -183,7 +178,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			input.UV0X = ((ub - ua) * (d11 * px.x - d01 * px.y) + (uc - ua) * (d00 * px.y - d01 * px.x)) / whole;
 			input.UV0Y = ((ub - ua) * (d11 * py.x - d01 * py.y) + (uc - ua) * (d00 * py.y - d01 * py.x)) / whole;
 			// Unreal's axes: x east, y south, z up.
-			input.Position = where.xzy;
+			input.Position = (where + view.centre).xzy;
 			input.PositionX = wideX.xzy;
 			input.PositionY = wideY.xzy;
 			input.VertexNormal = n.xzy;
@@ -191,6 +186,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			input.Depth = bounce == 0 ? (travelled + far) * dot(toward, view.ahead) : max(far, 30.0);
 			input.Time = view.time;
 			input.Weather = view.weather;
+			input.Wind = view.wind;
 			// Meshes have x forwards, y up, z to the right; Unreal x forwards, y to the right, z up.
 			input.Local = (pa * weight.x + pb * weight.y + pc * weight.z).xzy;
 			input.AxisX = normalize(mul((float3x3)out34, float3(1, 0, 0))).xzy;

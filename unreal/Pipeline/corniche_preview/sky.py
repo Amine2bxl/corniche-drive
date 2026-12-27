@@ -6,6 +6,7 @@ import numpy as np
 
 GROUND, TOP = 6360.0e3, 6460.0e3
 SUN = 120000.0
+FAR = 150000.0          # metres that the veil covers, as in tracer.slang
 RAYLEIGH, OZONE = np.array([5.802e-6, 13.558e-6, 33.1e-6]), np.array([0.650e-6, 1.881e-6, 0.085e-6])
 
 
@@ -34,6 +35,11 @@ def transmittance(height, up, haze, steps=40):
     above = np.sqrt(np.maximum(radius[..., None] ** 2 + t * t + 2 * radius[..., None] * up[..., None] * t, 0.0)) - GROUND
     depth = _medium(np.maximum(above, 0.0), haze)[2].sum(-2) * (way / steps)[..., None]
     return np.exp(-depth) * (~floor)[..., None]
+
+
+def _phases(cos, g=0.8):
+    """How much of the light air and haze send on at an angle."""
+    return 3 / (16 * np.pi) * (1 + cos * cos), 3 / (8 * np.pi) * (1 - g * g) * (1 + cos * cos) / ((2 + g * g) * (1 + g * g - 2 * g * cos) ** 1.5)
 
 
 class Sky:
@@ -79,15 +85,30 @@ class Sky:
             source = (air + dust) * lit / (4 * np.pi)
             back = ((air + dust) * share).sum(1)
         else:
-            g = 0.8
-            rayleigh = 3 / (16 * np.pi) * (1 + cos * cos)[:, None, None]
-            mie = 3 / (8 * np.pi) * (1 - g * g) * (1 + cos * cos) / ((2 + g * g) * (1 + g * g - 2 * g * cos) ** 1.5)
-            source, back = (air * rayleigh + dust * mie[:, None, None]) * lit + (air + dust) * later(level, toward), None
+            rayleigh, mie = _phases(cos[:, None, None])
+            source, back = (air * rayleigh + dust * mie) * lit + (air + dust) * later(level, toward), None
         out = (source * share).sum(1)
         if later is None and floor.any():
             foot = np.maximum((radius * sun[1] + way * cos) / GROUND, 0.0)
             out += np.where(floor, foot, 0.0)[:, None] * through[:, -1] * transmittance(np.zeros(len(foot)), foot, self.haze, 24) * ground / np.pi
         return out, back
+
+    def veil(self, height, width=128, steps=64):
+        """What the air adds between the eye and a place, and what it lets through, for level looks all around: two arrays [steps + 1, width, 3], for distances of FAR * (row / steps) ** 2."""
+        turn = 2 * np.pi * (np.arange(width) + 0.5) / width
+        cos = np.cos(turn) * self.sun[0] + np.sin(turn) * self.sun[2]
+        edge = FAR * (np.arange(steps + 1) / steps) ** 2
+        t, dt = 0.5 * (edge[1:] + edge[:-1]), np.diff(edge)
+        radius = GROUND + height
+        r = np.sqrt(radius ** 2 + t * t)
+        level, toward = r - GROUND, (radius * self.sun[1] + np.outer(cos, t)) / r
+        air, dust, lost = _medium(level, self.haze)
+        through = np.exp(-np.cumsum(np.concatenate([np.zeros((1, 3)), lost * dt[:, None]]), 0))
+        rayleigh, mie = _phases(cos[:, None, None])
+        level = np.broadcast_to(level, toward.shape)
+        source = (air * rayleigh + dust * mie) * transmittance(level, toward, self.haze, 24) + (air + dust) * self._lookup(level, toward)
+        added = np.cumsum(np.concatenate([np.zeros((width, 1, 3)), source * (through[:-1] - through[1:]) / np.maximum(lost, 1e-12)], 1), 1) * SUN
+        return added.transpose(1, 0, 2), np.broadcast_to(through[:, None], (steps + 1, width, 3))
 
     def picture(self, width=512, height=256):
         """All directions: u = azimuth from east by south, v = from the zenith down, denser at the horizon."""

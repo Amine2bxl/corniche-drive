@@ -14,7 +14,7 @@ STEP = relief.STEP
 UNDER = 0.35                 # how far below the road the ground is pushed, so that no triangle comes through the asphalt
 LEVELS = 7                   # cells of 0.5, 1, 2, 4, 8, 16 and 32 m
 FINEST = 0.05                # metres of error allowed beside the road: the grain of the ground itself
-COARSE = ((canopy.REACH - 20.0, 4), (700.0, 8))         # beyond so many metres from the road, no cell smaller than so many steps: crowns are drawn as bumps, not leaf by leaf
+COARSE = ((240.0, 4), (700.0, 8))         # beyond so many metres from the road, no cell smaller than so many steps: crowns are drawn as bumps, not leaf by leaf
 ANGLE = 0.004                # further out: error allowed for each metre of distance to the road. What is smaller is mostly noise left by the laser under the bushes
 SKIRT = 1.5                  # apron under the border of each tile, against hairline gaps
 TOUCH = 45.0                 # a car can roll this far from the road: the ground there also exists for the physics, with an error of 10 cm at first
@@ -260,6 +260,7 @@ def build(tile, touch=False):
     # Red: how much of what is seen here are the crowns of a wood.
     paint = np.zeros((len(positions), 4), np.uint8)
     paint[:, 0] = np.clip(relief.at(canopy.beyond(), x0 + positions[:, 0], z0 + positions[:, 2], 1.0) * 128.0, 0, 255)
+    paint[:, 1] = np.clip(relief.at(canopy.paved().astype(np.float32), x0 + positions[:, 0], z0 + positions[:, 2], 1.0) * 255.0, 0, 255)
     paint[:, 3] = 255
     return glb.Mesh(f"SM_Terrain_{tile[0]:02d}_{tile[1]:02d}", positions, normals, [uv], {MATERIAL: faces}, paint, (x0, 0.0, z0))
 

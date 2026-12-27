@@ -40,6 +40,7 @@ ACornicheSky::ACornicheSky()
 
 	Atmosphere = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Atmosphere"));
 	Atmosphere->SetupAttachment(RootComponent);
+	Atmosphere->GroundAlbedo = FColor(82, 92, 96); // half sea, half scrub: what lies below the horizon sends back a tenth of the light
 
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
 	SkyLight->SetupAttachment(RootComponent);
@@ -55,11 +56,11 @@ ACornicheSky::ACornicheSky()
 	Lens->SetupAttachment(RootComponent);
 	Lens->bUnbound = true;
 	FPostProcessSettings& Settings = Lens->Settings;
-	// The eye of the camera, in real light levels: full sun is about 15, a street at night about 3.
+	// The eye of the camera, in real light levels: full sun is about 15, a street with lamps about 3. It does not go lower: a night without lamps is dark, and lit windows keep their colour.
 	Settings.bOverride_AutoExposureMethod = true;
 	Settings.AutoExposureMethod = AEM_Histogram;
 	Settings.bOverride_AutoExposureMinBrightness = true;
-	Settings.AutoExposureMinBrightness = 0.5f;
+	Settings.AutoExposureMinBrightness = 3.0f;
 	Settings.bOverride_AutoExposureMaxBrightness = true;
 	Settings.AutoExposureMaxBrightness = 15.5f;
 	Settings.bOverride_AutoExposureBias = true;
@@ -158,6 +159,9 @@ void ACornicheSky::Show()
 	Moon->SetIntensity(static_cast<float>(corniche::WeatherModel::kMoonLux * FMath::Pow(MoonNow.lit, 1.6) * Clear));
 	if (Sun->IsVisible() != bSunUp) Sun->SetVisibility(bSunUp);
 	if (Moon->IsVisible() != bMoonUp) Moon->SetVisibility(bMoonUp);
+
+	// Days are bright and nights are dark: left alone, the eye of the camera would even them out.
+	Lens->Settings.AutoExposureBias = static_cast<float>(FMath::Lerp(1.4, 0.1, NightShare));
 
 	// Rain hides the other side of the bay. The density of the engine is per ten metres of air.
 	Fog->SetFogDensity(static_cast<float>(FMath::Clamp(0.012 * Air.mist + 0.002, 0.002, 0.08)));

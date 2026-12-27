@@ -44,7 +44,8 @@ def program(master):
 class Materials(unittest.TestCase):
     def test_table_is_whole(self):
         everything = shaders.table()
-        known = {f"T_{texture['name']}_{role}" for texture in textures.LIST for role in texture["files"]} | {"T_Noise", "T_CarSigns", *pictures.ARTWORK}
+        known = {f"T_{texture['name']}_{role}" for texture in textures.LIST for role in texture["files"]} | {"T_Noise", "T_CarSigns", "T_SeaWaves", "T_SeaShore_colour", *pictures.ARTWORK}
+        known |= {f"T_Far{ring}_{role}" for ring in ("Near", "Wide") for role in ("colour", "lights")}
         for name in shaders.names():
             one = shaders.resolved(name)
             master = everything["masters"][one["parent"]]
@@ -76,7 +77,7 @@ class Materials(unittest.TestCase):
     @unittest.skipUnless((frame.IMPORT / "world/road").exists(), "the world has not been built here")
     def test_every_slot_has_a_material(self):
         slots = set()
-        for folder, step in (("road", 40), ("city", 30), ("modules", 1), ("plants", 3), ("terrain", 200)):
+        for folder, step in (("road", 40), ("city", 30), ("modules", 1), ("plants", 3), ("terrain", 200), ("sea", 5), ("far", 1), ("harbour", 6), ("boats", 1)):
             for path in sorted((frame.IMPORT / "world" / folder).glob("*.glb"))[::step]:
                 slots |= {part for mesh in glb.read(path) if mesh.name.startswith("SM_") for part in mesh.parts}
         self.assertTrue(slots and slots <= set(shaders.table()["slots"]), slots - set(shaders.table()["slots"]))

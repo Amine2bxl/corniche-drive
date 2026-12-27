@@ -6,7 +6,7 @@ import pathlib
 import sys
 import time
 
-from . import city, layout, modules, noise, photo, plants, record, relief, road, route, sources, street, terrain, textures, woods
+from . import boats, city, far, harbour, layout, modules, noise, photo, plants, record, relief, road, route, sea, sources, street, terrain, textures, woods
 
 HERE = pathlib.Path(__file__).parent
 
@@ -15,10 +15,14 @@ STEPS = {
     "route": route.run,          # the road as measured: Data/route.bin
     "layout": layout.run,        # what stands on each side of it
     "terrain": terrain.run,      # meshes of the hills
+    "far": far.run,              # Nice, Menton, Italy and the Alps on the horizon
+    "sea": sea.run,              # out to the horizon, with the shallows near the shore
     "road": road.run,            # meshes of the road
     "modules": modules.run,      # windows, shutters, balconies, lamps: drawn once
     "city": city.run,            # 11,000 buildings, open walls where a driver sees them
     "street": street.run,        # guard rails, balustrades, lamps
+    "boats": boats.run,          # eleven kinds of boats: drawn once
+    "harbour": harbour.run,      # quays, pontoons, and the boats that the photograph shows
     "plants": plants.run,        # trees, shrubs and grasses: drawn once
     "woods": woods.run,          # the trees that the laser has seen, scrub, grass beside the road
     "photo": photo.run,          # aerial photographs, without the trees that stand there now

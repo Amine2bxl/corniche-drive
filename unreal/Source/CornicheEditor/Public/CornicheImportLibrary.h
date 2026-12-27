@@ -99,9 +99,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
 	static TArray<FCornicheMesh> ImportMeshes(const TArray<FString>& Files, const FString& Folder, const TMap<FName, UMaterialInterface*>& Materials, const FCornicheMeshOptions& Options);
 
-	/** One actor for each mesh in the open level. Those that are only touched are invisible. Returns how many. */
+	/** One actor for each mesh in the open level. Those that are only touched are invisible. A backdrop is seen, but throws no shadow and sends no light to other things. Returns how many. */
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
-	static int32 PlaceMeshes(const TArray<FCornicheMesh>& Meshes, FName Folder, bool bAlwaysLoaded);
+	static int32 PlaceMeshes(const TArray<FCornicheMesh>& Meshes, FName Folder, bool bAlwaysLoaded, bool bBackdrop);
 
 	/** One actor for each square of the map, with one instanced component for each mesh in it. Those of a mesh that is only touched are invisible. Returns the number of instances. */
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")

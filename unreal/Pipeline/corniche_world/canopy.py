@@ -7,9 +7,10 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from . import frame, ign, layout, relief, sources
+from . import frame, ign, layout, moorings, relief, sources
 
-REACH = 260.0                # metres from the road: up to there every tree is a tree, further out the woods are part of the hills
+REACH = 500.0                # metres from the road: up to there every tree is a tree, further out the woods are part of the hills
+CLOSE = 260.0                # up to there small ones as well
 SCRUB = 70.0                 # the same for what is lower than a man
 ALIVE = 0.04                 # difference of infrared and red over their sum: roofs, rocks and asphalt are below, plants above
 LOW, TALL = 0.45, 32.0       # metres above the ground: below is grass, above are cranes
@@ -28,15 +29,6 @@ def _once(function):
     return out
 
 
-def mosaic(layer, size=2048):
-    """A layer of aerial photographs, one metre to a pixel: [j, i, 3]."""
-    corners = [(i, j, min(size, SHAPE[1] - i), min(size, SHAPE[0] - j)) for j in range(0, SHAPE[0] - 1, size) for i in range(0, SHAPE[1] - 1, size)]
-    out = np.zeros((*SHAPE, 3), np.uint8)
-    for (i, j, w, h), path in zip(corners, ign.many([ign.picture(layer, frame.X0 + i, frame.Z0 + j, w, h, 1.0) for i, j, w, h in corners])):
-        out[j:j + h, i:i + w] = np.asarray(Image.open(path).convert("RGB"))
-    return out
-
-
 @_once
 def built():
     """True under buildings."""
@@ -50,7 +42,7 @@ def built():
 @_once
 def alive():
     """True where the infrared photograph sees leaves."""
-    near, red = (channel.astype(np.float32) for channel in np.moveaxis(mosaic(ign.INFRARED)[..., :2], -1, 0))
+    near, red = (channel.astype(np.float32) for channel in np.moveaxis(relief.mosaic(ign.INFRARED)[..., :2], -1, 0))
     return ndimage.uniform_filter((near - red) / np.maximum(near + red, 1.0), 3) > ALIVE
 
 
@@ -60,6 +52,23 @@ def heights():
     above = np.nan_to_num(relief.surface() - relief.ground()[::2, ::2], nan=0.0)
     grows = alive() & ~ndimage.binary_dilation(built()) & ~relief.water() & (above > LOW) & (above < TALL)
     return np.where(grows, above, 0.0).astype(np.float32)
+
+
+@_once
+def paved():
+    """True where the ground of towns and harbours is laid by hand: flat, no lawn, houses all around or a quay. Trees may stand in it, nothing else grows there by itself."""
+    ground, sea = np.asarray(relief.ground())[::2, ::2], np.asarray(relief.water())
+    step = ndimage.maximum_filter(np.where(sea, -99.0, ground), 5) - ndimage.minimum_filter(np.where(sea, 99.0, ground), 5)
+    flat = ~sea & (step < 0.9)
+    shore = ndimage.distance_transform_edt(~sea)
+    town = (ndimage.uniform_filter(built().astype(np.float32), 121) > 0.14) & ((shore > 45.0) | (ground > 3.5))      # not the beaches
+    quay = np.zeros(SHAPE, bool)
+    for x0, z0, x1, z1 in moorings.HARBOURS.values():
+        quay[int(z0 - frame.Z0):int(z1 - frame.Z0), int(x0 - frame.X0):int(x1 - frame.X0)] = True
+    quay &= (shore < 80.0) & (ground > 0.3) & (ground < 4.6)
+    lawn = ndimage.binary_opening(alive() & (heights() < 1.5), iterations=2)
+    out = ndimage.binary_closing(ndimage.binary_opening(flat & (town | quay) & ~lawn, iterations=2), iterations=3) & ~lawn
+    return ndimage.binary_dilation(out, iterations=4, mask=out | (sea | (shore < 5.0)) & ndimage.binary_dilation(quay, iterations=5))
 
 
 @_once

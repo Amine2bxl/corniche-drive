@@ -6,8 +6,11 @@ from . import assets
 FOLDER = f"{assets.ROOT}/Textures"
 SETTINGS = 1        # raise it when the settings below change, so that the textures are imported again
 
-# Ending of the name: is it a colour as the eye sees it, how it is packed, its group for the scalability settings, how a material must read it.
+# Ending of the name, the first that fits: is it a colour as the eye sees it, how it is packed, its group for the scalability settings, how a material must read it.
 KINDS = {
+    "T_SeaWaves": (False, unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),       # not packed: the roughness of the sea is a small difference between two of its channels
+    "T_SeaShore_colour": (True, unreal.TextureCompressionSettings.TC_BC7, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR),                             # alpha is the way to the shore
+    "_lights": (False, unreal.TextureCompressionSettings.TC_MASKS, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS),
     "_colour": (True, unreal.TextureCompressionSettings.TC_DEFAULT, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR),
     "_normal": (False, unreal.TextureCompressionSettings.TC_NORMALMAP, unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL),
     "_arm": (False, unreal.TextureCompressionSettings.TC_MASKS, unreal.TextureGroup.TEXTUREGROUP_WORLD_SPECULAR, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS),
@@ -26,7 +29,7 @@ def path(name):
 
 
 def files():
-    return sorted(p for folder in ("textures", "world/photo") for p in (assets.IMPORT / folder).glob("T_*.*"))
+    return sorted(p for folder in ("textures", "world/photo", "world/sea", "world/far") for p in (assets.IMPORT / folder).glob("T_*.*"))
 
 
 def build(memory, report):

@@ -74,7 +74,7 @@ def tints(kind, seen):
 def seen_colours(x, z, r):
     """Mean colour of the aerial photograph over each crown, linear."""
     if not _photo:
-        picture = (canopy.mosaic(ign.PHOTO) / 255.0).astype(np.float32) ** 2.2
+        picture = (relief.mosaic(ign.PHOTO) / 255.0).astype(np.float32) ** 2.2
         _photo.extend(np.stack([ndimage.gaussian_filter(picture[..., c], wide) for c in range(3)], -1) for wide in (0.8, 1.8))
     j, i = np.round(z - frame.Z0).astype(int), np.round(x - frame.X0).astype(int)
     return np.where(r[:, None] > 2.2, _photo[1][j, i], _photo[0][j, i])
@@ -149,7 +149,7 @@ def trees(sizes, chance):
     near = canopy.from_road()[j, i] < canopy.REACH + 20.0
     j, i, h = j[near], i[near], h[near]
     r = 1.10 * canopy.crowns(j, i, h, canopy.REACH + 20.0)
-    keep = (h >= 2.2) & (canopy.from_road()[j, i] < canopy.REACH)
+    keep = (h >= np.where(canopy.from_road()[j, i] < canopy.CLOSE, 2.2, 3.0)) & (canopy.from_road()[j, i] < canopy.REACH)
     j, i, h, r = j[keep], i[keep], h[keep], np.clip(r[keep], 0.5, 0.75 * h[keep] + 0.6)
     x, z = frame.X0 + i + chance.uniform(-0.35, 0.35, len(j)), frame.Z0 + j + chance.uniform(-0.35, 0.35, len(j))
     colours = seen_colours(x, z, r)
@@ -174,6 +174,8 @@ def trees(sizes, chance):
     keep &= room > np.maximum(0.45 * r, 0.6)
     r = np.minimum(r, room)
     which, scale = fitted(names, kind, h, r, sizes, chance)
+    # Where no drawing is as slender as it takes, the whole tree is smaller.
+    scale *= np.minimum(1.0, room / (scale[:, 0] * np.array([sizes[name]["radius"] for name in which])))[:, None]
     out = _sorted(which[keep], rows(x[keep], y[keep] - 0.05, z[keep], chance.uniform(0, 2 * np.pi, keep.sum()), scale[keep], tints(kind[keep], colours[keep]), chance))
     hard = keep & (side.distance < TOUCH) & (h > 3.0)
     thick = np.array([CORE[name] for name in names])[kind] * scale[:, 1]
@@ -208,7 +210,7 @@ def scrub(sizes, chance):
     side = Beside(x, z)
     row, column = np.round(z - frame.Z0).astype(int), np.round(x - frame.X0).astype(int)
     room = side.out - np.select([side.kind == WALL, side.kind == TUNNEL], [0.45, -99.0], 0.05)
-    keep = (room > 0.45 * r) & ~canopy.built()[row, column]
+    keep = (room > 0.45 * r) & ~canopy.built()[row, column] & (~canopy.paved()[row, column] | canopy.alive()[row, column])
     r = np.minimum(r, room)
     keep &= ~side.buried(ground_at(x, z)[0])
     x, z, h, r, town = x[keep], z[keep], h[keep], r[keep], side.town[keep]
@@ -246,7 +248,7 @@ def grass(chance):
     row, column = np.round(z - frame.Z0).astype(int), np.round(x - frame.X0).astype(int)
     y, up = ground_at(x, z)
     dark = canopy.heights()[row, column] > 2.5
-    keep = (side.out > 0.45) & ~side.buried(y) & ~canopy.built()[row, column] & ~relief.water()[row, column] & (up[:, 1] > 0.70) & (chance.random(len(x)) < np.where(dark, 0.35, np.where(canopy.alive()[row, column], 1.0, 0.45)))
+    keep = (side.out > 0.45) & ~side.buried(y) & ~canopy.built()[row, column] & ~canopy.paved()[row, column] & ~relief.water()[row, column] & (up[:, 1] > 0.70) & (chance.random(len(x)) < np.where(dark, 0.35, np.where(canopy.alive()[row, column], 1.0, 0.45)))
     x, y, z, up, row, column = x[keep], y[keep], z[keep], up[keep], row[keep], column[keep]
     # Green where the infrared is strong and by the sea, dry on the slopes.
     moist = 0.6 * canopy.alive()[row, column] + 0.7 * relief.at(patches(chance, 22.0, 1)[0], x, z, 22.0) - 0.35 + 0.35 * chance.normal(size=len(x))

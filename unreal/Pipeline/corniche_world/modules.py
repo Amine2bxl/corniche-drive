@@ -296,9 +296,43 @@ def tunnel_light():
     return m.done()
 
 
+def bollard():
+    m, iron = Module("bollard"), (0.16, 0.17, 0.18)
+    profile = [(0.0, 0.21), (0.03, 0.21), (0.05, 0.14), (0.27, 0.125), (0.33, 0.17), (0.38, 0.185), (0.43, 0.15), (0.455, 0.05)]
+    m.tube([(0, y, 0) for y, _ in profile], [r for _, r in profile], iron, rough=0.55, metal=0.4, sides=18)
+    return m.done()
+
+
+def cleat():
+    m = Module("cleat")
+    for z in (-0.06, 0.06):
+        m.block((z - 0.02, 0.0, -0.025), (z + 0.02, 0.06, 0.025), STEEL, rough=0.35, metal=0.9)
+    m.tube([(-0.17, 0.075, 0), (-0.13, 0.065, 0), (0.13, 0.065, 0), (0.17, 0.075, 0)], (0.010, 0.018, 0.018, 0.010), STEEL, rough=0.35, metal=0.9, sides=8)
+    return m.done()
+
+
+def pedestal():
+    """Water and electricity for the boats, with a lamp in its head."""
+    m = Module("pedestal")
+    m.block((-0.11, 0.0, -0.09), (0.11, 0.86, 0.09), (0.84, 0.85, 0.86), rough=0.35)
+    m.block((-0.085, 0.48, 0.09), (0.085, 0.74, 0.105), (0.16, 0.26, 0.42), rough=0.4)
+    m.block((-0.10, 0.86, -0.08), (0.10, 0.96, 0.08), (0.42, 0.40, 0.34), rough=0.3, material="Light")
+    m.block((-0.13, 0.96, -0.11), (0.13, 1.0, 0.11), (0.16, 0.26, 0.42), rough=0.35)
+    return m.done()
+
+
+def pile():
+    """Steel tube on which a floating pontoon slides up and down."""
+    m = Module("pile")
+    m.tube([(0, -1.5, 0), (0, 0.12, 0)], 0.16, (0.20, 0.19, 0.17), rough=0.85, sides=16, caps=False)
+    m.tube([(0, 0.12, 0), (0, 2.55, 0)], 0.16, (0.34, 0.36, 0.37), rough=0.55, metal=0.5, sides=16, caps=False)
+    m.tube([(0, 2.55, 0), (0, 2.58, 0), (0, 2.78, 0)], (0.185, 0.185, 0.01), WHITE, rough=0.45, sides=16)
+    return m.done()
+
+
 def build():
     return [window("window", 1.05, 1.35, 1, False), window("window_shut", 1.05, 1.35, 1, True), window("french", 1.15, 2.1, 2, False), window("french_shut", 1.15, 2.1, 2, True),
-            sliding(), shop(), door(), balcony(), bars(), chimney(), cooler(), stairhead(), post(), lamp(), lantern(), tunnel_light()]
+            sliding(), shop(), door(), balcony(), bars(), chimney(), cooler(), stairhead(), post(), lamp(), lantern(), tunnel_light(), bollard(), cleat(), pedestal(), pile()]
 
 
 def run(out=frame.IMPORT / "world/modules"):

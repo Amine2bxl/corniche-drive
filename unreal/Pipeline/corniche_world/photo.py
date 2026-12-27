@@ -36,7 +36,7 @@ def name(tile):
 
 def _masks():
     """Colour of the open ground around, for squares of 4 m; every metre, share of leaves above, and share of ground near trees where a shadow is theirs."""
-    seen = (canopy.mosaic(ign.PHOTO) / 255.0).astype(np.float32) ** 2.2
+    seen = (relief.mosaic(ign.PHOTO) / 255.0).astype(np.float32) ** 2.2
     height, far = canopy.heights(), canopy.from_road()
     trees = (height > 2.2) & (far < canopy.REACH)
     scrub = (height > 0.0) & ~trees & (far < canopy.SCRUB)                                          # seen from afar it is only here: half of it stays

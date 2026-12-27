@@ -34,8 +34,8 @@ Colour = lerp(Colour, Room, Glass);
 Colour = lerp(Colour, float3(0.55, 0.55, 0.53), Frame * 0.8);
 Rough = lerp(Rough, 0.09, Glass * (1.0 - Frame));
 Specular = lerp(Specular, 0.9, Glass);
-float Lit = step(Chance.z, 0.34) * smoothstep(0.35, 0.8, Night + 0.25 * (Chance.y - 0.5));
-Emissive = Glass * Lit * lerp(float3(1.0, 0.62, 0.30), float3(1.0, 0.80, 0.58), Chance.x) * (40.0 + 110.0 * Chance.y) * (1.0 - 0.5 * Shade);
+float Lit = step(Chance.z, 0.30) * smoothstep(0.35, 0.8, Night + 0.25 * (Chance.y - 0.5));
+Emissive = Glass * Lit * lerp(float3(1.0, 0.62, 0.30), float3(1.0, 0.80, 0.58), Chance.x) * (4.0 + 75.0 * Chance.y * Chance.y * Chance.y) * (1.0 - 0.5 * Shade);
 
 // Long balconies of the blocks: a white slab at each floor and its shadow under it.
 float Slab = step(1.5, Kind) * step(1.0, UV1.y) * step(0.001, UV1.x);

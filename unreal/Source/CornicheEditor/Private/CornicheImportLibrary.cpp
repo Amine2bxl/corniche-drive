@@ -198,6 +198,15 @@ UWorld* OpenWorld()
 	return World;
 }
 
+/** Takes a component out of everything that computes light. */
+void Withdraw(UStaticMeshComponent& Component)
+{
+	Component.SetCastShadow(false);
+	Component.bAffectDistanceFieldLighting = false;
+	Component.bAffectDynamicIndirectLighting = false;
+	Component.bVisibleInRayTracing = false;
+}
+
 /** What only the physics or only the eye needs, in one place for meshes and instances. */
 void Settle(UStaticMeshComponent& Component, bool bTouched)
 {
@@ -207,10 +216,7 @@ void Settle(UStaticMeshComponent& Component, bool bTouched)
 	Component.SetCollisionProfileName(bTouched ? FName(TEXT("BlockAll")) : FName(TEXT("NoCollision")));
 	if (!bTouched) return;
 	Component.SetVisibility(false);
-	Component.SetCastShadow(false);
-	Component.bAffectDistanceFieldLighting = false;
-	Component.bAffectDynamicIndirectLighting = false;
-	Component.bVisibleInRayTracing = false;
+	Withdraw(Component);
 }
 } // namespace
 
@@ -271,7 +277,7 @@ TArray<FCornicheMesh> UCornicheImportLibrary::ImportMeshes(const TArray<FString>
 	return Results;
 }
 
-int32 UCornicheImportLibrary::PlaceMeshes(const TArray<FCornicheMesh>& Meshes, FName Folder, bool bAlwaysLoaded)
+int32 UCornicheImportLibrary::PlaceMeshes(const TArray<FCornicheMesh>& Meshes, FName Folder, bool bAlwaysLoaded, bool bBackdrop)
 {
 	UWorld* World = OpenWorld();
 	int32 Placed = 0;
@@ -288,6 +294,7 @@ int32 UCornicheImportLibrary::PlaceMeshes(const TArray<FCornicheMesh>& Meshes, F
 		UStaticMeshComponent* Component = Actor->GetStaticMeshComponent();
 		Component->SetStaticMesh(Mesh);
 		Settle(*Component, IsTouchedOnly(Name));
+		if (bBackdrop) Withdraw(*Component);
 		Actor->SetActorLabel(Name, false);
 		Actor->SetFolderPath(Folder);
 		Actor->SetIsSpatiallyLoaded(!bAlwaysLoaded);

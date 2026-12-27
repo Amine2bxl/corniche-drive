@@ -16,15 +16,20 @@ GROUPS = {
     "terrain": [{"fallback_share": 0.05, "distance_field_scale": 0.35}, 24],
     "road": [{"fallback_share": 0.15, "distance_field_scale": 0.6, "precise_coordinates": True}, 32],
     "city": [{"fallback_share": 0.5, "distance_field_scale": 1.0}, 48],
+    "sea": [{"nanite": False, "fine": True}, 24],                                   # a few flat triangles, whose normals carry the curve of the Earth
+    "far": [{"fallback_share": 0.3}, 1],
+    "harbour": [{"fallback_share": 0.5, "distance_field_scale": 0.5}, 40],
 }
+BACKDROPS = {"sea", "far"}                      # seen, but without shadow and without part in the light of the rest
 
 # Small pieces: metres at which they are no longer drawn, whether they throw a shadow, whether Lumen's distance fields know them. Behind a window that has gone the wall shows a dark panel.
 MODULES = {
     "window": (900, False, False), "window_shut": (900, False, False), "french": (900, False, False), "french_shut": (900, False, False), "sliding": (900, False, False), "door": (700, False, False), "shop": (700, False, False),
     "balcony": (1400, True, True), "bars": (280, True, False), "chimney": (1400, True, False), "cooler": (350, True, False), "stairhead": (0, True, True),
     "post": (500, True, False), "lamp": (1600, True, False), "lantern": (800, True, False), "tunnel_light": (900, False, False),
+    "bollard": (260, True, False), "cleat": (90, False, False), "pedestal": (420, True, False), "pile": (700, True, False),
 }
-THIN = {"bars", "post", "lamp"}                 # keep the surface that they cover when they become smaller than a pixel
+THIN = {"bars", "post", "lamp", "rope"}               # keep the surface that they cover when they become smaller than a pixel
 
 # Plants are opaque leaves that keep the surface they cover from afar. Grass is too low to matter to Lumen, a crown is not.
 LEAVES = {"preserve_area": True, "leaves": True}
@@ -35,7 +40,9 @@ KINDS = {**dict.fromkeys(("tuft", "dry", "mixed", "green"), GRASS), **dict.fromk
 # Woods stay at any distance, because the ground below them shows litter and no crowns. Grass goes in two steps, and nobody sees either.
 SCATTERED = {
     "woods": (0.0, True, 70.0, 1024.0, True), "scrub": (260.0, True, 45.0, PIECES, False), "grass": (75.0, False, 45.0, PIECES, False), "meadow": (40.0, False, 40.0, PIECES, False),
+    "boats": (0.0, True, 120.0, 1024.0, True),
 }
+AFLOAT = {"fallback_share": 0.3, "distance_field_scale": 0.5, "preserve_area": True}                            # rails, ropes and aerials keep the surface that they cover
 
 
 # Parts of the cars by the last word of their file. A body has 780,000 triangles: three files at a time. Lacquer shows every step in a surface.
@@ -56,9 +63,11 @@ def folder(group):
 
 
 def package(module):
-    """The mesh that a file of placements names: a drawing of a plant, what stops a car, or one of the pieces of houses and streets."""
-    plant = next((name for name in (f"SM_{module}", f"COL_{module}") if (assets.IMPORT / f"world/plants/{name}.glb").exists()), None)
-    return f"{folder('plants')}/{plant}" if plant else f"{folder('modules')}/SM_{module}"
+    """The mesh that a file of placements names: a plant, what stops a car, a boat, or one of the pieces of houses and streets."""
+    for group, name in (("plants", f"SM_{module}"), ("plants", f"COL_{module}"), ("boats", f"SM_{module}")):
+        if (assets.IMPORT / f"world/{group}/{name}.glb").exists():
+            return f"{folder(group)}/{name}"
+    return f"{folder('modules')}/SM_{module}"
 
 
 def options(**changes):
@@ -76,6 +85,8 @@ def work():
         yield "modules", path, {"fallback_share": 1.0 if solid else 0.5, "distance_field_scale": 1.0 if solid else 0.0, "preserve_area": name in THIN}, 32
     for path in sorted((assets.IMPORT / "world/plants").glob("*.glb")):
         yield "plants", path, KINDS.get(path.stem[3:].rsplit("_", 1)[0], TREE), 8
+    for path in sorted((assets.IMPORT / "world/boats").glob("SM_*.glb")):
+        yield "boats", path, AFLOAT, 14
     for path in sorted((assets.IMPORT / "cars").glob("SM_*.glb")):
         yield "cars", path, PARTS.get(path.stem.rsplit("_", 1)[1], OTHERS), 3
 
@@ -133,7 +144,7 @@ def build_level(memory, report):
             library.clear_folder(place)
             some = [assets.filled(unreal.CornicheMesh, package=package, location=unreal.Vector(*at), triangles=count) for package, at, count in meshes if ("/COL_" in package) == touched]
             # The eye sees far over the bay: the hills, the road and the walls of the towns are always there, and Nanite only keeps what shows. What wheels touch follows the player.
-            counts[place] = library.place_meshes(some, place, not touched)
+            counts[place] = library.place_meshes(some, place, not touched, group in BACKDROPS)
             if counts[place] != len(some):
                 raise RuntimeError(f"{place}: {counts[place]} of {len(some)} placed; the log says why")
     pieces, wanted = {}, {}

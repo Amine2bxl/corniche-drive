@@ -27,10 +27,10 @@ POINT = np.dtype([("p", "<f4", 3), ("n", "<f4", 3), ("u", "<f4", 4), ("c", "<u4"
 
 
 VIEW = {"at": 2000.0, "side": 1.2, "up": 1.25, "back": 0.0, "yaw": 0.0, "pitch": -2.0, "fov": 70.0, "sun": (40.0, 230.0), "haze": 1.0,
-        "rain": 0.0, "wet": 0.0, "puddles": 0.0, "time": 3.0, "exposure": 0.0, "radius": 900.0,
+        "rain": 0.0, "wet": 0.0, "puddles": 0.0, "wind": 4.0, "time": 3.0, "exposure": 0.0, "radius": 900.0,
         "car": "", "orbit": (35.0, 8.0, 6.5), "aim": (0.0, 0.62, 0.0), "steer": 0.0, "speed": 0.0, "rpm": 900.0, "gear": 0.0, "pedals": (0.0, 0.0), "lamps": (0.0, 0.0), "heat": 20.0, "hit": 0.0}
 MAPS = 512
-SEEN = {"woods": 2500.0, "scrub": 160.0, "grass": 75.0, "meadow": 40.0}   # metres up to which plants are shown
+SEEN = {"woods": 2500.0, "scrub": 160.0, "grass": 75.0, "meadow": 40.0, "boats": 5000.0, "quay": 700.0}   # metres up to which plants are shown
 KINDS = {"coat": 1, "glass": 2, "leaf": 3}                                    # as in tracer.slang
 DENTS = [((1.95, 0.55, -0.70), (-0.9, -0.1, 0.42), 0.16, 0.55), ((0.35, 0.55, -0.98), (0.0, -0.1, 1.0), 0.09, 0.45)]        # place, way, depth, radius: a front corner and a door
 
@@ -127,7 +127,7 @@ class Scene:
     def piece(self, name):
         self.pieces = getattr(self, "pieces", {})
         if name not in self.pieces:
-            self.pieces[name] = self.mesh(glb.read(next(path for folder in ("modules", "plants") if (path := WORLD / f"{folder}/SM_{name}.glb").exists()))[0])
+            self.pieces[name] = self.mesh(glb.read(next(path for folder in ("modules", "plants", "boats") if (path := WORLD / f"{folder}/SM_{name}.glb").exists()))[0])
         return self.pieces[name]
 
 
@@ -185,6 +185,11 @@ def gather(road, eye, radius, photo_of):
             scene.add(WORLD / f"road/SM_Road_{number:03d}.glb")
     for path in (WORLD / "road").glob("SM_Portal_*.glb"):
         scene.add(path)
+    for folder in ("sea", "far"):
+        for path in sorted((WORLD / folder).glob("SM_*.glb")):
+            scene.add(path)
+    for path in sorted((WORLD / "harbour").glob("SM_*.glb")):
+        scene.add(path)
     for folder, prefix in (("terrain", "SM_Terrain"), ("city", "SM_City")):
         for path in sorted((WORLD / folder).glob(f"{prefix}_*.glb")):
             i, j = (int(v) for v in path.stem.split("_")[2:])
@@ -192,7 +197,7 @@ def gather(road, eye, radius, photo_of):
                 scene.add(path, photo_of(f"T_Terrain_{i:02d}_{j:02d}") if folder == "terrain" else 0)
     for path in sorted((WORLD / "instances").glob("*.bin")):
         group, kind = path.stem.split("_", 1)
-        if group == "touch":
+        if group in ("touch", "posts"):                                     # what only wheels feel
             continue
         rows = scene.scatter(path, SEEN.get(group, 120.0 if kind == "bars" else 350.0))
         for row in rows if kind in ("lamp", "lantern", "tunnel_light") else ():
@@ -232,7 +237,7 @@ def materials():
 
 def load(name):
     """A picture and its smaller versions."""
-    path = next(p for p in (WORLD / f"photo/{name}.jpg", frame.IMPORT / f"textures/{name}.jpg", frame.IMPORT / f"textures/{name}.png") if p.exists())
+    path = next(p for folder in ("world/photo", "textures", "world/sea", "world/far") for ending in ("jpg", "png") if (p := frame.IMPORT / f"{folder}/{name}.{ending}").exists())
     first = Image.open(path).convert("RGBA")
     size = tuple(1 << round(np.log2(side)) for side in first.size)          # as Unreal does on import
     levels = [first if size == first.size else first.resize(size)]
@@ -282,10 +287,10 @@ def accelerate(device, scene, buffers):
 
 
 def shown(light, exposure):
-    """What a camera makes of it: exposure from the middle tones, then the film curve of ACES (fit of S. Hill), close to that of the engine."""
-    luminance = light @ np.array([0.2126, 0.7152, 0.0722])
-    key = np.exp(np.mean(np.log(np.maximum(luminance[light.shape[0] // 4:], 1e-3))))
-    value = light * (0.20 / key) * 2.0 ** exposure
+    """What a camera makes of it: exposure as in CornicheSky.cpp, from what is brighter than 55 % of the picture and darker than 8 % of it, then the film curve of ACES (fit of S. Hill), close to that of the engine."""
+    luminance = np.sort((light @ np.array([0.2126, 0.7152, 0.0722])).ravel())
+    key = np.clip(np.exp(np.mean(np.log(np.maximum(luminance[int(0.55 * len(luminance)):int(0.92 * len(luminance))], 1e-3)))), 0.125 * 2.0 ** 3.0, 0.125 * 2.0 ** 15.5)
+    value = light * (0.18 / key) * 2.0 ** exposure
     a = value @ np.array([[0.59719, 0.35458, 0.04823], [0.07600, 0.90834, 0.01566], [0.02840, 0.13383, 0.83777]]).T
     a = (a * (a + 0.0245786) - 0.000090537) / (a * (0.983729 * a + 0.4329510) + 0.238081)
     a = np.clip(a @ np.array([[1.60475, -0.53108, -0.07367], [-0.10208, 1.10813, -0.00605], [-0.00327, -0.07276, 1.07602]]).T, 0, 1)
@@ -405,18 +410,19 @@ class Studio:
         dome = above.picture() + 0.002                                                            # the glow of a clear night
         blank = lambda: self.device.create_texture(format=spy.Format.rgba32_float, width=ask.width, height=ask.height, usage=spy.TextureUsage.unordered_access | spy.TextureUsage.shader_resource, data=np.zeros((ask.height, ask.width, 4), np.float32))
         light, albedo, facing = blank(), blank(), blank()
-        heavens = self.device.create_texture(format=spy.Format.rgba32_float, width=dome.shape[1], height=dome.shape[0], usage=spy.TextureUsage.shader_resource, data=np.array(np.concatenate([dome, np.ones_like(dome[..., :1])], -1), np.float32, order="C"))
+        picture = lambda rows: self.device.create_texture(format=spy.Format.rgba32_float, width=rows.shape[1], height=rows.shape[0], usage=spy.TextureUsage.shader_resource, data=np.array(np.concatenate([rows, np.ones_like(rows[..., :1])], -1), np.float32, order="C"))
+        added, through = above.veil(eye[1])
         f3 = lambda v: spy.float3(*(float(c) for c in v))
-        variables = {"world": self.scene, "light": light, "albedo": albedo, "facing": facing, "skyMap": heavens, "skyTaps": self.edge, "taps": self.taps, "maps": self.maps + [self.maps[0]] * (MAPS - len(self.maps)), **self.buffers,
+        variables = {"world": self.scene, "light": light, "albedo": albedo, "facing": facing, "skyMap": picture(dome), "veilAdded": picture(added), "veilThrough": picture(through), "skyTaps": self.edge, "taps": self.taps, "maps": self.maps + [self.maps[0]] * (MAPS - len(self.maps)), **self.buffers,
                      "view": {"eye": f3(eye - self.centre), "right": f3(right), "up": f3(up), "ahead": f3(ahead), "sun": f3(above.sun), "sunLight": f3(above.light if elevation > -0.8 else np.zeros(3)), "size": spy.float2(ask.width, ask.height),
                               "tangent": float(np.tan(np.radians(view["fov"]) / 2)), "sunSize": 0.0047, "skyGain": 1.0, "bounces": ask.bounces, "lampCount": len(self.lamps) if night > 0.4 else sum(lamp[8] for lamp in self.lamps),
-                              "weather": spy.float4(view["wet"], view["puddles"], view["rain"], float(night)), "time": view["time"], "seaLevel": float(-self.centre[1]), "frame": 0, "dents": dents(view["hit"])}}
+                              "weather": spy.float4(view["wet"], view["puddles"], view["rain"], float(night)), "time": view["time"], "wind": spy.float4(0.7 * view["wind"], -0.7 * view["wind"], 0.0, 0.0), "centre": f3(self.centre), "frame": 0, "dents": dents(view["hit"])}}
         for number in range(ask.samples):
             variables["view"]["frame"] = number
             self.kernel.dispatch(thread_count=[ask.width, ask.height, 1], vars=variables)
             self.device.wait_for_idle()
         seen, colour, normal = (t.to_numpy()[..., :3] / np.maximum(t.to_numpy()[..., 3:], 1.0) for t in (light, albedo, facing))
-        out, key = shown(seen if ask.raw else denoised(seen, colour, normal), view["exposure"])
+        out, key = shown(seen if ask.raw else denoised(seen, colour, normal), view["exposure"] + 1.4 - 1.3 * night)
         path = ask.folder / f"{name}.png"
         Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(path)
         print(f"{path}: middle tone {key:.3g} cd/m2, {time.time() - start:.1f} s", flush=True)
