@@ -8,14 +8,15 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
 #include "RenderCore.h"
+#include "RenderTimer.h"
 #include "RHI.h"
 #include "RHIGlobals.h"
+#include "Templates/RefCounting.h"
 
 #if PLATFORM_WINDOWS
+// Windows types stay allowed down to the end of this file: UINT and the constants made with DWORD are only names of the engine otherwise.
 #include "Windows/AllowWindowsPlatformTypes.h"
 #include <dxgi1_4.h>
-#include "Windows/HideWindowsPlatformTypes.h"
-#include "Templates/RefCounting.h"
 #endif
 
 corniche::FrameSample CornicheMeters::Frame()
@@ -86,3 +87,7 @@ double CornicheMeters::RenderScale()
 	const float Value = Percentage ? Percentage->GetFloat() : 0.0f;
 	return Value > 0.0f ? 0.01 * Value : 1.0;
 }
+
+#if PLATFORM_WINDOWS
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif

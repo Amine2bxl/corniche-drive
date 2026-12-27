@@ -2,25 +2,35 @@
 
 Version Unreal du jeu, construite en parallèle du jeu web. Tout tient dans ce dossier. Le site et l'application de bureau ne l'embarquent pas (`.vercelignore`, `tools/files.mjs`).
 
+## Jouer, en trois étapes
+
+Il faut un PC Windows avec les [quatre programmes](#installer-et-jouer) de la liste plus bas.
+
+1. Mettre le dépôt à jour, ou le télécharger : [archive du jeu](https://github.com/Amine2bxl/corniche-drive/archive/refs/heads/main.zip), à extraire dans un dossier court, par exemple `C:\Corniche`.
+2. Double-cliquer sur `unreal\Setup.bat` et le laisser aller au bout. La première fois est longue : il fabrique tout le monde.
+3. Double-cliquer sur `unreal\Play.bat`.
+
+Si l'un des deux s'arrête, il écrit un seul fichier à envoyer pour faire réparer : `unreal\Saved\Corniche\Rapport.txt`.
+
 ## État au 27 décembre 2026
 
 **Vérifié hors d'Unreal**
 
-- Physique, transmission, aides, caméras, météo, ciel, lampadaires, effets et son : noyau C++ sans dépendance au moteur, 92 essais, avec deux compilateurs et les contrôles de mémoire. Les 50 premiers sont aussi passés sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Les deux voitures font le tour complet de la route mesurée sans quitter l'asphalte.
+- Physique, transmission, aides, caméras, météo, ciel, lampadaires, effets et son : noyau C++ sans dépendance au moteur, 98 essais, avec deux compilateurs et les contrôles de mémoire. Les 50 premiers sont aussi passés sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Les deux voitures font le tour complet de la route mesurée sans quitter l'asphalte.
 - Monde construit depuis les relevés publics : 23,6 km de route, collines, 11 447 bâtiments, 123 000 pièces de façade et de mobilier, 106 000 arbres placés là où le laser les a vus, mer, côte jusqu'à 65 km, quatre ports et 935 bateaux, 7 700 lampes le long des vraies rues.
 - RS6 et SVJ : carrosserie, habitacle, moteur, roues et pneus fabriqués avec Blender, aux cotes du constructeur.
 - Matières, ciel, éclairage des rues et effets : compilés avec le compilateur de Microsoft, puis vus de jour, au coucher du soleil, sous la pluie et de nuit dans un aperçu par lancer de rayons fait hors du moteur.
 
 **Écrit, pas encore vérifié dans Unreal**
 
-- Module de jeu : voiture conduisible, déformations, son, tableau de bord, phares, lampadaires, ciel, fumée, embruns, pluie, traces, profils graphiques, mesures automatiques.
+- Module de jeu : écran de chargement, voiture conduisible, déformations, son, tableau de bord, phares, lampadaires, ciel, fumée, embruns, pluie, traces, chute en mer et retour sur la route, profils graphiques, mesures automatiques. Chaque nom du moteur qu'il emploie a été comparé à la documentation d'Unreal 5.9.
 - Module d'éditeur et scripts qui importent le monde et les voitures. Ils ont tourné contre un faux module bâti sur la documentation Python d'Epic, jamais dans l'éditeur.
 - Installation en une commande : essayée avec un faux moteur.
 - Aucune image ni mesure de fluidité de ce contenu ne vient encore d'Unreal.
 
 **Reste à faire**
 
-- Écran de chargement, chute en mer, brouillard volumétrique, coupure des feux de croisement.
+- Brouillard volumétrique, coupure des feux de croisement, remous autour d'une voiture qui coule.
 - Scène de référence : captures et mesures avant et après.
 - DLSS et Reflex, facultatifs : le projet doit s'ouvrir sans le module de NVIDIA.
 
@@ -34,9 +44,9 @@ Il faut, sous Windows :
 - [Blender](https://www.blender.org/download/) 5.0 ou plus récent, pour les voitures : sans lui, des formes simples les remplacent ;
 - 25 Go libres et une connexion : le monde n'est pas dans le dépôt, il se fabrique depuis les relevés publics.
 
-Double-cliquer sur `Setup.bat`. Il installe les bibliothèques, construit le monde et les voitures, compile le jeu, importe tout dans Unreal et règle la carte de départ. Relancé après une mise à jour, il ne refait que ce qui a changé. S'il s'arrête, il dit pourquoi ; le détail est dans `Saved/Corniche/Setup/`.
+Double-cliquer sur `Setup.bat`. Il installe les bibliothèques, construit le monde et les voitures, compile le jeu, importe tout dans Unreal et règle la carte de départ. Relancé après une mise à jour, il ne refait que ce qui a changé. S'il s'arrête, il dit pourquoi ; le détail est dans `Saved/Corniche/Setup/`, et l'essentiel dans `Saved/Corniche/Rapport.txt`.
 
-Ensuite, `Play.bat` lance le jeu et `Corniche.uproject` ouvre l'éditeur.
+Ensuite, `Play.bat` lance le jeu et `Corniche.uproject` ouvre l'éditeur. Un écran cache le monde tant que des matières se préparent : plusieurs minutes au premier lancement, bien moins ensuite. Une voiture tombée à l'eau flotte, se remplit, puis revient sur la route.
 
 | Touche | Manette | Action |
 | --- | --- | --- |
@@ -54,6 +64,7 @@ Ensuite, `Play.bat` lance le jeu et `Corniche.uproject` ouvre l'éditeur.
 | P | | conduite automatique |
 | G | | profil graphique suivant |
 | H | | mesures |
+| Échap, deux fois | | quitter |
 
 Dans la console :
 

@@ -120,6 +120,31 @@ void TyreSound::render(const SoundWheel& wheel, float* out, int samples)
 	}
 }
 
+void SplashSound::setup(float sampleRate)
+{
+	*this = SplashSound{};
+	rate = sampleRate;
+	noise.state = 0x2F6E2B1u;
+	hiss.bandPass(1700.0f, 0.45f, rate);
+	blowPole = poleFor(150.0f, rate);
+}
+
+void SplashSound::render(float strength, float* out, int samples)
+{
+	if (strength <= 0.0f && blow < 1e-4f && fall < 1e-4f) return;
+	const float wanted = unit(strength), perSample = 1.0f / rate;
+	const float rise = 1.0f - std::exp(-perSample / 0.008f), blowDies = 1.0f - std::exp(-perSample / 0.22f), fallDies = 1.0f - std::exp(-perSample / 0.90f);
+	for (int i = 0; i < samples; ++i)
+	{
+		blow += (wanted - blow) * (wanted > blow ? rise : blowDies);
+		fall += (wanted - fall) * (wanted > fall ? rise : fallDies);
+		const float n = noise.next();
+		soft += (n - soft) * blowPole + 1e-20f;
+		softer += (soft - softer) * blowPole + 1e-20f;
+		out[i] += 26.0f * blow * blow * softer + 1.6f * fall * fall * hiss.run(n);
+	}
+}
+
 void SoundPath::setup(float sampleRate)
 {
 	line.fill(0.0f);
@@ -177,6 +202,7 @@ void CarVoice::setup(VoicePlace where, const EngineLayout& engineLayout, const C
 	const unsigned parts = where == VoicePlace::Tail ? EngineSound::Exhaust : (where == VoicePlace::EngineBay ? EngineSound::Intake | EngineSound::Mechanical : EngineSound::All);
 	if (where != VoicePlace::FrontAxle && where != VoicePlace::RearAxle) engine.setup(layout, rate, parts, 1u + static_cast<unsigned>(where));
 	for (std::size_t i = 0; i < tyres.size(); ++i) tyres[i].setup(rate, 11u + static_cast<unsigned>(i));
+	sea.setup(rate);
 	path.setup(rate);
 	const std::array<CabinSpec::Path, 5> paths{walls.exhaust, walls.intake, walls.block, walls.tyres, walls.gears};
 	for (std::size_t i = 0; i < paths.size(); ++i)
@@ -242,6 +268,7 @@ void CarVoice::renderBlock(const SoundInput& input, float* left, float* right, i
 		std::fill(left, left + frames, 0.0f);
 		tyres[first].render(input.wheels[first], left, frames);
 		tyres[first + 1].render(input.wheels[first + 1], left, frames);
+		if (place == VoicePlace::FrontAxle) sea.render(input.splash, left, frames);
 		return;
 	}
 	case VoicePlace::Cabin:
@@ -253,6 +280,7 @@ void CarVoice::renderBlock(const SoundInput& input, float* left, float* right, i
 	drivelineBlock(input, d.data(), e.data(), frames);
 	std::array<std::array<float, kBlock>, 2> road{};
 	for (std::size_t w = 0; w < kWheels; ++w) tyres[w].render(input.wheels[w], road[w % 2].data(), frames);
+	sea.render(input.splash, d.data(), frames);
 	const float dt = 1.0f / rate, windWanted = walls.wind * input.airSpeed * input.airSpeed, windStep = (windWanted - windLevel) / static_cast<float>(frames);
 	const float windPole = poleFor(240.0f + 11.0f * input.airSpeed, rate), gustPole = 1.0f - std::exp(-kTurn * 0.9f * dt * static_cast<float>(frames));
 	gust += (noise.bell() - gust) * gustPole;

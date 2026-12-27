@@ -15,7 +15,9 @@ inline constexpr Real kSeaDensity = 1025.0;
 class CORNICHECORE_API Flotation
 {
 public:
-	static constexpr int kLong = 8, kWide = 3, kHigh = 4;
+	static constexpr int kLong = 8;
+	static constexpr int kWide = 3;
+	static constexpr int kHigh = 4;
 	static constexpr std::size_t kCells = static_cast<std::size_t>(kLong * kWide * kHigh + kWheels);
 
 	void setup(const VehicleSpec& spec);

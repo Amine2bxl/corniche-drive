@@ -35,6 +35,7 @@ struct SoundInput
 	float torque = 0.0f;             // at the gearbox output, as a share of its maximum, negative on the overrun
 	float speed = 0.0f;              // m/s
 	float airSpeed = 0.0f;           // m/s
+	float splash = 0.0f;             // how hard the car beats into the sea, 0 to 1
 	std::array<SoundWheel, kWheels> wheels{};
 
 	CORNICHECORE_API static SoundInput capture(Real time, const Telemetry& car, const Controls& controls, const VehicleSpec& spec);

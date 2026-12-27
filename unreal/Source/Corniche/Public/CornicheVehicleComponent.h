@@ -9,6 +9,7 @@
 #include "Corniche/ProvingGround.h"
 #include "CornicheTypes.h"
 #include "CornicheVoiceComponent.h"
+#include "Engine/EngineBaseTypes.h"
 #include "CornicheVehicleComponent.generated.h"
 
 class UCornicheChassisComponent;
@@ -24,6 +25,8 @@ struct FCornicheOrders
 	bool bLaunchControl = false;
 	bool bManual = false;
 	bool bAutopilot = false;
+	/** Off, the engine stands still. Turned on again, the starter wakes it. */
+	bool bIgnition = true;
 	/** The road test drives. It starts again each time this number changes; zero stops it. */
 	uint32 RoadTest = 0;
 	/** Added up since the start: a press on a paddle between two steps is never lost, and a picture that repeats the order never doubles it. */

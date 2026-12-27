@@ -2,12 +2,14 @@
 
 Only the standard library here: this is what installs the rest. Every step looks at what is already there, so that running it again after a `git pull` only does what has changed.
 What is written on the screen is in French, like the game; the full output of each step goes to Saved/Corniche/Setup/<step>.log.
+When something stops, all that is needed to repair it goes into one file, Saved/Corniche/Rapport.txt.
 """
 import argparse
 import hashlib
 import json
 import os
 import pathlib
+import platform
 import re
 import shutil
 import subprocess
@@ -19,6 +21,8 @@ UNREAL = pathlib.Path(os.path.abspath(__file__)).parents[1]
 PROJECT = UNREAL / "Corniche.uproject"
 SAVED = UNREAL / "Saved/Corniche"
 MEMORY = SAVED / "Setup.json"
+REPORT = SAVED / "Rapport.txt"
+GAME_LOG = UNREAL / "Saved/Logs/Corniche.log"
 MAP = "/Game/Generated/Maps/Corniche"
 MAP_FILE = UNREAL / "Content/Generated/Maps/Corniche.umap"
 WINDOWS = os.name == "nt"
@@ -31,7 +35,8 @@ OURS = "; Written by Pipeline/setup.py, not kept in the repository: the editor a
 
 
 class Stop(Exception):
-    """Something only the person in front of the machine can settle."""
+    """Something only the person in front of the machine can settle. `log`: the file that tells more, when there is one."""
+    log = None
 
 
 def say(text=""):
@@ -129,7 +134,43 @@ def call(name, command, show=None, cwd=None):
 
 def failure(name, what, lines):
     shown = "\n".join(f"    {line[:300]}" for line in lines[:12])
-    return Stop(f"{what}{chr(10) if shown else ''}{shown}\n  Tout le détail : {SAVED / 'Setup' / name}.log")
+    stop = Stop(f"{what}{chr(10) if shown else ''}{shown}")
+    stop.log = SAVED / f"Setup/{name}.log"
+    return stop
+
+
+# ---- one file to send when something stops ---------------------------------------------------------------------------------------------------------------
+
+TROUBLE = re.compile(r"\berror\b[^:]*:|fatal error|Traceback|Assertion failed|Unhandled Exception|^\[Callstack\]|LogCorniche: Warning|LogOutputDevice: Error", re.I)
+
+
+def machine(options):
+    """What this machine is, one line for each thing that can matter."""
+    try:
+        root = engine(options.engine)
+        built = json.loads((root / "Engine/Build/Build.version").read_text(encoding="utf-8"))
+        unreal = f"{built['MajorVersion']}.{built['MinorVersion']}.{built['PatchVersion']}, {root}"
+    except (Stop, OSError, ValueError, KeyError) as problem:
+        unreal = f"version inconnue ({problem})"
+    try:
+        version = subprocess.run(["git", "rev-parse", "HEAD"], cwd=UNREAL, capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        version = ""
+    free = shutil.disk_usage(UNREAL).free / 1e9
+    return [f"Version du jeu : {version or 'inconnue'}", f"Système : {platform.platform()}, {platform.processor()}", f"Python : {sys.version.split()[0]}", f"Unreal : {unreal}", f"Dossier : {UNREAL}, {free:.0f} Go libres"]
+
+
+def write_report(step, problem, log, options):
+    """The message, the machine, every line that looks like a trouble with the two that follow it, and the end of the log. Without the name of the user in the paths."""
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines() if log and log.exists() else []
+    wanted = {near for at, line in enumerate(lines) if TROUBLE.search(line) for near in (at, at + 1, at + 2)}
+    found = [lines[at][:600] for at in sorted(wanted) if at < len(lines)]
+    text = "\n".join([f"Corniche Drive, {time.strftime('%Y-%m-%d %H:%M')}, étape {step}", "", str(problem), "", *machine(options), "", f"---- lignes d'erreur : {len(found)}", *found[:400], "", f"---- fin de {log}", *(line[:600] for line in lines[-150:]), ""])
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
+    for home in (str(pathlib.Path.home()), pathlib.Path.home().as_posix()):
+        text = text.replace(home, "~")
+    REPORT.write_text(text, encoding="utf-8")
+    return REPORT
 
 
 # ---- the steps: each returns what to write beside its name -----------------------------------------------------------------------------------------------
@@ -243,9 +284,22 @@ STEPS = {"python": (python, "Bibliothèques Python"), "world": (world, "Monde : 
 # ---- once it is all there --------------------------------------------------------------------------------------------------------------------------------
 
 def play(options):
-    where = [MAP] if MAP_FILE.exists() else []
-    subprocess.Popen([str(engine(options.engine) / "Engine/Binaries/Win64/UnrealEditor.exe"), str(PROJECT), *where, "-game", *options.rest])
-    say("Le jeu démarre. Le premier lancement compile les effets : comptez quelques minutes.")
+    """Starts the game and waits for its end: a game that stops by itself leaves its reasons."""
+    program = engine(options.engine) / "Engine/Binaries/Win64/UnrealEditor.exe"
+    if not MAP_FILE.exists():
+        raise Stop("Le monde n'est pas encore construit : lancez d'abord Setup.bat et laissez-le aller au bout.")
+    say("Le jeu démarre. Sa fenêtre peut rester noire une minute, puis il montre ce qu'il prépare.\nLe premier lancement prépare toutes les matières : comptez plusieurs minutes. Les suivants sont bien plus courts.\nLaissez cette fenêtre ouverte : si le jeu s'arrête tout seul, elle dira pourquoi.")
+    before = GAME_LOG.stat().st_mtime if GAME_LOG.exists() else 0
+    code = subprocess.call([str(program), str(PROJECT), MAP, "-game", *options.rest])
+    fresh = GAME_LOG.exists() and GAME_LOG.stat().st_mtime > before
+    lines = GAME_LOG.read_text(encoding="utf-8", errors="replace").splitlines() if fresh else []
+    fatal = [line for line in lines if re.search(r"Fatal error|Assertion failed|Unhandled Exception", line)]
+    if not code and not fatal:
+        say("Le jeu est fermé.")
+        return
+    stop = Stop("\n".join([f"Le jeu s'est arrêté tout seul (code {code}).", *(f"    {line[:300]}" for line in fatal[:6])]))
+    stop.log = GAME_LOG if fresh else None
+    raise stop
 
 
 RUNS = (("rs6", "Straight"), ("svj", "Straight,Lap"))
@@ -287,7 +341,7 @@ def main(words):
         parser.error(f"étape inconnue : {', '.join(unknown)}")
     if options.rest and not {"play", "measure"} & set(options.steps):
         parser.error(f"option inconnue : {' '.join(options.rest)}")
-    names = options.steps or list(STEPS)
+    names, under_way = options.steps or list(STEPS), "début"
     try:
         if not options.steps:
             say(f"Unreal Engine : {engine(options.engine)}")
@@ -295,6 +349,7 @@ def main(words):
             if free < SPACE and not MAP_FILE.exists():
                 raise Stop(f"Il reste {free:.0f} Go sur ce disque, il en faut {SPACE}.")
         for number, name in enumerate(names):
+            under_way = name
             if name in ("play", "measure"):
                 {"play": play, "measure": measure}[name](options)
                 continue
@@ -304,6 +359,9 @@ def main(words):
             say(f"  {step(options)} ({time.time() - start:.0f} s)")
     except Stop as problem:
         say(f"\nARRÊT : {problem}")
+        # What the message already settles needs no report.
+        if problem.log:
+            say(f"  Tout le détail : {problem.log}\n\n  Pour faire réparer, envoyez ce seul fichier à Claude :\n  {write_report(under_way, problem, problem.log, options)}")
         return 1
     for reminder in REMINDERS:
         say(f"\nÀ SAVOIR : {reminder}")

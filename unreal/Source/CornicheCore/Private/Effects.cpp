@@ -20,6 +20,7 @@ constexpr std::array<Manner, static_cast<std::size_t>(PuffKind::Count)> kManners
 	/* Smoke */ {{0.70f, 0.72f, 0.75f}, 0.45, 0.55, 0.30, 0.95, 2.6, 42.0},
 	/* Spray */ {{0.84f, 0.86f, 0.88f}, 0.55, -0.18, 0.34, 0.85, 1.5, 40.0},
 	/* Dust  */ {{0.46f, 0.37f, 0.27f}, 0.50, 0.10, 0.32, 0.90, 3.2, 30.0},
+	/* Water */ {{0.86f, 0.90f, 0.92f}, 0.90, -5.50, 0.55, 1.10, 2.2, 110.0},
 }};
 constexpr const Manner& mannerOf(PuffKind kind) { return kManners[static_cast<std::size_t>(kind)]; }
 
@@ -341,6 +342,7 @@ void RoadEffects::jump()
 {
 	marks.lift();
 	for (Source& source : sources) source = Source();
+	owedWater = 0.0;
 }
 
 RoadEffects::Output RoadEffects::outputOf(const TyreSpec& tyre, const VisualWheel& wheel, Real speed)
@@ -439,6 +441,38 @@ void RoadEffects::update(const VehicleSpec& spec, const VisualState& shown, cons
 		if (isHard(wheel.surface)) darkness = 1.0 - std::exp(-std::max(0.0, out.rubber - 400.0) / 11000.0);
 		else darkness = speed > 0.3 || wheel.slideSpeed > 0.5 ? saturate(0.16 + 0.07 * wheel.slideSpeed) : 0.0;
 		marks.trace(i, wheel.contact, wheel.normal, width, darkness, !isHard(wheel.surface));
+	}
+}
+
+void RoadEffects::splash(const VehicleSpec& spec, const VisualState& shown, Real surface, const Vec3& wind, Real dt)
+{
+	// Below that the sea only laps against the doors; under the surface nothing reaches the air any more.
+	constexpr Real kLapping = 4000.0;
+	if (!(dt > 0.0) || shown.splashPower < kLapping || shown.underWater > 0.97) { owedWater = 0.0; return; }
+	const Manner& manner = mannerOf(PuffKind::Water);
+	const Real speed = length(shown.velocity), matter = 1.1e-4 * (shown.splashPower - kLapping); // m² each second
+	const Real perSecond = detail * std::min(manner.mostPerSecond, 20.0 + 3.5 * matter);
+	const Real halfLength = 0.5 * (spec.axles[0].x - spec.axles[1].x) + 0.9, halfWidth = 0.5 * spec.axles[0].track + 0.15;
+	owedWater = std::min(owedWater + perSecond * dt, 24.0);
+	while (owedWater >= 1.0)
+	{
+		owedWater -= 1.0;
+		// Around the body, where the sea is torn open, and away from it.
+		const Real turn = kTwoPi * chance(), x = std::cos(turn), y = std::sin(turn), most = std::max(std::abs(x), std::abs(y));
+		Vec3 edge = shown.rotation.rotate({x / most * halfLength, y / most * halfWidth, 0.0});
+		edge.z = 0.0;
+		const Vec3 out = normalized(edge, {1.0, 0.0, 0.0});
+		Puffs::Puff puff;
+		puff.kind = PuffKind::Water;
+		puff.chance = chance();
+		puff.position = Vec3{shown.position.x, shown.position.y, surface + 0.15} + edge;
+		puff.ground = surface;
+		puff.life = manner.life * (0.7 + 0.6 * chance());
+		puff.born = manner.born * (0.8 + 0.5 * chance());
+		puff.growth = manner.growth * (0.75 + 0.5 * chance());
+		puff.matter = matter / perSecond * (0.6 + 0.8 * chance());
+		puff.velocity = Vec3{shown.velocity.x, shown.velocity.y, 0.0} * (0.25 + 0.2 * chance()) + out * (0.6 + 0.30 * speed * chance()) + Vec3{0.0, 0.0, 2.0 + std::min(speed, 18.0) * (0.35 + 0.45 * chance())};
+		puffs.add(puff, wind, std::min(owedWater / perSecond, dt));
 	}
 }
 

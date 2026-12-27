@@ -3,29 +3,39 @@
 #include "AssetCompilingManager.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Async/ParallelFor.h"
+#include "Chaos/ChaosEngineInterface.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Corniche/Surface.h"
 #include "CornicheLampsAsset.h"
 #include "CornicheRouteAsset.h"
 #include "Editor.h"
+#include "Engine/EngineTypes.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FileHelpers.h"
+#include "GameFramework/Actor.h"
 #include "Glb.h"
 #include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialExpression.h"
+#include "Materials/MaterialInterface.h"
 #include "MeshDescription.h"
+#include "MeshTypes.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "SceneTypes.h"
 #include "StaticMeshAttributes.h"
 #include "UObject/Package.h"
+#include "UObject/EnumProperty.h"
 #include "UObject/UnrealType.h"
+#include "WorldPartition/RuntimeHashSet/RuntimePartition.h"
 #include "WorldPartition/RuntimeHashSet/RuntimePartitionLHGrid.h"
 #include "WorldPartition/RuntimeHashSet/WorldPartitionRuntimeHashSet.h"
 #include "WorldPartition/WorldPartition.h"
@@ -342,6 +352,8 @@ int32 UCornicheImportLibrary::PlaceInstances(const TArray<FCornicheScatter>& Wha
 	}
 
 	int32 Placed = 0;
+	// Not open to other classes, but it is a property like any other.
+	const FEnumProperty* ShadowCache = FindFProperty<FEnumProperty>(UPrimitiveComponent::StaticClass(), TEXT("ShadowCacheInvalidationBehavior"));
 	for (const TPair<FIntPoint, TArray<TUniquePtr<FBatch>>>& Cell : Cells)
 	{
 		// The actor stands among its instances, so that the streaming grid puts it in the right square.
@@ -370,7 +382,7 @@ int32 UCornicheImportLibrary::PlaceInstances(const TArray<FCornicheScatter>& Wha
 				// Shadows do not follow the wind: they would have to be drawn anew in every picture, for a movement that nobody looks for there.
 				Component->SetEvaluateWorldPositionOffset(Batch->Scatter->Sway > 0.0f);
 				Component->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt32(100.0f * Batch->Scatter->Sway));
-				Component->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
+				if (ShadowCache) ShadowCache->GetUnderlyingProperty()->SetIntPropertyValue(ShadowCache->ContainerPtrToValuePtr<void>(Component), static_cast<int64>(EShadowCacheInvalidationBehavior::Rigid));
 			}
 			Component->SetupAttachment(Root);
 			Component->SetNumCustomDataFloats(4);

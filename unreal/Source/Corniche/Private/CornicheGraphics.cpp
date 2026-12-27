@@ -7,6 +7,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
+#include "Subsystems/SubsystemCollection.h"
 
 namespace
 {

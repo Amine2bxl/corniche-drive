@@ -44,7 +44,9 @@ public:
 	/** Indicators: blinks per second. */
 	static constexpr Real kBlinks = 1.5;
 	/** Emergency braking: flashes per second, and the braking that starts and ends them, m/s². */
-	static constexpr Real kFlashes = 4.0, kHard = 6.0, kGentle = 2.5;
+	static constexpr Real kFlashes = 4.0;
+	static constexpr Real kHard = 6.0;
+	static constexpr Real kGentle = 2.5;
 
 private:
 	LampState now;

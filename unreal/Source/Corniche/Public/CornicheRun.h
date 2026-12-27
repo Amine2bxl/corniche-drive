@@ -11,6 +11,7 @@
 class ACornicheCar;
 class AStaticMeshActor;
 class FJsonObject;
+class UWorld;
 
 UCLASS()
 class CORNICHE_API UCornicheRun : public UTickableWorldSubsystem

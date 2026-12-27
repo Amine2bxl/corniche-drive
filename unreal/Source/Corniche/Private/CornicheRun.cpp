@@ -8,6 +8,7 @@
 #include "CornicheMeters.h"
 #include "CornicheRouteAsset.h"
 #include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -134,10 +135,10 @@ void UCornicheRun::Tick(float DeltaTime)
 
 	if (Phase == EPhase::Load)
 	{
-		// Nothing is worth measuring while shaders are being built.
-		const bool bReady = Car->GetVehicle()->IsRunning() && FShaderPipelineCache::NumPrecompilesRemaining() == 0;
-		if (!bReady && Clock < 180.0) return;
-		if (!Car->GetVehicle()->IsRunning()) { Finish(TEXT("no ground under the car after three minutes")); return; }
+		// Nothing is worth measuring while shaders are being built. The loading screen never waits for ever.
+		const ACornicheGame* Game = GetWorld()->GetAuthGameMode<ACornicheGame>();
+		if (Game ? !Game->IsOpen() : (Clock < 180.0 && (!Car->GetVehicle()->IsRunning() || FShaderPipelineCache::NumPrecompilesRemaining() > 0))) return;
+		if (!Car->GetVehicle()->IsRunning()) { Finish(TEXT("no ground under the car")); return; }
 		if (bLap && !UCornicheRouteAsset::Find()) { Finish(TEXT("this world has no road yet")); return; }
 		Begin(Current);
 		Phase = EPhase::Settle;

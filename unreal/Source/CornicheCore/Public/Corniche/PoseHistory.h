@@ -28,6 +28,8 @@ struct VisualState
 	Real engineRpm = 0.0, engineLoad = 0.0, boost = 0.0, speed = 0.0;
 	Vec3 acceleration{};
 	Real steeringWheel = 0.0;        // rad at the driver's hands
+	Real underWater = 0.0;           // share of the body below the surface of the sea
+	Real splashPower = 0.0;          // W that the sea takes from the car
 };
 
 /** Centre and rotation of a wheel, car axes, from the point of the road between the axles. */

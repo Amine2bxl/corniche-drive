@@ -11,6 +11,8 @@
 #include "Tickable.h"
 #include "CornicheGraphics.generated.h"
 
+class FSubsystemCollectionBase;
+
 USTRUCT()
 struct FCornicheProfile
 {

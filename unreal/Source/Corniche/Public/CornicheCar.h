@@ -4,12 +4,15 @@
 #include "Corniche/Camera.h"
 #include "Corniche/Damage.h"
 #include "Corniche/Lamps.h"
+#include "Corniche/Session.h"
 #include "CornicheTypes.h"
 #include "CornicheVehicleComponent.h"
 #include "GameFramework/Pawn.h"
 #include "CornicheCar.generated.h"
 
 class SCornicheDash;
+class UInputComponent;
+class UPrimitiveComponent;
 class UCornicheBodyworkComponent;
 class UCornicheChassisComponent;
 class UCornicheInput;
@@ -17,6 +20,7 @@ class UCornicheRouteAsset;
 class UCornicheVoiceComponent;
 enum class ECornicheAction : uint8;
 struct FHitResult;
+struct FMinimalViewInfo;
 
 UCLASS()
 class CORNICHE_API ACornicheCar : public APawn
@@ -33,6 +37,10 @@ public:
 	/** Where the car starts along the road, metres, when the world has a road. */
 	UPROPERTY(EditAnywhere, Category = Car)
 	double StartDistance = 0.0;
+
+	/** Starts where it has been put, when there is ground, instead of at `StartDistance`. */
+	UPROPERTY(EditAnywhere, Category = Car)
+	bool bStartHere = false;
 
 	UCornicheVehicleComponent* GetVehicle() const { return Vehicle; }
 	UCornicheChassisComponent* GetChassis() const { return Chassis; }
@@ -54,6 +62,15 @@ public:
 	/** Drives the car by numbers instead of the player's hands, for the measured runs. Null gives the wheel back. */
 	void SetScript(TFunction<void(FCornicheOrders&)> InScript) { Script = MoveTemp(InScript); }
 
+	/** Too deep in the sea to drive out of it. */
+	bool IsAtSea() const;
+	/** Last good place on the road, metres along it. */
+	double LastGoodDistance() const { return Saviour.distance(); }
+	/** Engine off, brakes on, deaf to the player: while the world loads. */
+	void Hold(bool bOn) { bHeld = bOn; }
+	/** How black the picture is, 0 to 1, while the car is brought back to the road. */
+	double Darkness() const { return Saviour.shade(); }
+
 	/** Puts the car on the road at a distance along it. False when there is no ground there yet. */
 	bool PlaceOnRoad(double Distance, double Speed);
 	/** Puts the car on the ground below a point. `Yaw` in degrees. */
@@ -71,6 +88,9 @@ private:
 	void Press(ECornicheAction Which);
 	void OnShown(float DeltaSeconds);
 	void UpdateLamps(double DeltaSeconds);
+	void FollowRoad(double DeltaSeconds);
+	/** Repaired, on its wheels: on the road when there is one near, otherwise where it is. */
+	void Recover();
 	void PlaceVoices(const FVector& Listener, bool bInside);
 	bool TryStart();
 
@@ -110,4 +130,10 @@ private:
 	TArray<uint32> CracksHeard;
 	/** Sample of the road nearest to the car at the last picture, -1 to look for it everywhere. */
 	int32 RoadSample = -1;
+	corniche::Rescue Saviour;
+	/** The view that the player had before the car fell into the sea. */
+	corniche::CameraView DryView = corniche::CameraView::Count;
+	/** When the player last asked to leave: twice in a row ends the game. */
+	double AskedToLeave = -10.0;
+	bool bHeld = false, bInTunnel = false;
 };

@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "CornicheCarAsset.h"
 #include "CornicheVehicleComponent.h"
+#include "Engine/Scene.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
