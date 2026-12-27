@@ -101,6 +101,14 @@ class Engine(unittest.TestCase):
         named = [re.search(r'Type=SurfaceType(\d+),Name="(\w+)"', v).groups() for k, v in self.ini["/Script/Engine.PhysicsSettings"] if k == "PhysicalSurfaces"]
         self.assertEqual([(str(i), k) for i, k in enumerate(kinds)][1:], named)
 
+    def test_renderer_has_what_the_materials_ask_for(self):
+        asked = {output for one in json.loads((ROOT / "Shaders/Materials.json").read_text(encoding="utf-8"))["masters"].values() for output in one["outputs"]}
+        renderer = dict(self.ini["/Script/Engine.RendererSettings"])
+        self.assertIn("Under", asked)
+        self.assertEqual(renderer["r.ClearCoatEnableSecondNormal"], "1")
+        self.assertEqual(renderer["r.GBufferFormat"], "3")
+        self.assertEqual(renderer["r.Substrate"], "False", "the shaders write to the older shading models")
+
     def test_nothing_private_is_versioned(self):
         for path in (ROOT / "Config").glob("*.ini"):
             self.assertNotIn("SecurityToken", path.read_text(encoding="utf-8"), path.name)
