@@ -66,6 +66,7 @@ def write(path, meshes):
         out.write(struct.pack("<I4s", offset, b"BIN\0"))
         for data in chunks:
             out.write(data)
+    return path
 
 
 def read(path):

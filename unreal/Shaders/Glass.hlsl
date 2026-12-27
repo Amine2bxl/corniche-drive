@@ -22,8 +22,8 @@ float Fold = 0.82 + 0.18 * sin(UV0.x * 62.0 + 3.0 * sin(UV0.x * 9.0));
 float Curtain = Side < 0.5 - Open || Open <= 0.0 ? 1.0 : 0.0;
 float3 Cloth = lerp(float3(0.70, 0.68, 0.63), float3(0.52, 0.42, 0.30), step(0.8, Chance.x)) * Fold;
 
-float Lit = step(Chance.y, 0.36) * smoothstep(0.35, 0.8, Night + 0.25 * (Chance.x - 0.5));
-float3 Lamp = lerp(float3(1.0, 0.62, 0.30), float3(1.0, 0.82, 0.62), Chance.z) * (60.0 + 120.0 * Chance.x);
+float Lit = step(Chance.y, 0.32) * smoothstep(0.35, 0.8, Night + 0.25 * (Chance.x - 0.5));
+float3 Lamp = lerp(float3(1.0, 0.62, 0.30), float3(1.0, 0.82, 0.62), Chance.z) * (8.0 + 110.0 * Chance.x * Chance.x * Chance.x);
 Emissive = Lit * Lamp * lerp(Inner * (0.5 + 0.5 * Deep), Cloth * 0.55, Curtain);
 Roughness = 0.035 + 0.05 * Weather.x;
 Specular = 1.0;

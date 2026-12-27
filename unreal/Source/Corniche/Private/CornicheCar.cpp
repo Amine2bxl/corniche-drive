@@ -1,9 +1,11 @@
 #include "CornicheCar.h"
 
 #include "Camera/CameraTypes.h"
-#include "Components/StaticMeshComponent.h"
+#include "CornicheBodyworkComponent.h"
 #include "CornicheChassisComponent.h"
 #include "CornicheDash.h"
+#include "CornicheEffects.h"
+#include "CornicheGame.h"
 #include "CornicheGround.h"
 #include "CornicheInput.h"
 #include "CornicheRouteAsset.h"
@@ -11,14 +13,12 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -36,22 +36,8 @@ ACornicheCar::ACornicheCar()
 	Chassis = CreateDefaultSubobject<UCornicheChassisComponent>(TEXT("Chassis"));
 	SetRootComponent(Chassis);
 	Vehicle = CreateDefaultSubobject<UCornicheVehicleComponent>(TEXT("Vehicle"));
-
-	// Plain shapes with the right sizes until the real car has been imported.
-	static const ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube")), Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
-	Body->SetupAttachment(Chassis);
-	Body->SetStaticMesh(Cube.Object);
-	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	for (int32 i = 0; i < corniche::kWheels; ++i)
-	{
-		UStaticMeshComponent* Wheel = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Wheel%d"), i));
-		Wheel->SetupAttachment(Chassis);
-		Wheel->SetStaticMesh(Cylinder.Object);
-		Wheel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Wheels.Add(Wheel);
-	}
-	WheelTurn = FQuat(FVector::XAxisVector, UE_DOUBLE_HALF_PI);
+	Bodywork = CreateDefaultSubobject<UCornicheBodyworkComponent>(TEXT("Bodywork"));
+	Bodywork->SetupAttachment(Chassis);
 
 	const TCHAR* Names[kVoices] = {TEXT("Exhaust"), TEXT("EngineBay"), TEXT("FrontAxle"), TEXT("RearAxle"), TEXT("Cabin")};
 	for (const TCHAR* Name : Names)
@@ -82,22 +68,15 @@ void ACornicheCar::BeginPlay()
 	}
 	Vehicle->Configure(Model, Chassis, Heard);
 	Vehicle->OnShown.AddUObject(this, &ACornicheCar::OnShown);
-
-	const corniche::VehicleSpec& Spec = Vehicle->Specification();
-	Body->SetRelativeLocation(FVector(0.0, 0.0, bSVJ ? 55.0 : 72.0));
-	Body->SetRelativeScale3D(bSVJ ? FVector(4.9, 2.0, 0.75) : FVector(4.95, 1.9, 1.1));
-	for (int32 i = 0; i < corniche::kWheels; ++i)
-	{
-		const corniche::TyreSpec& Tyre = Spec.axleOf(i).tyre;
-		Wheels[i]->SetRelativeScale3D(FVector(2.0 * Tyre.radius, 2.0 * Tyre.radius, Tyre.width));
-	}
+	Bodywork->Build(Model, Vehicle->Specification());
+	Lighting.setup(bSVJ ? 0.03 : 0.18); // the indicators of the RS6 fill from the middle of the car outwards
 
 	TryStart();
 }
 
 bool ACornicheCar::TryStart()
 {
-	const UCornicheRouteAsset* Road = GetWorld()->GetMapName().EndsWith(TEXT("Corniche")) ? UCornicheRouteAsset::Find() : nullptr;
+	if (!Road && GetWorld()->GetMapName().EndsWith(TEXT("Corniche"))) Road = UCornicheRouteAsset::Find();
 	if (Road ? !PlaceOnRoad(StartDistance, 0.0) : !PlaceBelow(GetActorLocation(), GetActorRotation().Yaw, 0.0)) return false;
 	if (Road) Vehicle->SetRoute(Road, corniche::AutopilotStyle());
 	for (UCornicheVoiceComponent* Voice : Voices) Voice->Start();
@@ -107,7 +86,6 @@ bool ACornicheCar::TryStart()
 
 bool ACornicheCar::PlaceOnRoad(double Distance, double Speed)
 {
-	const UCornicheRouteAsset* Road = UCornicheRouteAsset::Find();
 	if (!Road || Road->Points().Num() < 2) return false;
 	const corniche::Route Route = Road->Route();
 	const corniche::RoutePoint At = Route.at(Distance);
@@ -126,6 +104,7 @@ bool ACornicheCar::PlaceBelow(const FVector& Point, double Yaw, double Speed)
 		return false;
 	}
 	Vehicle->Place(Hit.ImpactPoint, Hit.ImpactNormal, Yaw, Speed);
+	RoadSample = -1;
 	Cameras.cut();
 	return true;
 }
@@ -179,8 +158,9 @@ void ACornicheCar::Press(ECornicheAction Which)
 	case ECornicheAction::NextView: UseView(static_cast<corniche::CameraView>((static_cast<int32>(GetView()) + 1) % static_cast<int32>(corniche::CameraView::Count))); break;
 	case ECornicheAction::Reset:
 	{
-		// Back on its wheels where it is, on the road when there is one near.
-		const UCornicheRouteAsset* Road = UCornicheRouteAsset::Find();
+		// Repaired, back on its wheels where it is, on the road when there is one near.
+		Damage.reset();
+		Bodywork->Crush(Damage);
 		const corniche::Route Route = Road ? Road->Route() : corniche::Route();
 		const FVector Here = Chassis->GetComponentLocation();
 		if (Route.valid())
@@ -195,6 +175,10 @@ void ACornicheCar::Press(ECornicheAction Which)
 	case ECornicheAction::Manual: Orders.bManual = !Orders.bManual; break;
 	case ECornicheAction::Stability: Orders.Stability = static_cast<corniche::StabilityMode>((static_cast<int32>(Orders.Stability) + 1) % 3); break;
 	case ECornicheAction::Autopilot: Orders.bAutopilot = !Orders.bAutopilot; break;
+	case ECornicheAction::HighBeam: Lighting.toggleHighBeam(); break;
+	case ECornicheAction::IndicateLeft: Lighting.indicate(1); break;
+	case ECornicheAction::IndicateRight: Lighting.indicate(-1); break;
+	case ECornicheAction::Hazard: Lighting.toggleHazard(); break;
 	case ECornicheAction::Data: if (Dash.IsValid()) Dash->ToggleData(); break;
 	case ECornicheAction::NextCar: if (GEngine) GEngine->Exec(GetWorld(), TEXT("Corniche.Car next")); break;
 	case ECornicheAction::NextProfile: if (GEngine) GEngine->Exec(GetWorld(), TEXT("Corniche.Profile next")); break;
@@ -242,15 +226,41 @@ void ACornicheCar::Tick(float DeltaSeconds)
 	else Vehicle->Order(Orders);
 }
 
-void ACornicheCar::OnShown(float DeltaSeconds)
+void ACornicheCar::SetWeather(double Water, const corniche::Environment& Air, double Night, double Rain)
+{
+	Orders.Water = Water;
+	Orders.Air = Air;
+	Around.night = Night;
+	Around.rain = Rain;
+}
+
+void ACornicheCar::UpdateLamps(double DeltaSeconds)
 {
 	const corniche::VisualState& Shown = Vehicle->Shown();
-	for (int32 i = 0; i < corniche::kWheels; ++i)
+	const corniche::Telemetry& Readout = Vehicle->Readout();
+	Around.tunnel = false;
+	if (Road)
 	{
-		const corniche::WheelPose Pose = corniche::wheelPose(Vehicle->Specification(), i, Shown.wheels[i]);
-		Wheels[i]->SetRelativeLocationAndRotation(CornicheConvert::Point(Pose.position), CornicheConvert::Rotation(Pose.rotation) * WheelTurn);
+		const corniche::Route Route = Road->Route();
+		const corniche::Route::Projection Near = Route.project(CornicheConvert::Point(Chassis->GetComponentLocation()), RoadSample);
+		RoadSample = Near.index;
+		Around.tunnel = Route.sample(Near.index).tunnel && FMath::Abs(Near.lateral) < 12.0 && FMath::Abs(Near.height) < 6.0;
 	}
-	if (Dash.IsValid()) Dash->Show(*Vehicle, Orders);
+	// What the brakes do, whoever drives.
+	Around.brake = 0.0;
+	for (const corniche::WheelTelemetry& Wheel : Readout.wheels) Around.brake = FMath::Max(Around.brake, Wheel.brakePressure);
+	Around.reverse = Readout.gear < 0;
+	Around.speed = Shown.speed;
+	Around.deceleration = -Shown.acceleration.x * FMath::Sign(Shown.speed);
+	Around.steeringWheel = Shown.steeringWheel;
+	Lighting.update(Around, DeltaSeconds);
+}
+
+void ACornicheCar::OnShown(float DeltaSeconds)
+{
+	UpdateLamps(DeltaSeconds);
+	Bodywork->Show(*Vehicle, Orders, Lighting.state(), DeltaSeconds);
+	if (Dash.IsValid()) Dash->Show(*Vehicle, Orders, Lighting.state());
 }
 
 void ACornicheCar::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
@@ -301,11 +311,31 @@ void ACornicheCar::PlaceVoices(const FVector& Listener, bool bInside)
 	}
 }
 
+double ACornicheCar::TakeCrack()
+{
+	double Strength = 0.0;
+	CracksHeard.SetNumZeroed(Voices.Num());
+	for (int32 i = 0; i < Voices.Num(); ++i)
+	{
+		const FCornicheVoice& Voice = Voices[i]->GetVoice();
+		if (!Voice.IsValid() || Voice->cracks() == CracksHeard[i]) continue;
+		CracksHeard[i] = Voice->cracks();
+		Strength = FMath::Max(Strength, static_cast<double>(Voice->lastCrack()));
+	}
+	return Strength;
+}
+
+const TArray<FVector>& ACornicheCar::Exhausts() const { return Bodywork->Exhausts(); }
+
 void ACornicheCar::OnHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit)
 {
 	const FTransform& Car = Chassis->GetComponentTransform();
 	const double Impulse = NormalImpulse.Size() / corniche::frames::kMetresToUnreal; // N s
 	const corniche::Vec3 Point = CornicheConvert::Point(Car.InverseTransformPosition(FVector(Hit.ImpactPoint)));
-	const corniche::Vec3 Way = CornicheConvert::Direction(Car.InverseTransformVectorNoScale(NormalImpulse.GetSafeNormal()));
-	if (Damage.impact(Point, Way, Impulse, Vehicle->Specification().mass)) UE_LOG(LogCorniche, Display, TEXT("Impact of %.0f N s, damage %.2f"), Impulse, Damage.severity());
+	const FVector Push = NormalImpulse.GetSafeNormal();
+	const corniche::Vec3 Way = CornicheConvert::Direction(Car.InverseTransformVectorNoScale(Push));
+	if (ACornicheEffects* Effects = ACornicheGame::Effects(GetWorld())) Effects->Scrape(FVector(Hit.ImpactPoint), Push, CornicheConvert::Point(Vehicle->Shown().velocity), Impulse);
+	if (!Damage.impact(Point, Way, Impulse, Vehicle->Specification().mass)) return;
+	Bodywork->Crush(Damage);
+	UE_LOG(LogCorniche, Display, TEXT("Impact of %.0f N s, damage %.2f"), Impulse, Damage.severity());
 }

@@ -61,8 +61,9 @@ CameraSpec makeRS6Cameras()
 {
 	CameraSpec s = camerasFor(4.995, 1.951, 1.46);
 	s.distance = 5.7; s.height = 1.72; s.aim = 1.02;
-	s.eye = {0.035, 0.372, 1.150}; s.gaze = {1.4, 0.355, 0.985};
-	s.hood = {1.42, 0.0, 1.17}; s.front = {2.62, 0.0, 0.50}; s.rear = {-2.62, 0.0, 0.78};
+	// Places of Data/cars.json as the car pipeline seats them, from the point of the road between the axles: Tests/cars_test.py compares.
+	s.eye = {-0.077, 0.372, 1.130}; s.gaze = {1.290, 0.355, 0.964};
+	s.hood = {1.310, 0.0, 1.149}; s.front = {2.508, 0.0, 0.477}; s.rear = {-2.732, 0.0, 0.763};
 	return s;
 }
 
@@ -70,8 +71,8 @@ CameraSpec makeSVJCameras()
 {
 	CameraSpec s = camerasFor(4.943, 2.098, 1.136);
 	s.distance = 5.2; s.height = 1.42; s.aim = 0.80;
-	s.eye = {0.015, 0.372, 0.900}; s.gaze = {1.4, 0.35, 0.805};
-	s.hood = {1.45, 0.0, 0.97}; s.front = {2.62, 0.0, 0.40}; s.rear = {-2.62, 0.0, 0.72};
+	s.eye = {0.137, 0.378, 0.908}; s.gaze = {1.541, 0.356, 0.815};
+	s.hood = {1.592, 0.0, 0.983}; s.front = {2.785, 0.0, 0.406}; s.rear = {-2.541, 0.0, 0.719};
 	return s;
 }
 

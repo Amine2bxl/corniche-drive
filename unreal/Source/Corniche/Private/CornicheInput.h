@@ -15,7 +15,7 @@ enum class ECornicheAction : uint8
 	// Read at each picture.
 	KeyThrottle, KeyBrake, KeySteer, PadThrottle, PadBrake, PadSteer, Handbrake, StickX, StickY, MouseX, MouseY, Zoom, LookBack,
 	// Pressed.
-	ShiftUp, ShiftDown, NextView, Reset, NextCar, Mode, Manual, Stability, Autopilot, NextProfile, Data,
+	ShiftUp, ShiftDown, NextView, Reset, NextCar, Mode, Manual, Stability, Autopilot, HighBeam, IndicateLeft, IndicateRight, Hazard, NextProfile, Data,
 	Count UMETA(Hidden)
 };
 

@@ -19,5 +19,8 @@
 /Content/__ExternalActors__/Generated/
 /Content/__ExternalObjects__/Generated/
 
+# Settings of one machine: Pipeline/setup.py writes the map that opens first
+/Config/User*.ini
+
 __pycache__/
 *.blend1

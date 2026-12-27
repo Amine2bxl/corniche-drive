@@ -10,6 +10,6 @@ public class CornicheEditor : ModuleRules
 		bUseUnity = false;
 
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new[] { "Corniche", "CornicheCore", "UnrealEd", "AssetRegistry", "MeshDescription", "StaticMeshDescription", "PhysicsCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "Corniche", "CornicheCore", "UnrealEd", "MaterialEditor", "AssetRegistry", "MeshDescription", "StaticMeshDescription", "PhysicsCore" });
 	}
 }

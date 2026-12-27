@@ -6,6 +6,7 @@ import numpy as np
 from . import frame
 
 WORLD = frame.REPOSITORY / "assets/world"
+FILES = ("world.json", "terrain.bin", "road.bin", "bld.bin", "bldv.bin", "trees.bin", "quay.bin", "quayn.bin")
 
 
 def _read(name, dtype):
@@ -13,7 +14,7 @@ def _read(name, dtype):
 
 
 def meta():
-    data = json.loads((WORLD / "world.json").read_text())
+    data = json.loads((WORLD / "world.json").read_text(encoding="utf-8"))
     half = (0.053 * frame.METRES_PER_DEGREE_EAST, 0.023 * frame.METRES_PER_DEGREE_NORTH)
     if not np.allclose(data["bounds"], [-half[0], -half[1], half[0], half[1]], atol=0.01):
         raise ValueError("world.json: the map no longer covers the same piece of land")

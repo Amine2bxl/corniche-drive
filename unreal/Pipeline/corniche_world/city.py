@@ -7,6 +7,7 @@ Vertex colours are the paint of the wall or the tile (sRGB); alpha is a number d
 """
 import concurrent.futures
 import dataclasses
+import multiprocessing
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -203,10 +204,12 @@ class Instances:
     def write(self, folder, group):
         """One file for each module: rows of 14 numbers, position, rotation, scale, colour and the random number."""
         folder.mkdir(parents=True, exist_ok=True)
-        for old in folder.glob(f"{group}_*.bin"):
-            old.unlink()
-        for module, rows in self.rows.items():
-            np.array(rows, "<f4").tofile(folder / f"{group}_{module}.bin")
+        paths = [folder / f"{group}_{module}.bin" for module in self.rows]
+        for path, rows in zip(paths, self.rows.values()):
+            np.array(rows, "<f4").tofile(path)
+        return paths
+
+    def count(self):
         return sum(len(rows) for rows in self.rows.values())
 
 
@@ -485,6 +488,10 @@ def _lifted(house, a, b, line, road):
     return [(ends[i], ends[j], float(vault[i:j].max()) if over[i] else None) for i, j in zip(cuts, cuts[1:]) if ends[j] - ends[i] > 1e-6]
 
 
+def _name(tile):
+    return f"SM_City_{tile[0]:02d}_{tile[1]:02d}"
+
+
 def _block(work):
     """Builds some tiles: {tile: its houses}. Runs in a process of its own."""
     tiles, folder = work
@@ -513,9 +520,9 @@ def _block(work):
                 if away < 45.0:
                     touch.quad("Concrete", [(q[0], house.base - 1.0, q[1]), (p[0], house.base - 1.0, p[1]), (p[0], house.base + 4.0, p[1]), (q[0], house.base + 4.0, q[1])])
             _roof(builder, pieces, house, near, line, road)
-        name = f"{tile[0]:02d}_{tile[1]:02d}"
-        meshes = [m for m in (builder.mesh(f"SM_City_{name}"), touch.mesh(f"COL_City_{name}")) if m]
-        glb.write(folder / f"SM_City_{name}.glb", meshes)
+        name = _name(tile)
+        meshes = [m for m in (builder.mesh(name), touch.mesh(name.replace("SM_", "COL_"))) if m]
+        glb.write(folder / f"{name}.glb", meshes)
         triangles += meshes[0].triangles
     return pieces, triangles, cut
 
@@ -530,15 +537,14 @@ def run(out=frame.IMPORT / "world"):
         tiles.setdefault((int((x - frame.X0) // frame.TILE), int((z - frame.Z0) // frame.TILE)), []).append(house)
     folder = out / "city"
     folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.glob("*.glb"):
-        old.unlink()
     order = sorted(tiles, key=lambda tile: -len(tiles[tile]))
     pieces, triangles, cut = Instances(), 0, 0
-    with concurrent.futures.ProcessPoolExecutor(4) as pool:
+    # Processes that start from nothing, the only kind Windows has: the same everywhere, so that what works on one system works on the other.
+    with concurrent.futures.ProcessPoolExecutor(4, multiprocessing.get_context("spawn")) as pool:
         for some, count, open_walls in pool.map(_block, [({tile: tiles[tile] for tile in order[k::12]}, folder) for k in range(12)]):
             triangles, cut = triangles + count, cut + open_walls
             for module, rows in some.rows.items():
                 pieces.rows.setdefault(module, []).extend(rows)
-    count = pieces.write(out / "instances", "city")
-    print(f"city: {len(everything)} buildings in {len(tiles)} tiles, {triangles / 1e6:.2f} million triangles, {cut} walls cut open, {count} windows and other pieces: "
+    print(f"city: {len(everything)} buildings in {len(tiles)} tiles, {triangles / 1e6:.2f} million triangles, {cut} walls cut open, {pieces.count()} windows and other pieces: "
           + ", ".join(f"{name} {len(rows)}" for name, rows in sorted(pieces.rows.items())))
+    return [folder / f"{_name(tile)}.glb" for tile in tiles] + pieces.write(out / "instances", "city")

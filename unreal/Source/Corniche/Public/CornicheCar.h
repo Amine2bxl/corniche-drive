@@ -1,18 +1,20 @@
-// The car the player drives: rigid body, wheels, voices, cameras and commands around the simulation.
+// The car the player drives: rigid body, bodywork, voices, cameras and commands around the simulation.
 #pragma once
 
 #include "Corniche/Camera.h"
 #include "Corniche/Damage.h"
+#include "Corniche/Lamps.h"
 #include "CornicheTypes.h"
 #include "CornicheVehicleComponent.h"
 #include "GameFramework/Pawn.h"
 #include "CornicheCar.generated.h"
 
 class SCornicheDash;
+class UCornicheBodyworkComponent;
 class UCornicheChassisComponent;
 class UCornicheInput;
+class UCornicheRouteAsset;
 class UCornicheVoiceComponent;
-class UStaticMeshComponent;
 enum class ECornicheAction : uint8;
 struct FHitResult;
 
@@ -40,8 +42,14 @@ public:
 
 	void SetAutopilot(bool bOn) { Orders.bAutopilot = bOn; }
 	bool IsAutopilotOn() const { return Orders.bAutopilot; }
-	/** Water on the road, millimetres, and the air around the car. */
-	void SetWeather(double Water, const corniche::Environment& Air) { Orders.Water = Water; Orders.Air = Air; }
+	/** Water on the road, millimetres, and the air around the car. `Night` 0 to 1 and `Rain` in millimetres per hour switch its lamps on. */
+	void SetWeather(double Water, const corniche::Environment& Air, double Night, double Rain);
+	/** Lamps that the driver asks for, as with the keys. */
+	corniche::Lamps& GetLamps() { return Lighting; }
+	/** Strength of the last crack in the exhaust since this was asked before, 0 when there was none. */
+	double TakeCrack();
+	/** Ends of the exhaust pipes, centimetres in the axes of the car. */
+	const TArray<FVector>& Exhausts() const;
 
 	/** Drives the car by numbers instead of the player's hands, for the measured runs. Null gives the wheel back. */
 	void SetScript(TFunction<void(FCornicheOrders&)> InScript) { Script = MoveTemp(InScript); }
@@ -62,6 +70,7 @@ private:
 	void ReadHands(float DeltaSeconds);
 	void Press(ECornicheAction Which);
 	void OnShown(float DeltaSeconds);
+	void UpdateLamps(double DeltaSeconds);
 	void PlaceVoices(const FVector& Listener, bool bInside);
 	bool TryStart();
 
@@ -75,10 +84,7 @@ private:
 	TObjectPtr<UCornicheVehicleComponent> Vehicle;
 
 	UPROPERTY(VisibleAnywhere, Category = Car)
-	TObjectPtr<UStaticMeshComponent> Body;
-
-	UPROPERTY(VisibleAnywhere, Category = Car)
-	TArray<TObjectPtr<UStaticMeshComponent>> Wheels;
+	TObjectPtr<UCornicheBodyworkComponent> Bodywork;
 
 	/** In the order of corniche::VoicePlace. */
 	UPROPERTY(VisibleAnywhere, Category = Car)
@@ -87,13 +93,21 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UCornicheInput> Commands;
 
+	/** The road under the car, where there is one: it knows the tunnels. */
+	UPROPERTY(Transient)
+	TObjectPtr<UCornicheRouteAsset> Road;
+
 	corniche::CameraRig Cameras;
 	corniche::CameraInput Look;
 	corniche::DamageModel Damage;
+	corniche::Lamps Lighting;
+	corniche::LampOrder Around;
 	FCornicheOrders Orders;
 	TFunction<void(FCornicheOrders&)> Script;
 	TSharedPtr<SCornicheDash> Dash;
-	/** Turns the engine's cylinder, which stands upright, into a wheel. Not used once the real wheels are there. */
-	FQuat WheelTurn = FQuat::Identity;
 	double Aspect = 16.0 / 9.0;
+	/** Cracks that each voice had played when they were last asked for. */
+	TArray<uint32> CracksHeard;
+	/** Sample of the road nearest to the car at the last picture, -1 to look for it everywhere. */
+	int32 RoadSample = -1;
 };

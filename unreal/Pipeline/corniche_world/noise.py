@@ -39,3 +39,4 @@ def run():
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(picture(), "RGBA").save(path)
     print(f"noise: {path.stat().st_size / 1e6:.1f} MB")
+    return [path]

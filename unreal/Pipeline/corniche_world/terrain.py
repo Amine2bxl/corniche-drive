@@ -8,12 +8,13 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from . import frame, glb, layout, relief
+from . import canopy, frame, glb, layout, relief
 
 STEP = relief.STEP
 UNDER = 0.35                 # how far below the road the ground is pushed, so that no triangle comes through the asphalt
 LEVELS = 7                   # cells of 0.5, 1, 2, 4, 8, 16 and 32 m
 FINEST = 0.05                # metres of error allowed beside the road: the grain of the ground itself
+COARSE = ((240.0, 4), (700.0, 8))         # beyond so many metres from the road, no cell smaller than so many steps: crowns are drawn as bumps, not leaf by leaf
 ANGLE = 0.004                # further out: error allowed for each metre of distance to the road. What is smaller is mostly noise left by the laser under the bushes
 SKIRT = 1.5                  # apron under the border of each tile, against hairline gaps
 TOUCH = 45.0                 # a car can roll this far from the road: the ground there also exists for the physics, with an error of 10 cm at first
@@ -103,6 +104,13 @@ def _shape():
             corners = np.stack([ground[cj, ci], ground[cj, ci + 1], ground[cj + 1, ci], ground[cj + 1, ci + 1]])
             floor = road.y[q][inside]
             hole[cj, ci] |= (corners.max(0) > floor + 0.1) & (corners.min(0) < floor + layout.TUBE)
+
+    # Far from the road the woods themselves are the relief.
+    woods = canopy.beyond()
+    ground[::2, ::2] += woods
+    ground[1::2, ::2] += 0.5 * (woods[:-1] + woods[1:])
+    ground[::2, 1::2] += 0.5 * (woods[:, :-1] + woods[:, 1:])
+    ground[1::2, 1::2] += 0.25 * (woods[:-1, :-1] + woods[1:, :-1] + woods[:-1, 1:] + woods[1:, 1:])
     return ground, hole
 
 
@@ -164,7 +172,11 @@ def splits(touch=False):
             tolerance = np.repeat(np.repeat(allowed, 8 // size, 0), 8 // size, 1) if size < 8 else allowed[::size // 8, ::size // 8] if size > 8 else allowed
             if size > 8:
                 tolerance = -ndimage.maximum_filter(-allowed, size // 8, origin=-(size // 16))[::size // 8, ::size // 8]
-            out[level] = (_error(ground, size, max(1, size // 8)) > tolerance) | below
+            wanted = _error(ground, size, max(1, size // 8)) > tolerance
+            for distance, least in () if touch else COARSE:
+                if size // 2 < least:
+                    wanted &= np.repeat(np.repeat(far, 8 // size, 0), 8 // size, 1) < distance if size < 8 else far < distance if size == 8 else True
+            out[level] = wanted | below
             below = _any(ndimage.binary_dilation(out[level], np.ones((3, 3), bool))) if level + 1 < LEVELS else None
         _kept[key] = out
     return _kept[key]
@@ -245,7 +257,12 @@ def build(tile, touch=False):
         return glb.Mesh(f"COL_Terrain_{tile[0]:02d}_{tile[1]:02d}", positions, normals, [], {"Grass": faces}, None, (x0, 0.0, z0))
     positions, normals, faces = _aprons(positions, normals, faces, i, j)
     uv = positions[:, [0, 2]] / frame.TILE
-    return glb.Mesh(f"SM_Terrain_{tile[0]:02d}_{tile[1]:02d}", positions, normals, [uv], {MATERIAL: faces}, None, (x0, 0.0, z0))
+    # Red: how much of what is seen here are the crowns of a wood.
+    paint = np.zeros((len(positions), 4), np.uint8)
+    paint[:, 0] = np.clip(relief.at(canopy.beyond(), x0 + positions[:, 0], z0 + positions[:, 2], 1.0) * 128.0, 0, 255)
+    paint[:, 1] = np.clip(relief.at(canopy.paved().astype(np.float32), x0 + positions[:, 0], z0 + positions[:, 2], 1.0) * 255.0, 0, 255)
+    paint[:, 3] = 255
+    return glb.Mesh(f"SM_Terrain_{tile[0]:02d}_{tile[1]:02d}", positions, normals, [uv], {MATERIAL: faces}, paint, (x0, 0.0, z0))
 
 
 def _aprons(positions, normals, faces, i, j):
@@ -271,11 +288,12 @@ def run(out=frame.IMPORT / "world/terrain", tiles=None):
     def one(tile):
         mesh = build(tile)
         if mesh is None:
-            return 0, 0
+            return None, 0, 0
         touch = build(tile, True)
-        glb.write(out / f"{mesh.name}.glb", [m for m in (mesh, touch) if m])
-        return mesh.triangles, touch.triangles if touch else 0
+        return glb.write(out / f"{mesh.name}.glb", [m for m in (mesh, touch) if m]), mesh.triangles, touch.triangles if touch else 0
 
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        counts = np.array(list(pool.map(one, tiles or TILES)))
+        paths, *counts = zip(*pool.map(one, tiles or TILES))
+    counts = np.array(counts).T
     print(f"terrain: {(counts[:, 0] > 0).sum()} tiles, {counts[:, 0].sum() / 1e6:.1f} million triangles, at most {counts[:, 0].max() / 1e3:.0f} thousand in one tile; {(counts[:, 1] > 0).sum()} of them can be touched, with {counts[:, 1].sum() / 1e6:.2f} million")
+    return [path for path in paths if path]

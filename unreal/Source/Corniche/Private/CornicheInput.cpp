@@ -67,6 +67,10 @@ void UCornicheInput::Build()
 	Bind(Manual, EKeys::X);
 	Bind(Stability, EKeys::O);
 	Bind(Autopilot, EKeys::P);
+	Bind(HighBeam, EKeys::J);
+	Bind(IndicateLeft, EKeys::One);
+	Bind(Hazard, EKeys::Two);
+	Bind(IndicateRight, EKeys::Three);
 	Bind(NextProfile, EKeys::G);
 	Bind(Data, EKeys::H);
 	Bind(MouseX, EKeys::MouseX);
@@ -86,6 +90,9 @@ void UCornicheInput::Build()
 	Bind(LookBack, EKeys::Gamepad_RightThumbstick);
 	Bind(Mode, EKeys::Gamepad_FaceButton_Right);
 	Bind(Stability, EKeys::Gamepad_DPad_Down);
+	Bind(HighBeam, EKeys::Gamepad_DPad_Up);
+	Bind(IndicateLeft, EKeys::Gamepad_DPad_Left);
+	Bind(IndicateRight, EKeys::Gamepad_DPad_Right);
 	Bind(Reset, EKeys::Gamepad_Special_Left);
 }
 

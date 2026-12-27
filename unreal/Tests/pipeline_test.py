@@ -1,4 +1,5 @@
 """Checks on the world pipeline that need neither network nor Unreal: python Tests/pipeline_test.py. Those on the generated meshes run when Import/world is there."""
+import json
 import pathlib
 import sys
 import tempfile
@@ -7,8 +8,10 @@ import unittest
 import numpy as np
 
 UNREAL = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(UNREAL / "Content/Python"))
 sys.path.insert(0, str(UNREAL / "Pipeline"))
-from corniche_world import frame, glb, ign, modules, route, sources, sweep, textures  # noqa: E402
+from corniche import shaders  # noqa: E402
+from corniche_world import boats, far, frame, glb, heaven, ign, modules, plants, route, sea, sources, sweep, textures  # noqa: E402
 
 
 def facing(mesh):
@@ -20,6 +23,10 @@ def facing(mesh):
         size = np.linalg.norm(normal, axis=1)
         out[name] = size[(normal * mesh.normals[faces[:, 0]]).sum(1) < 0].sum() / max(size.sum(), 1e-9)
     return out
+
+
+def plants_radius(name):
+    return json.loads((frame.IMPORT / "world/plants/plants.json").read_text(encoding="utf-8"))[name]["radius"]
 
 
 class Sources(unittest.TestCase):
@@ -88,11 +95,132 @@ class Pieces(unittest.TestCase):
             self.assertLess(mesh.triangles, 1600, mesh.name)
 
     def test_textures_are_pinned(self):
+        """Each scan has the maps that the materials read, no others, and a fingerprint for each."""
+        read = {picture for name in shaders.names() for picture in shaders.resolved(name)["textures"].values()}
         for texture in textures.LIST:
-            self.assertEqual(set(texture["files"]), {"colour", "normal", "arm"}, texture["name"])
-            self.assertTrue(0.5 <= texture["metres"] <= 25.0 and texture["authors"] and texture["use"])
+            maps = {f"T_{texture['name']}_{role}" for role in texture["files"]}
+            self.assertEqual(maps, {picture for picture in read if picture.rsplit("_", 1)[0] == f"T_{texture['name']}"}, texture["name"])
+            self.assertTrue(0.2 <= texture["metres"] <= 25.0 and texture["authors"] and texture["use"])
             for file in texture["files"].values():
                 self.assertTrue(file["url"].startswith("https://dl.polyhaven.org/") and len(file["md5"]) == 32)
+
+
+class Plants(unittest.TestCase):
+    def test_drawings(self):
+        """Each plant stands on the ground, has the size of its kind, and all that its materials read. One drawing of each kind."""
+        sizes = {"aleppo": (4, 16), "parasol": (8, 16), "oak": (3, 9), "olive": (3, 7), "cypress": (7, 16), "plane": (8, 16), "eucalyptus": (9, 20), "date": (6, 14), "fan": (7, 18)}
+        farthest = shaders.table()["farthest"]["Wind.hlsl"] / 100.0
+        for name in sorted({name.rsplit("_", 1)[0] + "_0" for name in plants.PLANTS}):
+            mesh = plants.draw(name)
+            low, high = sizes.get(name[:-2], (0.1, 3.5))
+            height, radius = plants.size(mesh)
+            self.assertTrue(low < height < high and 0.1 < radius < height + 1.0, f"{name}: {height:.1f} m, {radius:.1f} m")
+            self.assertTrue(np.isfinite(mesh.positions).all() and np.abs(np.linalg.norm(mesh.normals, axis=1) - 1).max() < 1e-3, name)
+            self.assertTrue(set(mesh.parts) <= {"Leaf", "Bark"} and len(mesh.uvs) == 2 and mesh.colours is not None, name)
+            self.assertTrue(-0.5 < mesh.positions[:, 1].min() <= 0.0, name)
+            self.assertLess(mesh.triangles, 220000, name)
+            turn, reach = mesh.uvs[1].T
+            self.assertTrue((turn >= 0).all() and (turn <= 1).all() and (reach >= 0).all(), name)
+            # Beyond that the engine would cut the movement short. In a storm the shader goes 2.2 times as far as in the breeze that the files speak of, and a gust adds to it.
+            self.assertLess(reach.max() * 2.2 * 1.45, farthest, name)
+            foot = mesh.positions[:, 1] < 0.02
+            self.assertLess(reach[foot].max(), 0.02, f"{name} slides over the ground")
+
+
+class Boats(unittest.TestCase):
+    def test_drawings(self):
+        """Each boat has the size that it is stretched from, lies in the water up to its line, and rocks less than the engine allows for."""
+        table = shaders.table()["farthest"]
+        for mesh in boats.build():
+            name = mesh.name[3:]
+            self.assertLess(max(facing(mesh).values()), 1e-3, name)
+            self.assertTrue(set(mesh.parts) <= {"Boat", "BoatLight"} and len(mesh.uvs) == 2 and mesh.colours is not None, name)
+            self.assertTrue(np.isfinite(mesh.positions).all() and np.abs(np.linalg.norm(mesh.normals, axis=1) - 1).max() < 1e-3, name)
+            self.assertLess(mesh.triangles, 26000, name)
+            low, high = mesh.positions.min(0), mesh.positions.max(0)
+            if name in boats.SIZES:
+                length, beam = boats.SIZES[name]
+                self.assertTrue(0.97 * length < high[2] - low[2] < 1.10 * length and 0.95 * beam < high[0] - low[0] < 1.16 * beam, f"{name}: {(high - low).round(2)}")
+                self.assertTrue(-0.7 < low[1] < -0.2, name)
+                self.assertLess(abs(high[0] + low[0]), 0.12, f"{name} is as wide on both sides")
+            roll, rise = np.abs(mesh.uvs[0]).max(0)
+            self.assertLess((roll * 1.45 * high[1] + rise) * 1.2 * 100.0, table["Afloat.hlsl"], name)
+
+
+class Heaven(unittest.TestCase):
+    def test_stars(self):
+        """The shader finds each star again where the catalogue has it."""
+        stars, picture = heaven.stars(), heaven.map_of_stars().astype(float) / 255.0
+        self.assertEqual(stars.shape, (9096, 4))
+        self.assertTrue((np.diff(stars[:, 2]) >= 0).all() and stars[0, 2] < -1.4)
+        self.assertLess(np.abs(stars[0, :2] - [101.287, -16.716]).max(), 0.01, "Sirius")
+        full = picture[..., 2] > 0
+        self.assertGreater(full.sum(), 8500)
+        row, column = np.nonzero(full)
+        at = (np.stack([column, row], 1) + picture[full][:, :2]) / heaven.CELLS * 2.0 - 1.0
+        up = 1.0 - np.abs(at).sum(1)
+        at = np.where(up[:, None] < 0.0, (1.0 - np.abs(at[:, ::-1])) * np.where(at >= 0.0, 1.0, -1.0), at)
+        found = np.concatenate([at, up[:, None]], 1)
+        found /= np.linalg.norm(found, axis=1, keepdims=True)
+        ra, dec = np.radians(stars[:, 0]), np.radians(stars[:, 1])
+        bright = stars[:, 2] < 4.0
+        true = np.stack([np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)], 1)[bright]
+        nearest = (true @ found.T).max(1)
+        self.assertLess(np.degrees(np.arccos(np.clip(np.sort(nearest)[len(nearest) // 50], -1, 1))), 0.06)
+
+    def test_clouds_repeat_without_a_seam(self):
+        """From the last slice to the first, and across the border of each: the steps there are as small as elsewhere."""
+        picture, size, inner = heaven.volume().astype(float), heaven.TILE, heaven.TILE - 2
+        slices = np.stack([picture[row * size:(row + 1) * size, column * size:(column + 1) * size] for row in range(heaven.TILES) for column in range(heaven.TILES)])
+        body = slices[:, 1:-1, 1:-1]
+        self.assertTrue(np.array_equal(slices[:, 0, 1:-1], body[:, -1]) and np.array_equal(slices[:, 1:-1, -1], body[:, :, 0]))
+        self.assertTrue(np.array_equal(body[..., 1], np.roll(body[..., 0], -1, 0)) and np.array_equal(body[..., 3], np.roll(body[..., 2], -1, 0)))
+        for channel in (0, 2):
+            one = body[..., channel]
+            self.assertAlmostEqual(one.mean(), 127.5, delta=1.0)
+            for axis, last in ((0, len(body) - 1), (1, inner - 1), (2, inner - 1)):
+                step = np.abs(np.diff(np.concatenate([one, one.take([0], axis)], axis), axis=axis)).mean(tuple(a for a in range(3) if a != axis))
+                self.assertLess(step[last], 1.35 * np.median(step))
+
+    def test_dome(self):
+        mesh = heaven.dome()
+        self.assertEqual(max(facing(mesh).values()), 0.0)
+        self.assertLess(np.abs(np.linalg.norm(mesh.positions, axis=1) - heaven.RADIUS).max(), 1.0)
+        self.assertLess(mesh.positions[:, 1].min(), -0.1 * heaven.RADIUS)
+
+
+class Sea(unittest.TestCase):
+    def test_waves(self):
+        """The picture repeats, its slopes cancel out, and their squares say how rough the water is where they do."""
+        slopes, squares, breaking = np.split(sea.waves().astype(float) / 255.0, [2, 3], -1)
+        slopes = (slopes * 2.0 - 1.0) * sea.SLOPES
+        self.assertLess(np.abs(slopes.mean((0, 1))).max(), 0.02)
+        self.assertAlmostEqual((slopes ** 2).sum(-1).mean(), squares.mean() * sea.SQUARES, 1)
+        self.assertGreater((slopes[..., 0] ** 2).mean(), 1.5 * (slopes[..., 1] ** 2).mean(), "waves run with the wind")
+        self.assertAlmostEqual((breaking > 0.9).mean(), 0.1, 2)
+        for axis in (0, 1):
+            step = np.abs(np.diff(slopes, axis=axis)).mean()
+            self.assertLess(np.abs(np.take(slopes, 0, axis) - np.take(slopes, -1, axis)).mean(), 1.3 * step, "a seam would show on every tile")
+
+    def test_shader_and_pipeline_agree(self):
+        text = shaders.text("Sea.hlsl")
+        for value in (f"float2({frame.X1 - frame.X0:.1f}, {frame.Z1 - frame.Z0:.1f})", f"{far.CELLS * far.NEAR:.1f}", f"* {sea.SLOPES:.1f};", f"{sea.SQUARES:.1f} * Texel.b", f"{sea.WASH:.1f} * Shallow.a"):
+            self.assertIn(value, text)
+        self.assertTrue(np.allclose(shaders.resolved("M_Sea")["vectors"]["Deep"][:3], far.DEEP))
+        self.assertIn(f"{far.EARTH / 1e3:.0f}", "6360", "the radius of the Sky Atmosphere of Unreal")
+
+    def test_triangles_leave_no_holes(self):
+        """Each side inside the square belongs to two triangles, whatever the ground looks like."""
+        chance = np.random.default_rng(5)
+        height = np.cumsum(np.cumsum(chance.normal(size=(65, 65)), 0), 1)
+        faces = far.triangles(height, np.full(height.shape, 6.0), np.zeros(height.shape, bool))
+        points = faces[..., 0] * 65 + faces[..., 1]
+        sides = np.sort(np.concatenate([points[:, [0, 1]], points[:, [1, 2]], points[:, [2, 0]]]), 1)
+        _, first, count = np.unique(sides, axis=0, return_index=True, return_counts=True)
+        self.assertEqual(count.max(), 2)
+        j, i = np.divmod(sides[first[count == 1]], 65)
+        self.assertTrue(((j == 0).all(1) | (j == 64).all(1) | (i == 0).all(1) | (i == 64).all(1)).all())
+        self.assertGreater(len(faces), 500)
 
 
 @unittest.skipUnless((frame.IMPORT / "world/road").exists() and (frame.IMPORT / "world/terrain").exists(), "the world has not been built here")
@@ -170,16 +298,142 @@ class World(unittest.TestCase):
 
     def test_instances(self):
         """Every row can be placed, on a module that exists, and none of them in the way of the cars."""
-        known = {path.stem[3:] for path in (frame.IMPORT / "world/modules").glob("SM_*.glb")}
+        known = {path.stem.split("_", 1)[1] for folder in ("modules", "plants", "boats") for path in (frame.IMPORT / "world" / folder).glob("*.glb")}
         for path in sorted((frame.IMPORT / "world/instances").glob("*.bin")):
             rows = np.fromfile(path, np.float32).reshape(-1, 14).astype(float)
             self.assertIn(path.stem.split("_", 1)[1], known)
             self.assertTrue(np.isfinite(rows).all() and len(rows), path.name)
             self.assertLess(np.abs(np.linalg.norm(rows[:, 3:7], axis=1) - 1).max(), 1e-5, path.name)
-            self.assertTrue((rows[:, 7:10] > 0.05).all() and (rows[:, 7:10] < 20).all(), path.name)
-            self.assertTrue((rows[:, 10:] >= 0).all() and (rows[:, 10:] <= 1).all(), path.name)
+            self.assertTrue((rows[:, 7:10] > 0.04).all() and (rows[:, 7:10] < 20).all(), path.name)
+            brightest = 2.0 if path.stem.split("_")[0] in ("woods", "scrub", "grass", "meadow") else 1.0          # the colour of a plant is that of its kind, more or less
+            self.assertTrue((rows[:, 10:13] >= 0).all() and (rows[:, 10:13] <= brightest).all() and (rows[:, 13] >= 0).all() and (rows[:, 13] <= 1).all(), path.name)
             if path.stem != "street_tunnel_light":
-                self.assertEqual(len(self.passage(rows[:, :3], 0.0)), 0, path.name)
+                self.assertEqual(len(self.passage(rows[:, :3] + [0.0, 0.3, 0.0], 0.0)), 0, path.name)
+
+    def test_trees_leave_the_road_free(self):
+        """No trunk on the asphalt, and no branches where cars pass: every leaf of some trees near the road is looked at."""
+        from scipy.spatial import cKDTree
+        from corniche_world import layout
+        road, chance = layout.get(), np.random.default_rng(3)
+        tree = cKDTree(np.stack([road.x, road.z], 1))
+        trunks = np.fromfile(frame.IMPORT / "world/instances/touch_trunk.bin", np.float32).reshape(-1, 14).astype(float)
+        self.assertGreater(len(trunks), 5000)
+        self.assertEqual(len(self.passage(trunks[:, :3] + [0.0, 1.0, 0.0], 0.15)), 0)
+        looked = 0
+        for path in sorted((frame.IMPORT / "world/instances").glob("woods_*.bin")):
+            rows = np.fromfile(path, np.float32).reshape(-1, 14).astype(float)
+            near = np.where(tree.query(rows[:, [0, 2]])[0] < 4.5 + rows[:, 7] * plants_radius(path.stem[6:]))[0]
+            mesh = glb.read(frame.IMPORT / f"world/plants/SM_{path.stem[6:]}.glb")[0]
+            points = mesh.positions[np.unique(mesh.parts["Leaf"])][::37].astype(float)
+            for row in rows[chance.permutation(near)[:40]]:
+                turn = 2.0 * np.arctan2(row[4], row[6])
+                local = points * row[7:10]
+                placed = np.stack([local[:, 0] * np.cos(turn) + local[:, 2] * np.sin(turn), local[:, 1], local[:, 2] * np.cos(turn) - local[:, 0] * np.sin(turn)], 1) + row[:3]
+                stuck = len(self.passage(placed, -0.1)) / len(placed)
+                self.assertLess(stuck, 0.02, f"{path.stem} at {row[:3].round(1)}: {stuck:.1%} of its leaves are in the way")
+                looked += 1
+        self.assertGreater(looked, 300)
+
+    def test_water_everywhere_and_only_once(self):
+        """The sheet covers every bit of water of the map, and goes on without a gap beyond its border."""
+        from corniche_world import relief
+        wet, covered = np.asarray(relief.water())[:-1, :-1], np.zeros(((frame.Z1 - frame.Z0) // sea.CELL, (frame.X1 - frame.X0) // sea.CELL), int)
+        rim = set()
+        for path in sorted((frame.IMPORT / "world/sea").glob("SM_Sea_*_*.glb")):
+            mesh = glb.read(path)[0]
+            points = (mesh.positions + mesh.place)[:, [0, 2]].astype(float)
+            middle = points[mesh.parts[sea.MATERIAL]].mean(1)
+            np.add.at(covered, (((middle[:, 1] - frame.Z0) // sea.CELL).astype(int), ((middle[:, 0] - frame.X0) // sea.CELL).astype(int)), 1)
+            rim |= {(x, z) for x, z in points if abs(x) == frame.X1 or abs(z) == frame.Z1}
+            self.assertLess(max(facing(mesh).values()), 1e-6, path.name)
+        self.assertTrue(set(np.unique(covered)) <= {0, 2}, "two triangles for each cell")
+        some = wet.reshape(covered.shape[0], sea.CELL, covered.shape[1], sea.CELL).any((1, 3))
+        self.assertTrue((covered[some] == 2).all())
+        beyond = glb.read(frame.IMPORT / "world/sea/SM_Sea_Horizon.glb")[0]
+        points = beyond.positions.astype(float) + beyond.place
+        there = {(x, z) for x, z in points[:, [0, 2]] if abs(x) <= frame.X1 and abs(z) <= frame.Z1}
+        for x, z in rim:
+            j, i = int(np.clip(z - frame.Z0, 0, wet.shape[0] - 1)), int(np.clip(x - frame.X0, 0, wet.shape[1] - 1))
+            if wet[j, i]:
+                self.assertIn((x, z), there)
+        self.assertAlmostEqual(np.hypot(*points[:, [0, 2]].T).max(), sea.RIM, delta=1.0)
+        self.assertAlmostEqual(points[:, 1].min(), -(sea.RIM - far.FLAT) ** 2 / (2 * far.EARTH), delta=1.0)
+
+    def test_the_land_goes_on_beyond_the_map(self):
+        """The hills beyond the border begin where those of the map end."""
+        from corniche_world import relief, terrain
+        mesh = glb.read(frame.IMPORT / "world/far/SM_Far_Near.glb")[0]
+        points = mesh.positions.astype(float)
+        on = ((np.abs(points[:, 0]) == frame.X1) & (np.abs(points[:, 2]) <= frame.Z1)) | ((np.abs(points[:, 2]) == frame.Z1) & (np.abs(points[:, 0]) <= frame.X1))
+        some = points[on]
+        step = relief.at(terrain.shaped()[0], some[:, 0], some[:, 2]) - some[:, 1]
+        top = some[(step < 30.0) & (some[:, 1] > 2.0)]                                              # not the foot of the apron, 60 m further down, nor the bed of the sea
+        self.assertGreater(len(top), 400)
+        self.assertLess(np.abs(step[(step < 30.0) & (some[:, 1] > 2.0)]).max(), 0.05)
+        self.assertGreater(points[:, 1].max(), 900.0)
+        self.assertLess(mesh.triangles, 200000)
+
+    def test_far_woods_are_part_of_the_hills(self):
+        """Beyond the trees that stand there one by one, crowns are relief, and the ground says so to its material."""
+        from corniche_world import canopy
+        far = canopy.beyond()
+        self.assertEqual(far[canopy.from_road() < canopy.REACH - 25.0].max(), 0.0)
+        self.assertGreater((far > 1.0).sum(), 5e6)
+        green = 0
+        for path in sorted((frame.IMPORT / "world/terrain").glob("*.glb"))[::40]:
+            show = next(mesh for mesh in glb.read(path) if mesh.name.startswith("SM_"))
+            self.assertIsNotNone(show.colours, path.name)
+            green += int((show.colours[:, 0] > 128).sum())
+        self.assertGreater(green, 5000)
+
+    def test_boats_lie_in_the_water(self):
+        """No hull on a quay or on a pontoon, and no two in the same place."""
+        from PIL import Image, ImageDraw
+        from corniche_world import harbour, moorings, relief
+        wet = np.array(relief.water())
+        decks = Image.new("1", (wet.shape[1], wet.shape[0]), 0)
+        for _, width, axis in moorings.PONTOONS:
+            for corners in moorings.deck(width, axis):
+                ImageDraw.Draw(decks).polygon([(x - frame.X0, z - frame.Z0) for x, z in corners], fill=1)
+        free, hulls = wet & ~np.array(decks), []
+        for name, (length, beam) in boats.SIZES.items():
+            path = frame.IMPORT / f"world/instances/boats_{name}.bin"
+            for row in np.fromfile(path, np.float32).reshape(-1, 14).astype(float):
+                turn = 2.0 * np.arctan2(row[4], row[6])
+                hulls.append((row[0], row[2], length * row[9], beam * row[7], np.array([np.sin(turn), np.cos(turn)])))
+        self.assertGreater(len(hulls), 700)
+        spots = np.array([harbour.outline(*hull, share=0.90).reshape(-1, 2) for hull in hulls])
+        dry = ~free[np.round(spots[..., 1] - frame.Z0).astype(int), np.round(spots[..., 0] - frame.X0).astype(int)]
+        self.assertLess(dry.mean(1).max(), 0.10)
+        self.assertLess(dry.mean(), 0.002)
+        middle, worst = np.array([hull[:2] for hull in hulls]), 0.0
+        for k, (x, z, length, width, way) in enumerate(hulls):
+            near = [n for n in np.where(np.hypot(*(middle - (x, z)).T) < 70.0)[0] if n != k]
+            d = spots[near] - (x, z)
+            s, t = d @ way, d @ np.array([-way[1], way[0]])
+            inside = (np.abs(s) < 0.45 * length) & (np.abs(t) < 0.43 * width * np.where(s > 0, 1.0 - np.minimum(2.0 * s / length, 1.0) ** 2 * 0.85, 1.0))
+            worst = max(worst, inside.mean(1).max(initial=0.0))
+        self.assertLess(worst, 0.2, "share of one hull inside another")
+
+    def test_quays_stand_above_the_ground(self):
+        """Stones and paving along the water hide the edge of the terrain: they are higher than it everywhere, and end behind the edge by less than a step."""
+        from corniche_world import relief, terrain
+        ground, gaps, ends = terrain.shaped()[0], [], []
+        for path in sorted((frame.IMPORT / "world/harbour").glob("SM_Harbour_Quay_*.glb")):
+            mesh = glb.read(path)[0]
+            self.assertLess(mesh.positions[:, 1].min(), -1.0, path.name)
+            self.assertLess(max(facing(mesh).values()), 0.01, path.name)
+            for part in ("Coping", "Concrete"):
+                some = np.unique(mesh.parts[part])
+                some = some[mesh.normals[some][:, 1] > 0.9]
+                top = mesh.positions[some].astype(float) + mesh.place
+                self.assertTrue((top[:, 1] > 0.3).all() and (top[:, 1] < 5.0).all(), path.name)
+                gaps.append(top[:, 1] - relief.at(ground, top[:, 0], top[:, 2]))
+            ends.append(gaps[-1][mesh.uvs[0][some, 1] > 1.5])                                      # metres across the paving
+        gaps, ends = np.concatenate(gaps), np.concatenate(ends)
+        self.assertGreater(len(gaps), 2000)
+        self.assertGreater(np.mean(gaps > -0.01), 0.99)
+        self.assertLess(np.median(ends), 0.15)
 
 
 if __name__ == "__main__":

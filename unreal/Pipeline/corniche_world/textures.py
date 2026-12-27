@@ -19,7 +19,9 @@ def _fetch(job):
     data = urllib.request.urlopen(request, timeout=120).read()
     if hashlib.md5(data).hexdigest() != file["md5"]:
         raise ValueError(f"{file['url']}: not the file that was chosen")
-    path.write_bytes(data)
+    partial = path.with_suffix(".part")
+    partial.write_bytes(data)
+    partial.replace(path)
     return len(data)
 
 
@@ -29,3 +31,4 @@ def run():
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         fetched = sum(pool.map(_fetch, jobs))
     print(f"textures: {len(jobs)} files of {len(LIST)} materials, {fetched / 1e6:.0f} MB fetched")
+    return [path for path, _ in jobs]

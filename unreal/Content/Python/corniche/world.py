@@ -1,4 +1,4 @@
-"""Meshes of the pipelines, and the level that holds them."""
+"""Meshes of the pipelines, and the level that holds those of the world."""
 import json
 import math
 import struct
@@ -16,15 +16,39 @@ GROUPS = {
     "terrain": [{"fallback_share": 0.05, "distance_field_scale": 0.35}, 24],
     "road": [{"fallback_share": 0.15, "distance_field_scale": 0.6, "precise_coordinates": True}, 32],
     "city": [{"fallback_share": 0.5, "distance_field_scale": 1.0}, 48],
+    "sea": [{"nanite": False, "fine": True}, 24],                                   # a few flat triangles, whose normals carry the curve of the Earth
+    "far": [{"fallback_share": 0.3}, 1],
+    "harbour": [{"fallback_share": 0.5, "distance_field_scale": 0.5}, 40],
 }
+BACKDROPS = {"sea", "far"}                      # seen, but without shadow and without part in the light of the rest
 
 # Small pieces: metres at which they are no longer drawn, whether they throw a shadow, whether Lumen's distance fields know them. Behind a window that has gone the wall shows a dark panel.
 MODULES = {
     "window": (900, False, False), "window_shut": (900, False, False), "french": (900, False, False), "french_shut": (900, False, False), "sliding": (900, False, False), "door": (700, False, False), "shop": (700, False, False),
     "balcony": (1400, True, True), "bars": (280, True, False), "chimney": (1400, True, False), "cooler": (350, True, False), "stairhead": (0, True, True),
     "post": (500, True, False), "lamp": (1600, True, False), "lantern": (800, True, False), "tunnel_light": (900, False, False),
+    "bollard": (260, True, False), "cleat": (90, False, False), "pedestal": (420, True, False), "pile": (700, True, False),
 }
-THIN = {"bars", "post", "lamp"}                 # keep the surface that they cover when they become smaller than a pixel
+THIN = {"bars", "post", "lamp", "rope"}               # keep the surface that they cover when they become smaller than a pixel
+
+# Plants are opaque leaves that keep the surface they cover from afar. Grass is too low to matter to Lumen, a crown is not.
+LEAVES = {"preserve_area": True, "leaves": True}
+GRASS, SHRUB, TREE = {**LEAVES, "fallback_share": 0.10}, {**LEAVES, "fallback_share": 0.06, "distance_field_scale": 0.4}, {**LEAVES, "fallback_share": 0.03, "distance_field_scale": 0.5}
+KINDS = {**dict.fromkeys(("tuft", "dry", "mixed", "green"), GRASS), **dict.fromkeys(("lentisk", "rosemary", "cistus", "broom", "spurge", "oleander", "bougainvillea", "agave", "pear"), SHRUB)}
+
+# Files of placements by the first word of their name: metres up to which they are drawn (0 for any distance, None for that of the module), shadow, metres up to which the wind moves them, square of one actor, always loaded.
+# Woods stay at any distance, because the ground below them shows litter and no crowns. Grass goes in two steps, and nobody sees either.
+SCATTERED = {
+    "woods": (0.0, True, 70.0, 1024.0, True), "scrub": (260.0, True, 45.0, PIECES, False), "grass": (75.0, False, 45.0, PIECES, False), "meadow": (40.0, False, 40.0, PIECES, False),
+    "boats": (0.0, True, 120.0, 1024.0, True),
+}
+AFLOAT = {"fallback_share": 0.3, "distance_field_scale": 0.5, "preserve_area": True}                            # rails, ropes and aerials keep the surface that they cover
+
+
+# Parts of the cars by the last word of their file. A body has 780,000 triangles: three files at a time. Lacquer shows every step in a surface.
+BODY = {"fallback_share": 0.06, "distance_field_scale": 1.0, "fine": True}
+PARTS = {"Shell": BODY, "Glass": {"nanite": False, "fine": True}}
+OTHERS = {"fallback_share": 0.08, "distance_field_scale": 0.0, "fine": True}
 
 
 def names_in(path):
@@ -35,11 +59,19 @@ def names_in(path):
 
 
 def folder(group):
-    return f"{MESHES}/{group.capitalize()}"
+    return f"{assets.ROOT}/Cars" if group == "cars" else f"{MESHES}/{group.capitalize()}"
+
+
+def package(module):
+    """The mesh that a file of placements names: a plant, what stops a car, a boat, or one of the pieces of houses and streets."""
+    for group, name in (("plants", f"SM_{module}"), ("plants", f"COL_{module}"), ("boats", f"SM_{module}")):
+        if (assets.IMPORT / f"world/{group}/{name}.glb").exists():
+            return f"{folder(group)}/{name}"
+    return f"{folder('modules')}/SM_{module}"
 
 
 def options(**changes):
-    return assets.filled(unreal.CornicheMeshOptions, **{"nanite": True, "preserve_area": False, "fallback_share": 0.3, "distance_field_scale": 0.0, "precise_coordinates": False, **changes})
+    return assets.filled(unreal.CornicheMeshOptions, **{"nanite": True, "preserve_area": False, "leaves": False, "fallback_share": 0.3, "distance_field_scale": 0.0, "precise_coordinates": False, "fine": False, **changes})
 
 
 def work():
@@ -51,6 +83,15 @@ def work():
         name = path.stem[3:]
         _, _, solid = MODULES.get(name, (900, True, False))
         yield "modules", path, {"fallback_share": 1.0 if solid else 0.5, "distance_field_scale": 1.0 if solid else 0.0, "preserve_area": name in THIN}, 32
+    for path in sorted((assets.IMPORT / "world/plants").glob("*.glb")):
+        yield "plants", path, KINDS.get(path.stem[3:].rsplit("_", 1)[0], TREE), 8
+    for path in sorted((assets.IMPORT / "world/boats").glob("SM_*.glb")):
+        yield "boats", path, AFLOAT, 14
+    for group in ("effects", "sky"):                                                # put in their places by the game
+        for path in sorted((assets.IMPORT / "world" / group).glob("SM_*.glb")):
+            yield group, path, {"nanite": False}, 8
+    for path in sorted((assets.IMPORT / "cars").glob("SM_*.glb")):
+        yield "cars", path, PARTS.get(path.stem.rsplit("_", 1)[1], OTHERS), 3
 
 
 def build_meshes(memory, report):
@@ -106,21 +147,22 @@ def build_level(memory, report):
             library.clear_folder(place)
             some = [assets.filled(unreal.CornicheMesh, package=package, location=unreal.Vector(*at), triangles=count) for package, at, count in meshes if ("/COL_" in package) == touched]
             # The eye sees far over the bay: the hills, the road and the walls of the towns are always there, and Nanite only keeps what shows. What wheels touch follows the player.
-            counts[place] = library.place_meshes(some, place, not touched)
+            counts[place] = library.place_meshes(some, place, not touched, group in BACKDROPS)
             if counts[place] != len(some):
                 raise RuntimeError(f"{place}: {counts[place]} of {len(some)} placed; the log says why")
-    pieces = {}
+    pieces, wanted = {}, {}
     for path in sorted((assets.IMPORT / "world/instances").glob("*.bin")):
         group, module = path.stem.split("_", 1)
         reach, shadow, _ = MODULES.get(module, (900, True, False))
-        pieces.setdefault(group, []).append(assets.filled(unreal.CornicheScatter, file=str(path), package=f"{folder('modules')}/SM_{module}", range=float(reach), shadow=shadow))
-    for group, what in pieces.items():
+        far, shade, sway, cell, always = SCATTERED.get(group, (None, shadow, 0.0, PIECES, False))
+        pieces.setdefault((group, cell, always), []).append(assets.filled(unreal.CornicheScatter, file=str(path), package=package(module), range=float(reach if far is None else far), shadow=shade, sway=sway))
+        wanted[group] = wanted.get(group, 0) + path.stat().st_size // 56
+    for (group, cell, always), what in pieces.items():
         place = f"Pieces/{group.capitalize()}"
         library.clear_folder(place)
-        counts[place] = library.place_instances(what, place, PIECES, False)
-        wanted = sum((assets.IMPORT / "world/instances").joinpath(f"{group}_{str(one.get_editor_property('package')).rsplit('/SM_', 1)[1]}.bin").stat().st_size // 56 for one in what)
-        if counts[place] != wanted:
-            raise RuntimeError(f"{place}: {counts[place]} of {wanted} placed; the log says why")
+        counts[place] = library.place_instances(what, place, cell, always)
+        if counts[place] != wanted[group]:
+            raise RuntimeError(f"{place}: {counts[place]} of {wanted[group]} placed; the log says why")
 
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     there = actors.get_all_level_actors()

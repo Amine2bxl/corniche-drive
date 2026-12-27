@@ -14,6 +14,7 @@
 #include "EngineUtils.h"
 #include "FileHelpers.h"
 #include "Glb.h"
+#include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
 #include "MeshDescription.h"
 #include "Misc/FileHelper.h"
@@ -147,7 +148,9 @@ UStaticMesh* Prepare(const FString& PackageName, const Shape& Source, const TMap
 	Build.bUseMikkTSpace = false;
 	Build.bGenerateLightmapUVs = false;
 	Build.bUseFullPrecisionUVs = Options.bPreciseCoordinates;
+	Build.bUseHighPrecisionTangentBasis = Options.bFine;
 	Build.DistanceFieldResolutionScale = Options.DistanceFieldScale;
+	Build.bGenerateDistanceFieldAsIfTwoSided = Options.bLeaves;
 
 	TArray<FStaticMaterial> Slots;
 	const UMaterialInterface* const* Whole = Materials.Find(FName(*Name));
@@ -172,6 +175,9 @@ UStaticMesh* Prepare(const FString& PackageName, const Shape& Source, const TMap
 	Nanite.ShapePreservation = Options.bPreserveArea ? ENaniteShapePreservation::PreserveArea : ENaniteShapePreservation::None;
 	Nanite.FallbackTarget = ENaniteFallbackTarget::PercentTriangles;
 	Nanite.FallbackPercentTriangles = Options.FallbackShare;
+	// Steps of 1/256 cm and 15 bits; the engine chooses otherwise.
+	Nanite.PositionPrecision = Options.bFine ? 8 : MIN_int32;
+	Nanite.NormalPrecision = Options.bFine ? 15 : -1;
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->bGenerateMeshDistanceField = Options.DistanceFieldScale > 0.0f && !bTouched;
 	Mesh->bSupportRayTracing = !bTouched;
@@ -192,6 +198,15 @@ UWorld* OpenWorld()
 	return World;
 }
 
+/** Takes a component out of everything that computes light. */
+void Withdraw(UStaticMeshComponent& Component)
+{
+	Component.SetCastShadow(false);
+	Component.bAffectDistanceFieldLighting = false;
+	Component.bAffectDynamicIndirectLighting = false;
+	Component.bVisibleInRayTracing = false;
+}
+
 /** What only the physics or only the eye needs, in one place for meshes and instances. */
 void Settle(UStaticMeshComponent& Component, bool bTouched)
 {
@@ -201,10 +216,7 @@ void Settle(UStaticMeshComponent& Component, bool bTouched)
 	Component.SetCollisionProfileName(bTouched ? FName(TEXT("BlockAll")) : FName(TEXT("NoCollision")));
 	if (!bTouched) return;
 	Component.SetVisibility(false);
-	Component.SetCastShadow(false);
-	Component.bAffectDistanceFieldLighting = false;
-	Component.bAffectDynamicIndirectLighting = false;
-	Component.bVisibleInRayTracing = false;
+	Withdraw(Component);
 }
 } // namespace
 
@@ -265,7 +277,7 @@ TArray<FCornicheMesh> UCornicheImportLibrary::ImportMeshes(const TArray<FString>
 	return Results;
 }
 
-int32 UCornicheImportLibrary::PlaceMeshes(const TArray<FCornicheMesh>& Meshes, FName Folder, bool bAlwaysLoaded)
+int32 UCornicheImportLibrary::PlaceMeshes(const TArray<FCornicheMesh>& Meshes, FName Folder, bool bAlwaysLoaded, bool bBackdrop)
 {
 	UWorld* World = OpenWorld();
 	int32 Placed = 0;
@@ -282,6 +294,7 @@ int32 UCornicheImportLibrary::PlaceMeshes(const TArray<FCornicheMesh>& Meshes, F
 		UStaticMeshComponent* Component = Actor->GetStaticMeshComponent();
 		Component->SetStaticMesh(Mesh);
 		Settle(*Component, IsTouchedOnly(Name));
+		if (bBackdrop) Withdraw(*Component);
 		Actor->SetActorLabel(Name, false);
 		Actor->SetFolderPath(Folder);
 		Actor->SetIsSpatiallyLoaded(!bAlwaysLoaded);
@@ -347,9 +360,17 @@ int32 UCornicheImportLibrary::PlaceInstances(const TArray<FCornicheScatter>& Wha
 		{
 			UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(Actor, MakeUniqueObjectName(Actor, UInstancedStaticMeshComponent::StaticClass(), *Batch->Mesh->GetName()), RF_Transactional);
 			Component->SetStaticMesh(Batch->Mesh);
-			Settle(*Component, false);
-			Component->SetCastShadow(Batch->Scatter->bShadow);
-			if (Batch->Scatter->Range > 0.0f) Component->SetCullDistances(static_cast<int32>(90.0f * Batch->Scatter->Range), static_cast<int32>(100.0f * Batch->Scatter->Range));
+			const bool bTouched = IsTouchedOnly(Batch->Mesh->GetName());
+			Settle(*Component, bTouched);
+			if (!bTouched)
+			{
+				Component->SetCastShadow(Batch->Scatter->bShadow);
+				if (Batch->Scatter->Range > 0.0f) Component->SetCullDistances(static_cast<int32>(90.0f * Batch->Scatter->Range), static_cast<int32>(100.0f * Batch->Scatter->Range));
+				// Shadows do not follow the wind: they would have to be drawn anew in every picture, for a movement that nobody looks for there.
+				Component->SetEvaluateWorldPositionOffset(Batch->Scatter->Sway > 0.0f);
+				Component->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt32(100.0f * Batch->Scatter->Sway));
+				Component->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
+			}
 			Component->SetupAttachment(Root);
 			Component->SetNumCustomDataFloats(4);
 			Component->PreAllocateInstancesMemory(Batch->Where.Num());
@@ -392,6 +413,11 @@ UPhysicalMaterial* UCornicheImportLibrary::MakeSurface(const FString& Package, i
 	Surface->Restitution = Rebound;
 	Surface->MarkPackageDirty();
 	return UEditorLoadingAndSavingUtils::SavePackages({Surface->GetPackage()}, false) ? Surface : nullptr;
+}
+
+bool UCornicheImportLibrary::ConnectCoat(UMaterialExpression* Node, const FString& Strength, const FString& Roughness)
+{
+	return Node && UMaterialEditingLibrary::ConnectMaterialProperty(Node, Strength, MP_CustomData0) && UMaterialEditingLibrary::ConnectMaterialProperty(Node, Roughness, MP_CustomData1);
 }
 
 bool UCornicheImportLibrary::ImportRoute(const FString& File, const FString& Package)

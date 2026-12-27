@@ -11,6 +11,11 @@ struct VisualWheel
 {
 	Real travel = 0.0, steer = 0.0, camber = 0.0, spin = 0.0, spinSpeed = 0.0, deflection = 0.0;
 	Real slidePower = 0.0, slideSpeed = 0.0, load = 0.0, discTemperature = 60.0;
+	// What the tyre does to the road, for smoke, spray and marks.
+	Vec3 contact{}, normal{0.0, 0.0, 1.0}; // world axes
+	Real treadTemperature = 60.0, waterMm = 0.0;
+	SurfaceKind surface = SurfaceKind::Asphalt;
+	bool grounded = false;
 };
 
 struct VisualState

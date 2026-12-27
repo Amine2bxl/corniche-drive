@@ -294,6 +294,11 @@ void CarVoice::render(float* out, int frames)
 			continue;
 		}
 		renderBlock(input, left.data(), right.data(), n);
+		if (engine.cracks() != crackCount.load(std::memory_order_relaxed))
+		{
+			crackStrength.store(engine.lastCrack(), std::memory_order_relaxed);
+			crackCount.store(engine.cracks(), std::memory_order_release);
+		}
 
 		float sum = 0.0f;
 		for (int i = 0; i < n; ++i) sum += left[static_cast<std::size_t>(i)] * left[static_cast<std::size_t>(i)];

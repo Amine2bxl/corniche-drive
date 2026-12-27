@@ -50,6 +50,16 @@ public:
 	/** Closest point of the road. `hint` is the index of the last answer, or -1 to look everywhere. */
 	Projection project(const Vec3& p, int hint) const;
 
+	/** Where the sky can be seen near a place: rain and wet roads stop at the mouth of a tunnel. */
+	struct Shelter
+	{
+		bool covered = false;            // the place itself is in a tunnel
+		bool mouth = false;              // a mouth lies within reach
+		Vec3 point{}, outwards{1.0, 0.0, 0.0}; // middle of that mouth on the road, and the way out of the tunnel
+	};
+	/** `nearest`: the place projected on the road; `reach` in metres. */
+	Shelter shelter(const Vec3& place, const Projection& nearest, Real reach) const;
+
 	int wrapIndex(int index) const
 	{
 		if (!loop) return index < 0 ? 0 : (index >= count ? count - 1 : index);

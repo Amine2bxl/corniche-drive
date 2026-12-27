@@ -262,12 +262,10 @@ def run(out=frame.IMPORT / "world/road", pieces=None):
 
     def one(number):
         show, hit = build(number)
-        glb.write(out / f"{show.name}.glb", [show, hit])
-        return show.triangles, hit.triangles
+        return glb.write(out / f"{show.name}.glb", [show, hit]), show.triangles, hit.triangles
 
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        counts = np.array(list(pool.map(one, pieces or range(road.pieces))))
-    fronts = portals()
-    for mesh in fronts:
-        glb.write(out / f"{mesh.name}.glb", [mesh])
+        paths, *counts = zip(*pool.map(one, pieces or range(road.pieces)))
+    counts, fronts = np.array(counts).T, portals()
     print(f"road: {len(counts)} pieces, {counts[:, 0].sum() / 1e6:.2f} million triangles to see and {counts[:, 1].sum() / 1e6:.2f} million to touch, {len(fronts)} tunnel mouths")
+    return [*paths, *(glb.write(out / f"{mesh.name}.glb", [mesh]) for mesh in fronts)]

@@ -6,7 +6,9 @@
 #include "CornicheGame.generated.h"
 
 class ACornicheCar;
+class ACornicheEffects;
 class ACornicheSky;
+class UCornicheCarAsset;
 
 UCLASS()
 class CORNICHE_API ACornicheGame : public AGameModeBase
@@ -21,6 +23,7 @@ public:
 
 	static ACornicheCar* PlayerCar(const UWorld* World);
 	static ACornicheSky* Sky(const UWorld* World);
+	static ACornicheEffects* Effects(const UWorld* World);
 
 	virtual void StartPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -28,5 +31,8 @@ public:
 	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 
 private:
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UCornicheCarAsset>> Garage;
+
 	ECornicheModel Model = ECornicheModel::SVJ;
 };
