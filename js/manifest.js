@@ -3,7 +3,7 @@ export const MANIFEST = [
   ['assets/audio/clunk1.wav', 12844, 'f56daa93'],
   ['assets/audio/clunk2.wav', 12844, '1a904357'],
   ['assets/audio/clunk3.wav', 12844, 'cf91bcd6'],
-  ['assets/audio/colour.json', 1484, '2b83e571'],
+  ['assets/audio/colour.json', 1484, 'f9679b99'],
   ['assets/audio/crash.wav', 97064, '404fc586'],
   ['assets/audio/engines.json', 34168, '5c889268'],
   ['assets/audio/squeal.wav', 79416, 'a0a353bd'],

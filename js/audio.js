@@ -6,7 +6,7 @@ import { Surround } from './surround.js';
 const FILES = ['start_v8', 'clunk1', 'clunk2', 'clunk3', 'squeal', 'crash'], RUNS = { svj: { free: 'v12_free' }, rs6: {} };
 /** What each car lets through: cabin (exhaust, intake, mechanics), tone at the closed throttle and at full load, gearbox whine. */
 const VOICE = {
-  rs6: { cab: [.23, .26, .13], low: 420, high: 1900, air: [800, 2600], boom: 5, out: [1, .30, .20], start: 'start_v8', startG: .34, eng: .95, whine: [21.7, 43.4], whineG: .006, clunk: .10, clunkF: 480, road: .30 },
+  rs6: { cab: [.18, .23, .13], low: 420, high: 1900, air: [800, 2600], boom: 5, out: [1, .30, .20], start: 'start_v8', startG: .34, eng: .95, whine: [21.7, 43.4], whineG: .006, clunk: .10, clunkF: 480, road: .30 },
   svj: { cab: [.25, .42, .24], low: 560, high: 3100, air: [1300, 5200], boom: 3.5, out: [1, .52, .28], start: null, crank: 1, eng: -.55, whine: [17.3, 35.1], whineG: .020, clunk: .62, clunkF: 3400, road: .42 },
 };
 const TUNE = { stock: [1, 1, 0], perf: [1.03, 1.03, .25], abt: [1.10, 1.08, .6], mtm: [1.16, 1.14, .9], gintani: [1.20, 1.2, 1], roadster: [1, 1, 0] } /* loudness, brightness, how open the line is */, P = new Vector3(), D = new Vector3(), M = new Matrix4();

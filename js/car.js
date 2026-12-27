@@ -8,6 +8,7 @@ import { Kit, TRACK, loadKit, relievo } from './kit.js';
 import { Plate } from './plates.js';
 import { Leds } from './leds.js';
 import { Roof } from './roof.js';
+import { Extras } from './extras.js';
 
 export const SPEC = {
   rs6: { f: { x: .975, y: .369, z: 1.575, R: .300, T: .369, W: .285 }, r: { x: .975, y: .369, z: -1.352, R: .300, T: .369, W: .285 }, disc: .212, discX: .905,
@@ -49,7 +50,7 @@ export class Car {
     if (type === 'rs6') this.mats.li.userData.u.uSpan.value.set(.5, .95); this.cluster = new Cluster(type); this.applyScreens();
     this.mirrorSetup(); this.sideSetup(); this.wipers = new Wipers(this);
     this.leds = new Leds(this); this.roof = new Roof(this); this.kit = new Kit(type, this.mats.trimExt); this.body.add(this.kit.root); this.plates = [new Plate('front', this.mats.plate), new Plate('rear', this.mats.plateR)]; for (const p of this.plates) this.body.add(p.root); for (const k of ['plateF|plate', 'plateR|plate']) for (const o of this.parts[k] || []) o.visible = false;
-    for (const p of this.plates) p.mats.forEach((m, i) => { this.mats[`plate${p.where}${i}`] = m; }); if (this.kit.core) this.mats.core = this.kit.core;
+    for (const p of this.plates) p.mats.forEach((m, i) => { this.mats[`plate${p.where}${i}`] = m; }); if (this.kit.core) this.mats.core = this.kit.core; this.extras = new Extras(this, relievo(type).nose); this.body.add(this.extras.root); Object.assign(this.mats, this.extras.mats);
   }
   makeMats() {
     const rs = this.type === 'rs6';
@@ -154,7 +155,7 @@ if(inR(eu,uRG)) em=samp(tG,eu,uRG,FULL); if(inR(eu,uRM)) em=samp(tM,eu,uRM,FULL)
     const v = (k, on) => { for (const o of this.parts[k] || []) o.visible = on; }, pk = cfg.pack, own = cfg.kit && cfg.kit !== 'pack' ? cfg.kit : pk, wide = cfg.kit === 'large'; this.kit.wide.visible = wide; for (const w of this.wheels) w.hub.position.x = (w.a.x + (wide ? TRACK : 0)) * (w.left ? 1 : -1);
     if (this.type === 'rs6') { const kits = { abt: own === 'abt' || wide, mtm: own === 'mtm', gt: own === 'gt' }; for (const k in kits) { v(`kit_${k}|carbon`, kits[k]); v(`kit_${k}|exhaust`, kits[k]); } v('exh_stock|exhaust', !(kits.abt || kits.mtm)); }
     else { const g = own === 'gintani' || wide, r = pk === 'roadster'; v('kit_gintani|carbon', g); v('kit_gintani|exhaust', g); v('exh_stock|exhaust', !g); v('kit_roadster|gloss', r); for (const c of ['paint', 'leather', 'gloss', 'metal']) v('roofpanel|' + c, !r); }
-    this.body.position.y = -(cfg.height || 0) / 100; const R = relievo(this.type); this.plates[0].set(cfg, this.type, R.nose); this.plates[1].set(cfg, this.type, R.tail);
+    this.body.position.y = -(cfg.height || 0) / 100; const R = relievo(this.type); this.plates[0].set(cfg, this.type, R.nose); this.plates[1].set(cfg, this.type, R.tail); this.extras.set(cfg);
     this.power = byId(PACKS[this.type], pk);
   }
   /** The shift paddles come welded into the steering meshes. Cut them out as parts of their own. On the RS6 they turn with the wheel, on the SVJ they are fixed to the column. */

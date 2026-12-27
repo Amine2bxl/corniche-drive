@@ -11,6 +11,7 @@ Le jeu tourne dans un navigateur ou dans son [application de bureau](APPLICATION
 ## Ordre d'une image
 
 1. Réflexions vivantes : une face de cube par image autour de la voiture, rétroviseur intérieur une image sur deux, rétroviseurs extérieurs quand ils sont visibles.
+   Chaque réflexion retient aussi la distance de ce qu'elle montre. La carrosserie et la route mouillée retrouvent ainsi le bon point du décor, au lieu de le supposer infiniment loin. Écart avec une vraie prise de vue faite depuis la tôle : 57 % de moins vers le sol, 30 % de moins au-dessus de l'horizon. C'est une approximation, pas du ray tracing : ce qui était caché depuis le point de prise de vue reste inconnu.
 2. Ombres du soleil sur deux cascades.
 3. Scène en HDR, avec profondeur. La route et les surfaces mouillées écrivent leur brillance dans le canal alpha.
 4. Occlusion ambiante et ombres de contact (marche dans la profondeur vers le soleil).
