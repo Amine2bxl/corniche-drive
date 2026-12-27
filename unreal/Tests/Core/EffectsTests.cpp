@@ -150,7 +150,7 @@ TEST("effects: a burnout smokes more and more, and as much at 30 as at 144 pictu
 			if (car.shownTime < 0.8) early = std::max(early, car.matter(PuffKind::Smoke));
 			sum += car.matter(PuffKind::Smoke) * car.picture;
 		});
-		const VisualWheel& rear = PoseHistory::capture(0.0, car.host.body, car.host.tele(), car.host.car.specification()).wheels[2];
+		const VisualWheel rear = PoseHistory::capture(0.0, car.host.body, car.host.tele(), car.host.car.specification()).wheels[2];
 		std::printf("    %3.0f pictures/s: tread at %.0f C, %.0f kW of slide, %.1f m2 of smoke at first, %.1f in the end, at most %.0f puffs\n", rate, rear.treadTemperature, 1e-3 * rear.slidePower, early, car.matter(PuffKind::Smoke), car.most);
 		EXPECT(early < 1.0 && car.matter(PuffKind::Smoke) > 10.0 && car.most < 0.8 * Puffs::kCapacity);
 		if (first == 0.0) first = sum;
