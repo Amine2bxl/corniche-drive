@@ -1,6 +1,7 @@
 // What the driver reads: speed, gear, engine speed, aids at work. A second page shows how the machine is doing.
 #pragma once
 
+#include "Corniche/Lamps.h"
 #include "Corniche/PoseHistory.h"
 #include "CoreMinimal.h"
 #include "CornicheMeters.h"
@@ -17,7 +18,7 @@ public:
 
 	void Construct(const FArguments& InArgs);
 	/** Once per picture, with the car as it is about to be shown. */
-	void Show(const UCornicheVehicleComponent& Vehicle, const FCornicheOrders& Orders);
+	void Show(const UCornicheVehicleComponent& Vehicle, const FCornicheOrders& Orders, const corniche::LampState& Lamps);
 	void ToggleData() { bData = !bData; }
 	/** A sentence in the middle of the screen for a few seconds. */
 	void Say(const FString& Words);
@@ -30,7 +31,7 @@ private:
 
 	double Speed = 0.0, Rpm = 0.0, RedLine = 8000.0, FullScale = 9000.0;
 	int32 Gear = 0;
-	bool bAbs = false, bTraction = false, bStability = false, bStabilityOff = false, bPilot = false;
+	bool bAbs = false, bTraction = false, bStability = false, bStabilityOff = false, bPilot = false, bLeft = false, bRight = false, bHigh = false, bDipped = false;
 	FString SpeedText, GearText, ModeText, Notice;
 	double NoticeUntil = 0.0;
 

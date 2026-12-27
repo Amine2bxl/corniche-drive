@@ -20,7 +20,7 @@ FVector2f OnArc(double Share, float Radius)
 	return FVector2f(static_cast<float>(-Radius * FMath::Sin(Angle)), static_cast<float>(Radius * FMath::Cos(Angle)));
 }
 
-const FLinearColor kWhite(0.95f, 0.96f, 1.0f, 1.0f), kDim(0.95f, 0.96f, 1.0f, 0.32f), kRed(1.0f, 0.08f, 0.05f, 1.0f), kAmber(1.0f, 0.55f, 0.05f, 1.0f), kGreen(0.25f, 0.9f, 0.45f, 1.0f);
+const FLinearColor kWhite(0.95f, 0.96f, 1.0f, 1.0f), kDim(0.95f, 0.96f, 1.0f, 0.32f), kRed(1.0f, 0.08f, 0.05f, 1.0f), kAmber(1.0f, 0.55f, 0.05f, 1.0f), kGreen(0.25f, 0.9f, 0.45f, 1.0f), kBlue(0.25f, 0.5f, 1.0f, 1.0f);
 } // namespace
 
 void SCornicheDash::Construct(const FArguments& InArgs)
@@ -36,7 +36,7 @@ void SCornicheDash::Say(const FString& Words)
 	NoticeUntil = FPlatformTime::Seconds() + 3.0;
 }
 
-void SCornicheDash::Show(const UCornicheVehicleComponent& Vehicle, const FCornicheOrders& Orders)
+void SCornicheDash::Show(const UCornicheVehicleComponent& Vehicle, const FCornicheOrders& Orders, const corniche::LampState& Lamps)
 {
 	const corniche::VisualState& Shown = Vehicle.Shown();
 	const corniche::Telemetry& Readout = Vehicle.Readout();
@@ -51,6 +51,10 @@ void SCornicheDash::Show(const UCornicheVehicleComponent& Vehicle, const FCornic
 	bStability = Readout.stabilityActive;
 	bStabilityOff = Orders.Stability == corniche::StabilityMode::Off;
 	bPilot = Orders.bAutopilot;
+	bLeft = Lamps.leftArrow;
+	bRight = Lamps.rightArrow;
+	bHigh = Lamps.high > 0.5;
+	bDipped = Lamps.dipped > 0.5;
 	// New texts only when the number changes: the drawing itself runs at every picture.
 	if (SpeedText.IsEmpty() || Before != FMath::RoundToInt32(Speed)) SpeedText = FString::FromInt(FMath::RoundToInt32(Speed));
 	if (GearText.IsEmpty() || GearBefore != Gear) GearText = Gear < 0 ? FString(TEXT("R")) : (Gear == 0 ? FString(TEXT("N")) : FString::FromInt(Gear));
@@ -125,6 +129,16 @@ int32 SCornicheDash::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, 
 	Text(TEXT("km/h"), Centre.X, Centre.Y + 24.0f * Unit, TEXT("Regular"), 13.0f, kDim, 0.5f);
 	Text(GearText, Centre.X, Centre.Y + 48.0f * Unit, TEXT("Bold"), 34.0f, kAmber, 0.5f);
 	Text(ModeText, Centre.X, Centre.Y + 118.0f * Unit, TEXT("Regular"), 13.0f, kWhite, 0.5f);
+
+	// Indicators as arrows on both sides of the speed, headlamps below the red line: green when dipped, blue when high.
+	const auto Arrow = [&](float Side) {
+		const FVector2f Tip(Centre.X + Side * 100.0f * Unit, Centre.Y - 24.0f * Unit);
+		const float Back = Side * 13.0f * Unit, Half = 11.0f * Unit;
+		Line({FVector2f(Tip.X - Back, Tip.Y - Half), Tip, FVector2f(Tip.X - Back, Tip.Y + Half)}, kGreen, 5.0f);
+	};
+	if (bLeft) Arrow(-1.0f);
+	if (bRight) Arrow(1.0f);
+	if (bDipped || bHigh) Text(bHigh ? TEXT("PLEINS PHARES") : TEXT("FEUX"), Centre.X, Centre.Y - 88.0f * Unit, TEXT("Bold"), 10.0f, bHigh ? kBlue : kGreen, 0.5f);
 
 	// Aids, lit only while they work.
 	const float Row = Centre.Y + 148.0f * Unit;

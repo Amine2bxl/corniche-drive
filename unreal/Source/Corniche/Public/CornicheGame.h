@@ -7,6 +7,7 @@
 
 class ACornicheCar;
 class ACornicheSky;
+class UCornicheCarAsset;
 
 UCLASS()
 class CORNICHE_API ACornicheGame : public AGameModeBase
@@ -28,5 +29,8 @@ public:
 	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 
 private:
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UCornicheCarAsset>> Garage;
+
 	ECornicheModel Model = ECornicheModel::SVJ;
 };

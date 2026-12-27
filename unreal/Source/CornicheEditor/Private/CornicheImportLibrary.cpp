@@ -14,6 +14,7 @@
 #include "EngineUtils.h"
 #include "FileHelpers.h"
 #include "Glb.h"
+#include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
 #include "MeshDescription.h"
 #include "Misc/FileHelper.h"
@@ -147,6 +148,7 @@ UStaticMesh* Prepare(const FString& PackageName, const Shape& Source, const TMap
 	Build.bUseMikkTSpace = false;
 	Build.bGenerateLightmapUVs = false;
 	Build.bUseFullPrecisionUVs = Options.bPreciseCoordinates;
+	Build.bUseHighPrecisionTangentBasis = Options.bFine;
 	Build.DistanceFieldResolutionScale = Options.DistanceFieldScale;
 
 	TArray<FStaticMaterial> Slots;
@@ -172,6 +174,9 @@ UStaticMesh* Prepare(const FString& PackageName, const Shape& Source, const TMap
 	Nanite.ShapePreservation = Options.bPreserveArea ? ENaniteShapePreservation::PreserveArea : ENaniteShapePreservation::None;
 	Nanite.FallbackTarget = ENaniteFallbackTarget::PercentTriangles;
 	Nanite.FallbackPercentTriangles = Options.FallbackShare;
+	// Steps of 1/256 cm and 15 bits; the engine chooses otherwise.
+	Nanite.PositionPrecision = Options.bFine ? 8 : MIN_int32;
+	Nanite.NormalPrecision = Options.bFine ? 15 : -1;
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->bGenerateMeshDistanceField = Options.DistanceFieldScale > 0.0f && !bTouched;
 	Mesh->bSupportRayTracing = !bTouched;
@@ -392,6 +397,11 @@ UPhysicalMaterial* UCornicheImportLibrary::MakeSurface(const FString& Package, i
 	Surface->Restitution = Rebound;
 	Surface->MarkPackageDirty();
 	return UEditorLoadingAndSavingUtils::SavePackages({Surface->GetPackage()}, false) ? Surface : nullptr;
+}
+
+bool UCornicheImportLibrary::ConnectCoat(UMaterialExpression* Node, const FString& Strength, const FString& Roughness)
+{
+	return Node && UMaterialEditingLibrary::ConnectMaterialProperty(Node, Strength, MP_CustomData0) && UMaterialEditingLibrary::ConnectMaterialProperty(Node, Roughness, MP_CustomData1);
 }
 
 bool UCornicheImportLibrary::ImportRoute(const FString& File, const FString& Package)

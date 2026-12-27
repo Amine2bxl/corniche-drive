@@ -1,6 +1,7 @@
 #include "CornicheGame.h"
 
 #include "CornicheCar.h"
+#include "CornicheCarAsset.h"
 #include "CornicheChassisComponent.h"
 #include "CornicheGraphics.h"
 #include "CornicheRun.h"
@@ -33,6 +34,11 @@ void ACornicheGame::StartPlay()
 {
 	FString Wanted;
 	if (FParse::Value(FCommandLine::Get(), TEXT("CornicheCar="), Wanted)) Model = Wanted.Equals(TEXT("rs6"), ESearchCase::IgnoreCase) ? ECornicheModel::RS6 : ECornicheModel::SVJ;
+	// Both cars stay in memory: changing from one to the other must not stop the picture.
+	for (const ECornicheModel One : {ECornicheModel::RS6, ECornicheModel::SVJ})
+	{
+		if (UCornicheCarAsset* Car = UCornicheCarAsset::Find(One)) Garage.Add(Car);
+	}
 	// A map without any sun gets ours; one that brings its own light, such as the templates of the engine, keeps it.
 	if (!Sky(GetWorld()) && !TActorIterator<ADirectionalLight>(GetWorld())) GetWorld()->SpawnActor<ACornicheSky>();
 	Super::StartPlay();
@@ -80,7 +86,7 @@ void ACornicheGame::Tick(float DeltaSeconds)
 	// The same weather for the light, the materials and the tyres.
 	if (const ACornicheSky* Over = Sky(GetWorld()))
 	{
-		for (TActorIterator<ACornicheCar> It(GetWorld()); It; ++It) It->SetWeather(Over->Weather().film, Over->Air());
+		for (TActorIterator<ACornicheCar> It(GetWorld()); It; ++It) It->SetWeather(Over->Weather().film, Over->Air(), Over->Night(), Over->Weather().rain);
 	}
 }
 
@@ -126,6 +132,16 @@ const FAutoConsoleCommandWithWorldAndArgs GProfile(TEXT("Corniche.Profile"), TEX
 
 const FAutoConsoleCommandWithWorldAndArgs GAutopilot(TEXT("Corniche.Autopilot"), TEXT("1 or 0"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const FArguments& Args, UWorld* World) {
 	if (ACornicheCar* Car = ACornicheGame::PlayerCar(World)) Car->SetAutopilot(Number(Args, 0, 1.0) != 0.0);
+}));
+
+const FAutoConsoleCommandWithWorldAndArgs GLamps(TEXT("Corniche.Lamps"), TEXT("high, left, right or hazard: what the keys J, 1, 3 and 2 do"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const FArguments& Args, UWorld* World) {
+	ACornicheCar* Car = ACornicheGame::PlayerCar(World);
+	if (!Car || Args.IsEmpty()) return;
+	const FString Which = Args[0].ToLower();
+	if (Which == TEXT("high")) Car->GetLamps().toggleHighBeam();
+	else if (Which == TEXT("hazard")) Car->GetLamps().toggleHazard();
+	else if (Which == TEXT("left")) Car->GetLamps().indicate(1);
+	else if (Which == TEXT("right")) Car->GetLamps().indicate(-1);
 }));
 
 const FAutoConsoleCommandWithWorldAndArgs GGo(TEXT("Corniche.Go"), TEXT("Metres along the road, then km/h"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const FArguments& Args, UWorld* World) {

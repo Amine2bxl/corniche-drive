@@ -5,6 +5,7 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "CornicheImportLibrary.generated.h"
 
+class UMaterialExpression;
 class UMaterialInterface;
 class UPhysicalMaterial;
 class UStaticMesh;
@@ -33,6 +34,10 @@ struct FCornicheMeshOptions
 	/** For surfaces whose texture coordinates are metres along a road. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Import)
 	bool bPreciseCoordinates = false;
+
+	/** For lacquer and other mirrors: places and normals precise enough for a reflection to glide over them without steps. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Import)
+	bool bFine = false;
 };
 
 /** A mesh that has been made, and where its origin stands in the world. */
@@ -101,6 +106,10 @@ public:
 	/** Physical material of a kind of ground, numbered as in Surface.h. The tyres have their own model: friction and rebound are for the body of the car. */
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
 	static UPhysicalMaterial* MakeSurface(const FString& Package, int32 Kind, float Friction, float Rebound);
+
+	/** Connects two outputs of a node to the strength and the roughness of the clear coat of its material: the engine does not show these two pins to scripts. */
+	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
+	static bool ConnectCoat(UMaterialExpression* Node, const FString& Strength, const FString& Roughness);
 
 	/** The centre line of the road, from Data/route.bin. */
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
