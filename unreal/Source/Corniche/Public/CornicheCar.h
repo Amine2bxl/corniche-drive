@@ -46,6 +46,10 @@ public:
 	void SetWeather(double Water, const corniche::Environment& Air, double Night, double Rain);
 	/** Lamps that the driver asks for, as with the keys. */
 	corniche::Lamps& GetLamps() { return Lighting; }
+	/** Strength of the last crack in the exhaust since this was asked before, 0 when there was none. */
+	double TakeCrack();
+	/** Ends of the exhaust pipes, centimetres in the axes of the car. */
+	const TArray<FVector>& Exhausts() const;
 
 	/** Drives the car by numbers instead of the player's hands, for the measured runs. Null gives the wheel back. */
 	void SetScript(TFunction<void(FCornicheOrders&)> InScript) { Script = MoveTemp(InScript); }
@@ -102,6 +106,8 @@ private:
 	TFunction<void(FCornicheOrders&)> Script;
 	TSharedPtr<SCornicheDash> Dash;
 	double Aspect = 16.0 / 9.0;
+	/** Cracks that each voice had played when they were last asked for. */
+	TArray<uint32> CracksHeard;
 	/** Sample of the road nearest to the car at the last picture, -1 to look for it everywhere. */
 	int32 RoadSample = -1;
 };

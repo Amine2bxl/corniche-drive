@@ -2,12 +2,15 @@
 
 Each view is a name, then what differs from VIEW. `at` is a distance along the road in metres; the camera stands `side` metres to the right of the centre line and looks along the road.
 With a car, it stands there instead, and the camera goes around it (orbit = degrees from its nose, degrees above the ground, metres; aim = height of what it looks at) or sits in it (orbit=seat, then yaw and pitch).
+What it leaves behind comes from the simulation: effects=burnout, slide, wet, dust or sparks, with --effects the path of the program effects_scene that Tests/Core builds.
 """
 import argparse
 import concurrent.futures
 import json
 import pathlib
+import subprocess
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -28,10 +31,12 @@ POINT = np.dtype([("p", "<f4", 3), ("n", "<f4", 3), ("u", "<f4", 4), ("c", "<u4"
 
 VIEW = {"at": 2000.0, "side": 1.2, "up": 1.25, "back": 0.0, "yaw": 0.0, "pitch": -2.0, "fov": 70.0, "sun": (40.0, 230.0), "haze": 1.0,
         "rain": 0.0, "wet": 0.0, "puddles": 0.0, "wind": 4.0, "time": 3.0, "exposure": 0.0, "radius": 900.0,
-        "car": "", "orbit": (35.0, 8.0, 6.5), "aim": (0.0, 0.62, 0.0), "steer": 0.0, "speed": 0.0, "rpm": 900.0, "gear": 0.0, "pedals": (0.0, 0.0), "lamps": (0.0, 0.0), "heat": 20.0, "hit": 0.0}
+        "car": "", "orbit": (35.0, 8.0, 6.5), "aim": (0.0, 0.62, 0.0), "steer": 0.0, "speed": 0.0, "rpm": 900.0, "gear": 0.0, "pedals": (0.0, 0.0), "lamps": (0.0, 0.0), "heat": 20.0, "hit": 0.0, "effects": ""}
 MAPS = 512
 SEEN = {"woods": 2500.0, "scrub": 160.0, "grass": 75.0, "meadow": 40.0, "boats": 5000.0, "quay": 700.0}   # metres up to which plants are shown
-KINDS = {"coat": 1, "glass": 2, "leaf": 3}                                    # as in tracer.slang
+KINDS = {"coat": 1, "glass": 2, "leaf": 3, "puff": 4, "rain": 4, "glow": 5, "stain": 6}                      # as in tracer.slang
+HANGS = 0xFFFFFFFF
+WORDS = ("car", "effects")
 DENTS = [((1.95, 0.55, -0.70), (-0.9, -0.1, 0.42), 0.16, 0.55), ((0.35, 0.55, -0.98), (0.0, -0.1, 1.0), 0.09, 0.45)]        # place, way, depth, radius: a front corner and a door
 
 
@@ -42,6 +47,7 @@ def options():
     for name, value in (("width", 960), ("height", 0), ("samples", 12), ("bounces", 3)):
         ask.add_argument(f"--{name}", type=int, default=value)
     ask.add_argument("--raw", action="store_true", help="keep the noise")
+    ask.add_argument("--effects", type=pathlib.Path, help="the program effects_scene of Tests/Core")
     out = ask.parse_args()
     out.height = out.height or out.width * 9 // 16
     return out
@@ -54,7 +60,7 @@ def view_of(words):
     for key, value in (change.split("=") for change in changes):
         if key not in VIEW:
             raise SystemExit(f"{name}: no setting is called {key}")
-        out[key] = value if key == "car" or value == "seat" else tuple(float(v) for v in value.split(",")) if isinstance(VIEW[key], tuple) else float(value)
+        out[key] = value if key in WORDS or value == "seat" else tuple(float(v) for v in value.split(",")) if isinstance(VIEW[key], tuple) else float(value)
     return name, out
 
 
@@ -123,6 +129,26 @@ class Scene:
                 matrix = np.concatenate([turn @ own, (where + turn @ place - self.centre)[:, None]], 1)
                 signals = body if role in ("shell", "glass") else panel if role in ("cabin", "steering") else (view["heat"],) + (0.0,) * 7
                 self.place(number, [matrix], [(1.0, 1.0, 1.0, 0.5)], signals=signals, group=2 if role == "glass" else 1)
+
+    def sprites(self, rows, turn, where, ground):
+        """What the simulation has left in the air and on the road: rows of 18 numbers in the axes of the car. It has driven on a plane; `ground` says how high the road really is."""
+        world = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1) @ turn.T
+        centre, along, across = world(rows[:, 1:4]) + where, world(rows[:, 4:7]), world(rows[:, 7:10])
+        level = lambda p: ground(p) - (where[1] - ((p[:, 0] - where[0]) * turn[0, 1] + (p[:, 2] - where[2]) * turn[2, 1]) / turn[1, 1])
+        for ends in (along, across):
+            ends[:, 1] += np.where(rows[:, 0] == 1, 0.5 * (level(centre + ends) - level(centre - ends)), 0.0)
+        centre[:, 1] += level(centre)
+        centre -= self.centre
+        up = np.cross(across, along)
+        up /= np.maximum(np.linalg.norm(up, axis=1, keepdims=True), 1e-9)
+        for shape, name in enumerate(("Puff", "Mark", "Glow")):
+            mine = np.flatnonzero(rows[:, 0] == shape)
+            if len(mine):
+                number = self.mesh(glb.read(WORLD / f"effects/SM_{name}.glb")[0])
+                lift = 0.02 * up[mine] if name == "Mark" else 0.0                          # the road is not quite as smooth as `ground` says
+                for matrix, row in zip(np.stack([along[mine], up[mine], across[mine], centre[mine] + lift], 2), rows[mine]):
+                    self.place(number, [matrix], [row[10:14]], HANGS, (*row[14:18], 0.0, 0.0, 0.0, 0.0), group=4)
+        return [(*place, row[10], 1.0, 0.62, 0.28, 0.0, True) for row, place in zip(rows, centre) if row[0] == 3]                    # their light on what stands around
 
     def piece(self, name):
         self.pieces = getattr(self, "pieces", {})
@@ -235,6 +261,13 @@ def materials():
     return source, list(pictures)
 
 
+def mover(name):
+    """The code that moves the points of a material, as a function."""
+    code, inputs = shaders.offset(name)
+    pins = shaders.pins(inputs)
+    return f"float3 Moved({', '.join(f'{shaders.WIDTH[n]} {pin}' for pin, n in pins)})\n{{\n{code}}}\nfloat3 Move(In I) {{ return Moved({', '.join(f'I.{pin}' for pin, _ in pins)}); }}\n"
+
+
 def load(name):
     """A picture and its smaller versions."""
     path = next(p for folder in ("world/photo", "textures", "world/sea", "world/far") for ending in ("jpg", "png") if (p := frame.IMPORT / f"{folder}/{name}.{ending}").exists())
@@ -325,8 +358,8 @@ class Studio:
         self.ask, self.road = ask, layout.get()
         self.device = spy.Device(type=spy.DeviceType.vulkan, enable_debug_layers=False)
         source, self.names = materials()
-        module = self.device.load_module_from_source("tracer", source + (HERE / "tracer.slang").read_text(encoding="utf-8"))
-        self.kernel = self.device.create_compute_kernel(self.device.link_program([module], [module.entry_point("Trace")]))
+        module = self.device.load_module_from_source("tracer", source + mover("M_Rain") + (HERE / "tracer.slang").read_text(encoding="utf-8"))
+        self.kernel, self.shift = (self.device.create_compute_kernel(self.device.link_program([module], [module.entry_point(name)])) for name in ("Trace", "Shift"))
         self.maps, self.place, self.scene = [], None, None
         self.taps, self.edge = self.device.create_sampler(max_anisotropy=8), self.device.create_sampler(address_v=spy.TextureAddressingMode.clamp_to_edge)
 
@@ -338,8 +371,8 @@ class Studio:
     def stand(self, view):
         """Loads what surrounds a view, unless the last one stood at the same place."""
         eye, _, _, _ = self.camera(view)
-        own = ("car", "steer", "speed", "rpm", "gear", "pedals", "lamps", "heat", "hit")
-        place = (*np.round(eye / 40.0), view["radius"], *((view["at"], view["side"], *(view[key] for key in own)) if view["car"] else ()))
+        own = ("car", "steer", "speed", "rpm", "gear", "pedals", "lamps", "heat", "hit", "effects")
+        place = (*np.round(eye / 40.0), view["radius"], *((view["at"], view["side"], *(view[key] for key in own)) if view["car"] else ()), *((view["rain"], *eye) if view["rain"] else ()), *(eye if view["effects"] else ()))
         if place == self.place:
             return
         start = time.time()
@@ -348,6 +381,10 @@ class Studio:
         if view["car"]:
             facts, turn, where = self.car(view)
             scene.car(facts, turn, where, view, view["sun"][0] < 0)
+            if view["effects"]:
+                self.lamps += scene.sprites(self.effects(view["effects"], turn.T @ (eye - where)), turn, where, lambda points: self.ground(view, points))
+        if view["rain"]:
+            self.rain(scene, view, eye)
         arrays = {"points": np.concatenate(scene.points), "indices": np.concatenate(scene.indices), "faces": np.concatenate(scene.faces),
                   "records": np.array(scene.records, np.dtype([(name, kind) for name, kind in zip("ipfhrgbcstuvwxyz", ["<u4"] * 4 + ["<f4"] * 12)])),
                   "lamps": np.array([lamp[:8] for lamp in sorted(self.lamps, key=lambda lamp: not lamp[8])] or [(0,) * 8], "<f4")}
@@ -358,6 +395,50 @@ class Studio:
             wanted = self.names[len(self.maps):]
             self.maps += [upload(self.device, name, levels) for name, levels in zip(wanted, pool.map(load, wanted))]
         print(f"{len(scene.meshes)} meshes, {sum(m[3] for m in scene.meshes) / 1e6:.2f} million triangles, {len(scene.placed)} placed, {len(self.maps)} textures, {len(self.lamps)} lamps: {time.time() - start:.1f} s", flush=True)
+
+    def effects(self, name, eye):
+        """A few seconds of the simulation, seen from a place in the axes of the car."""
+        if not self.ask.effects:
+            raise SystemExit("effects: --effects must name the program effects_scene of Tests/Core")
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "scene.bin"
+            print(subprocess.run([self.ask.effects.resolve(), path, name, f"{eye[0]:.4f}", f"{-eye[2]:.4f}", f"{eye[1]:.4f}"], check=True, capture_output=True, text=True).stdout.strip(), flush=True)
+            return np.fromfile(path, "<f4").reshape(-1, 18).astype(float)
+
+    def ground(self, view, points):
+        """Height of the road under some places not far from the one of the view."""
+        road, middle = self.road, int(round(view["at"] / self.road.step))
+        near = (middle + np.arange(-240, 241)) % road.count
+        far = np.hypot(points[:, 0, None] - road.x[near], points[:, 2, None] - road.z[near])
+        station = near[far.argmin(1)]
+        return road.surface(station, (points[:, 0] - road.x[station]) * road.rx[station] + (points[:, 2] - road.z[station]) * road.rz[station])
+
+    def rain(self, scene, view, eye):
+        """Drops around the eye, moved by the shader that the game uses: Signals to Signals4 of Rain.hlsl."""
+        mesh = glb.read(WORLD / "effects/SM_Rain.glb")[0]
+        points = np.zeros(len(mesh.positions), POINT)
+        points["p"], points["n"], points["u"] = mesh.positions, mesh.normals, np.concatenate(mesh.uvs, 1)
+        ahead = np.zeros(3)
+        car = (0.0, 0.0, -1000.0, 0.0)
+        if view["car"]:
+            _, turn, where = self.car(view)
+            ahead = turn[:, 0] * view["speed"] / 3.6
+            middle = where + 0.70 * turn[:, 1] - eye
+            car = (middle[0], middle[2], middle[1], np.arctan2(turn[2, 0], turn[0, 0]))
+        way = np.array([0.7 * view["wind"], -0.7 * view["wind"], -8.2]) - ahead[[0, 2, 1]]
+        signals = [(*np.modf(way * view["time"] / 15.0)[0], min(1.0, 0.25 + view["rain"])), (*way, 1.0 / 60.0), car, (0.0, 0.0, 0.0, 1.0)]
+        usage = spy.BufferUsage.shader_resource | spy.BufferUsage.unordered_access
+        still = self.device.create_buffer(struct_size=POINT.itemsize, usage=usage, data=points.view(np.uint8).reshape(-1))
+        shifts = self.device.create_buffer(struct_size=12, element_count=len(points), usage=usage | spy.BufferUsage.copy_source)
+        self.shift.dispatch(thread_count=[len(points), 1, 1], vars={"points": still, "shifts": shifts, "mover": {"count": len(points), "signals": [spy.float4(*(float(v) for v in row)) for row in signals]}})
+        self.device.wait_for_idle()
+        mesh.positions = mesh.positions + shifts.to_numpy().view("<f4").reshape(-1, 3)
+        size = np.linalg.norm(mesh.positions[0::4] - mesh.positions[2::4], axis=1)
+        faces = mesh.parts["Rain"].reshape(-1, 2, 3)
+        mesh.parts = {"Rain": faces[size > 1e-6].reshape(-1, 3)}
+        matrix = np.eye(3, 4)
+        matrix[:, 3] = eye - scene.centre
+        scene.place(scene.mesh(mesh), [matrix], [(1.0, 1.0, 1.0, 0.5)], HANGS, group=4)
 
     def car(self, view):
         """A car on the road: what is known about it, its axes in the world (forwards, up, right), its origin."""

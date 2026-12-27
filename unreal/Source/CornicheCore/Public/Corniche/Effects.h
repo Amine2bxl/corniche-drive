@@ -7,12 +7,12 @@
 
 namespace corniche
 {
-/** A rectangle in the world, as the host draws it. */
+/** A rectangle in the world, as the host draws it. Its front looks against along x across: at the eye for what hangs in the air, up for a mark on the road. */
 struct Sprite
 {
-	Vec3 centre{}, along{}, across{};        // metres; the two last ones go from the centre to the middle of an edge and are square to each other
-	std::array<float, 4> colour{};           // puffs: colour of the matter and optical depth; glow: light, in thousands of cd/m²; marks: darkness at both ends, then zero
-	std::array<float, 4> more{};             // chance from 0 to 1, age from 0 to 1, shape, distance along the mark in metres
+	Vec3 centre{}, along{}, across{};        // metres; the last two go from the centre to the middle of an edge and are square to each other
+	std::array<float, 4> colour{};           // puffs: colour of the matter and optical depth; glow: light, in thousands of cd/m²; marks: darkness at both ends, then 1 on soft ground
+	std::array<float, 4> more{};             // chance from 0 to 1, then: puffs: age from 0 to 1, kind, metres across; glow: age, 1 for a flame; marks: nothing, length, metres since the mark began
 };
 
 enum class PuffKind : unsigned char { Smoke, Spray, Dust, Count };
@@ -67,8 +67,8 @@ public:
 	void clear();
 	/** The next pieces start afresh: the car has been put somewhere else. */
 	void lift() { for (Pen& pen : pens) pen.down = false; }
-	/** `darkness` from 0 to 1 under the tyre now; `width` in metres across the way it goes. */
-	void trace(int wheel, const Vec3& contact, const Vec3& normal, Real width, Real darkness);
+	/** `darkness` from 0 to 1 under the tyre now; `width` in metres across the way it goes; `soft`: earth or gravel instead of a road. */
+	void trace(int wheel, const Vec3& contact, const Vec3& normal, Real width, Real darkness, bool soft);
 
 	std::size_t size() const { return used; }
 	const Sprite& piece(std::size_t i) const { return pieces[i]; }
@@ -78,7 +78,7 @@ public:
 private:
 	struct Pen
 	{
-		bool down = false;
+		bool down = false, soft = false;
 		std::size_t slot = 0;
 		Vec3 from{}, way{};
 		Real darkness = 0.0, run = 0.0;
@@ -114,6 +114,8 @@ public:
 	void update(Real dt);
 	/** `shutter`: seconds that a picture of the camera lasts; a spark is as long as the way it covers meanwhile. */
 	std::size_t draw(const Vec3& eye, const Vec3& eyeVelocity, Real shutter, Sprite* out, std::size_t most) const;
+	/** All of it as one lamp for what stands around: candelas, and the point that they come from. */
+	Real lamp(Vec3& place) const;
 	std::size_t size() const { return count; }
 	const Spark& spark(std::size_t i) const { return sparks[i]; }
 
@@ -129,6 +131,8 @@ public:
 	void clear();
 	/** After the car has been put somewhere else. What hangs in the air stays there. */
 	void jump();
+	/** Share of the puffs that are born, 0.2 to 1. Each of them then holds more, so that the cloud stays the same. */
+	void setDetail(Real share) { detail = clampReal(share, 0.2, 1.0); }
 	/** Once per picture, with the car as the picture shows it. */
 	void update(const VehicleSpec& spec, const VisualState& shown, const Vec3& wind, Real dt);
 	/** Metal that rubs against something hard. `sliding`: speed of the car along the surface, m/s; `impulse` in N s; `normal` points away from the obstacle. */
@@ -161,6 +165,7 @@ private:
 	TyreMarks marks;
 	Glow glow;
 	std::array<Source, kWheels> sources;
+	Real detail = 1.0;
 	unsigned dice = 0x9E3779B9u;
 };
 } // namespace corniche

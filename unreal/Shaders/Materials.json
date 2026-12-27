@@ -1,12 +1,13 @@
 {
  "about": "All materials of the generated world. Content/Python/corniche/materials.py builds them in Unreal; Pipeline/corniche_preview traces rays through the same code without the engine.",
  "inputs": {
-  "UV0": 2, "UV0X": 2, "UV0Y": 2, "UV1": 2, "Paint": 4, "Tint": 4, "Position": 3, "PositionX": 3, "PositionY": 3, "VertexNormal": 3, "ToEye": 3, "Depth": 1, "Time": 1, "Weather": 4,
-  "Local": 3, "AxisX": 3, "AxisY": 3, "AxisZ": 3, "Facing": 1, "Signals": 4, "Signals2": 4, "Places": 4, "Pushes": 4, "Wind": 4
+  "UV0": 2, "UV0X": 2, "UV0Y": 2, "UV1": 2, "Paint": 4, "Tint": 4, "Tint2": 4, "Position": 3, "PositionX": 3, "PositionY": 3, "VertexNormal": 3, "ToEye": 3, "Depth": 1, "Behind": 1, "Time": 1, "Weather": 4,
+  "Local": 3, "AxisX": 3, "AxisY": 3, "AxisZ": 3, "Facing": 1, "Signals": 4, "Signals2": 4, "Signals3": 4, "Signals4": 4, "Places": 4, "Pushes": 4, "Wind": 4
  },
  "arrays": {"Places": 12, "Pushes": 12},
- "offsets": {"Dents.hlsl": ["Local", "AxisX", "AxisY", "AxisZ", "Signals2", "Places", "Pushes"], "Wind.hlsl": ["UV1", "Tint", "Position", "Time", "Wind"], "Afloat.hlsl": ["UV0", "Tint", "Position", "Time", "Wind"]},
- "farthest": {"Dents.hlsl": 45.0, "Wind.hlsl": 60.0, "Afloat.hlsl": 60.0},
+ "offsets": {"Dents.hlsl": ["Local", "AxisX", "AxisY", "AxisZ", "Signals2", "Places", "Pushes"], "Wind.hlsl": ["UV1", "Tint", "Position", "Time", "Wind"], "Afloat.hlsl": ["UV0", "Tint", "Position", "Time", "Wind"],
+             "Rain.hlsl": ["UV0", "UV1", "Local", "Signals", "Signals2", "Signals3", "Signals4"]},
+ "farthest": {"Dents.hlsl": 45.0, "Wind.hlsl": 60.0, "Afloat.hlsl": 60.0, "Rain.hlsl": 0.0},
  "surfaces": {"Asphalt": 0, "WornAsphalt": 1, "Concrete": 2, "RoadPaint": 3, "Paving": 4, "Kerb": 5, "Metal": 6, "Gravel": 7, "Grass": 8},
  "outputs": {"Normal": 3, "Roughness": 1, "Metallic": 1, "Specular": 1, "Occlusion": 1, "Emissive": 3, "Coat": 1, "CoatRough": 1, "Under": 3, "Transmit": 3, "Opacity": 1, "Through": 3},
  "masters": {
@@ -156,6 +157,30 @@
    "inputs": ["Paint", "PositionX", "PositionY", "VertexNormal", "Time", "Weather", "Local", "AxisX", "AxisY", "AxisZ", "Facing"],
    "outputs": ["Normal", "Roughness", "Metallic", "Specular", "Transmit", "Opacity"],
    "textures": {"Noise": "T_Noise"}
+  },
+  "M_Puff": {
+   "code": "Puff.hlsl", "two_sided": true, "kind": "puff",
+   "inputs": ["UV0", "UV0X", "UV0Y", "Tint", "Tint2", "Behind"],
+   "outputs": ["Normal", "Opacity"],
+   "textures": {"Noise": "T_Noise"}
+  },
+  "M_Mark": {
+   "code": "Mark.hlsl", "two_sided": true, "kind": "stain",
+   "inputs": ["UV0", "Tint", "Tint2", "Position", "PositionX", "PositionY", "VertexNormal", "ToEye", "Behind", "Weather"],
+   "outputs": [],
+   "textures": {"Noise": "T_Noise"}
+  },
+  "M_Glow": {
+   "code": "Glow.hlsl", "two_sided": true, "kind": "glow",
+   "inputs": ["UV0", "UV0X", "UV0Y", "Tint", "Tint2"],
+   "outputs": [],
+   "textures": {"Noise": "T_Noise"}
+  },
+  "M_Rain": {
+   "code": "Drop.hlsl", "offset": "Rain.hlsl", "two_sided": true, "kind": "rain",
+   "inputs": ["UV0", "UV1", "Depth"],
+   "outputs": ["Opacity"],
+   "textures": {}
   }
  },
  "instances": {
@@ -196,6 +221,7 @@
   "Module": "M_Piece", "Glass": "M_Glass", "Light": "M_Light", "Boat": "M_Boat", "BoatLight": "M_BoatLight", "Terrain": "M_Ground", "Leaf": "M_Leaf", "Bark": "M_Bark", "Sea": "M_Sea", "FarNear": "M_Far", "FarWide": "MI_FarWide",
   "RS6_Paint": "MI_RS6_Paint", "SVJ_Paint": "MI_SVJ_Paint", "Car_Lacquer": "MI_Car_Lacquer", "RS6_Carbon": "MI_RS6_Carbon", "SVJ_Carbon": "MI_SVJ_Carbon", "Car_Part": "M_CarPart",
   "Car_Leather": "MI_Car_Leather", "RS6_Seat": "MI_RS6_Seat", "SVJ_Seat": "MI_SVJ_Seat", "Car_Fabric": "MI_Car_Fabric", "Car_Plastic": "MI_Car_Plastic", "Car_Rubber": "MI_Car_Rubber",
-  "SVJ_Interior": "MI_SVJ_Interior", "SVJ_Engine": "MI_SVJ_Engine", "RS6_Screen": "MI_RS6_Screen", "SVJ_Screen": "MI_SVJ_Screen", "Car_Glass": "M_CarGlass"
+  "SVJ_Interior": "MI_SVJ_Interior", "SVJ_Engine": "MI_SVJ_Engine", "RS6_Screen": "MI_RS6_Screen", "SVJ_Screen": "MI_SVJ_Screen", "Car_Glass": "M_CarGlass",
+  "Puff": "M_Puff", "Mark": "M_Mark", "Glow": "M_Glow", "Rain": "M_Rain"
  }
 }

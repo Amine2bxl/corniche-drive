@@ -114,8 +114,9 @@ TEST("effects: locked wheels draw two black lines as long as the slide, at any f
 		EXPECT_NEAR(black, to - from, 2.2);
 		EXPECT(car.blackened(0.35, 0, 1) == 0.0);
 		EXPECT(car.matter(PuffKind::Smoke) > 0.5);
-		// No hole and no overlap between two pieces of the same line.
+		// No hole and no overlap between two pieces of the same line, and all of them look up.
 		const TyreMarks& marks = car.effects->road();
+		for (std::size_t i = 0; i < marks.size(); ++i) EXPECT(cross(marks.piece(i).along, marks.piece(i).across).z <= 0.0);
 		for (std::size_t i = 0; i + 1 < marks.size(); ++i)
 		{
 			const Sprite& a = marks.piece(i);
@@ -242,7 +243,7 @@ TEST("effects: rectangles face the eye, the farthest come first, a full sky make
 		{
 			const Vec3 sight = normalized(sprites[i].centre - from);
 			if (i > 0 && length(sprites[i].centre - from) > length(sprites[i - 1].centre - from) + 1e-9) ++shuffled;
-			if (std::abs(dot(sight, sprites[i].along)) > 1e-6 || std::abs(dot(sight, sprites[i].across)) > 1e-6 || std::abs(dot(sprites[i].along, sprites[i].across)) > 1e-6) ++slanted;
+			if (dot(sight, cross(sprites[i].along, sprites[i].across)) <= 0.0 || std::abs(dot(sight, sprites[i].along)) > 1e-6 || std::abs(dot(sight, sprites[i].across)) > 1e-6 || std::abs(dot(sprites[i].along, sprites[i].across)) > 1e-6) ++slanted;
 		}
 	});
 	EXPECT(seen > 50 && shuffled == 0 && slanted == 0);
@@ -289,7 +290,29 @@ TEST("effects: sparks fly along the wall, bounce, never fall through the road an
 	EXPECT(effects->fire().size() >= 4);
 	std::vector<Sprite> sprites(Glow::kCapacity);
 	const std::size_t drawn = effects->fire().draw({-9, 1, 1.5}, {40, 0, 0}, 1.0 / 60.0, sprites.data(), sprites.size());
-	EXPECT(drawn == effects->fire().size() && sprites[0].more[2] == 1.0f && sprites[0].colour[0] > 5.0f);
+	EXPECT(drawn == effects->fire().size() && sprites[0].more[2] == 1.0f && sprites[0].colour[0] > 1.0f);
+	// The road behind the car is lit for a moment.
+	Vec3 place{};
+	EXPECT(effects->fire().lamp(place) > 50.0 && place.x < -2.3 && place.x > -2.9);
+	effects->update(makeSVJ(), still, {}, 0.12);
+	EXPECT(effects->fire().size() == 0 && effects->fire().lamp(place) == 0.0);
+}
+
+TEST("effects: half the puffs make the same cloud")
+{
+	Real matter[2] = {}, puffs[2] = {};
+	for (int i = 0; i < 2; ++i)
+	{
+		Watched car(makeSVJ(), 60.0);
+		car.effects->setDetail(i == 0 ? 1.0 : 0.5);
+		car.host.ground = surface(SurfaceKind::Asphalt, 1.0);
+		roll(car, 33.0);
+		car.host.controls.throttle = 0.3;
+		car.run(2.0, [&](const VisualState&) { matter[i] += car.matter(PuffKind::Spray) * car.picture; });
+		puffs[i] = static_cast<Real>(car.effects->air().size());
+	}
+	EXPECT_NEAR(puffs[1] / puffs[0], 0.5, 0.08);
+	EXPECT_NEAR(matter[1] / matter[0], 1.0, 0.12);
 }
 
 TEST("effects: a car put elsewhere draws no line between the two places")

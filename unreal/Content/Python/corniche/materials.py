@@ -17,10 +17,23 @@ KINDS = {
     "coat": {"used_with_nanite": True, "shading_model": unreal.MaterialShadingModel.MSM_CLEAR_COAT},
     # Both sides of a pane reflect, what lies behind takes its colour. Nanite only knows opaque surfaces.
     "glass": {"used_with_nanite": False, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "shading_model": unreal.MaterialShadingModel.MSM_THIN_TRANSLUCENT,
-              "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, "allow_front_layer_translucency": True},
+              "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, "allow_front_layer_translucency": True, "translucency_pass": unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF},
     # The sun shines through a leaf.
     "leaf": {"used_with_nanite": True, "shading_model": unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE},
+    # What hangs in the air takes its light, with the shadows in it, from the volume that the engine fills around the eye: hardly dearer than no light at all.
+    # Only smoke is drawn in the later pass: a profile can draw that one at half the resolution, and everything with an edge keeps its own.
+    "puff": {"used_with_nanite": False, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "shading_model": unreal.MaterialShadingModel.MSM_DEFAULT_LIT,
+             "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_DIRECTIONAL, "translucency_pass": unreal.MaterialTranslucencyPass.MTP_AFTER_DOF},
+    "rain": {"used_with_nanite": False, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "shading_model": unreal.MaterialShadingModel.MSM_DEFAULT_LIT,
+             "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL, "enable_responsive_aa": True, "translucency_pass": unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF},
+    # Light added to the picture.
+    "glow": {"used_with_nanite": False, "blend_mode": unreal.BlendMode.BLEND_ADDITIVE, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "enable_responsive_aa": True,
+             "translucency_pass": unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF},
+    # Light taken from what lies below. The shader itself finds out whether the road is there, a finger's breadth above or below: the depth test would make the mark flicker.
+    "stain": {"used_with_nanite": False, "blend_mode": unreal.BlendMode.BLEND_MODULATE, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "disable_depth_test": True,
+              "translucency_pass": unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF},
 }
+UNLIT = ("glow", "stain")                       # their first value is light, not a colour
 TILE_MASTER = "M_Ground"                        # one instance for each tile of the hills, with its own photograph
 
 
@@ -109,6 +122,10 @@ class Graph:
         # Colour and chance of each placement, as PlaceInstances writes them; a mesh placed alone gets white and one half.
         return self.after("AppendVector", self.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1.0, 1.0, 1.0, 1.0)), self.node("PerInstanceCustomData", data_index=3, const_default_value=0.5))
 
+    def _tint2(self):
+        # Four more numbers of the rectangles that CornicheEffects.cpp draws.
+        return self.after("AppendVector", self.node("PerInstanceCustomData3Vector", data_index=4, const_default_value=unreal.LinearColor(0.0, 0.0, 0.0, 0.0)), self.node("PerInstanceCustomData", data_index=7, const_default_value=0.0))
+
     def _position(self): return self.after("Divide", self.after("TruncateLWC", self.node("WorldPosition")), const_b=100.0)
 
     def _near(self):
@@ -120,6 +137,7 @@ class Graph:
     def _vertexnormal(self): return self.node("VertexNormalWS")
     def _toeye(self): return self.node("CameraVectorWS")
     def _depth(self): return self.after("Divide", self.node("PixelDepth"), const_b=100.0)
+    def _behind(self): return self.after("Divide", self.after("Subtract", self.node("SceneDepth"), self.node("PixelDepth")), const_b=100.0)          # room between a point and what stands behind it
     def _time(self): return self.node("Time")
     def _wind(self): return self.weather_number("Wind")
 
@@ -138,12 +156,14 @@ class Graph:
     def _facing(self): return self.node("TwoSidedSign")
 
     def own(self, name, first):
-        """Four numbers that each component keeps for itself: lamps, speed, heat. CornicheCar.cpp writes them."""
+        """Four numbers that each component keeps for itself: lamps, speed, heat, rain. The game writes them."""
         numbers = self.node("VectorParameter", parameter_name=name, default_value=unreal.LinearColor(0.0, 0.0, 0.0, 0.0), use_custom_primitive_data=True, primitive_data_index=first)
         return self.after("AppendVector", numbers, (numbers, "A"))
 
     def _signals(self): return self.own("Signals", 0)
     def _signals2(self): return self.own("Signals2", 4)
+    def _signals3(self): return self.own("Signals3", 8)
+    def _signals4(self): return self.own("Signals4", 12)
 
     def _weather(self):
         out = self.weather_number("Wetness")
@@ -167,7 +187,7 @@ def master(name, weather, dents):
     for parameter, texture in one["textures"].items():
         graph.link(graph.node("TextureObjectParameter", parameter_name=parameter, texture=assets.load(textures.path(texture)), sampler_type=textures.kind(texture)[3]), custom, parameter)
 
-    graph.end(custom, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    graph.end(custom, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR if one.get("kind") in UNLIT else unreal.MaterialProperty.MP_BASE_COLOR)
     for output in one["outputs"]:
         if output in SPECIAL:
             graph.link(custom, graph.node(SPECIAL[output], 200), "", output)

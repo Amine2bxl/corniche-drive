@@ -3,6 +3,7 @@
 #include "CornicheCar.h"
 #include "CornicheCarAsset.h"
 #include "CornicheChassisComponent.h"
+#include "CornicheEffects.h"
 #include "CornicheGraphics.h"
 #include "CornicheRun.h"
 #include "CornicheSky.h"
@@ -30,6 +31,12 @@ ACornicheSky* ACornicheGame::Sky(const UWorld* World)
 	return nullptr;
 }
 
+ACornicheEffects* ACornicheGame::Effects(const UWorld* World)
+{
+	for (TActorIterator<ACornicheEffects> It(World); It; ++It) return *It;
+	return nullptr;
+}
+
 void ACornicheGame::StartPlay()
 {
 	FString Wanted;
@@ -41,6 +48,8 @@ void ACornicheGame::StartPlay()
 	}
 	// A map without any sun gets ours; one that brings its own light, such as the templates of the engine, keeps it.
 	if (!Sky(GetWorld()) && !TActorIterator<ADirectionalLight>(GetWorld())) GetWorld()->SpawnActor<ACornicheSky>();
+	// Of the world, not of the car: rubber stays on the road when the player takes the other one.
+	GetWorld()->SpawnActor<ACornicheEffects>();
 	Super::StartPlay();
 }
 

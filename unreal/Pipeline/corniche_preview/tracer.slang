@@ -15,7 +15,8 @@ SamplerState skyTaps;
 RWTexture2D<float4> light, albedo, facing;
 
 struct View { float3 eye, right, up, ahead, sun, sunLight; float2 size; float tangent, sunSize, skyGain; uint frame, bounces, lampCount; float4 weather; float time; float4 wind; float3 centre; float4 dents[24]; };
-static const uint SOLID = 1, GLASS = 2;		// groups of placements: light passes through the second one
+static const uint SOLID = 1, GLASS = 2, AIR = 4;		// groups of placements: light passes through all but the first one
+static const uint HANGS = 0xffffffff;					// instead of the number of a photograph: a rectangle of smoke, spray, rubber or light
 ConstantBuffer<View> view;
 
 struct Chance
@@ -108,7 +109,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 	float3 total = 0.0, share = 1.0;
 	float wander = 0.0, travelled = 0.0;
 	bool seen = false;
-	uint bounce = 0, crossed = 0;
+	uint bounce = 0, crossed = 0, passed = 0;
 	while (bounce <= view.bounces)
 	{
 		RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
@@ -194,6 +195,16 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			input.AxisZ = normalize(mul((float3x3)out34, float3(0, 1, 0))).xzy;
 			input.Signals = r.signals;
 			input.Signals2 = r.signals2;
+			input.Behind = 1000.0;
+			if (r.photo == HANGS)
+			{
+				input.Tint2 = r.signals;
+				RayQuery<RAY_FLAG_FORCE_OPAQUE> wall;
+				RayDesc rest = { where, 0.0, toward, 50.0 };
+				wall.TraceRayInline(world, RAY_FLAG_NONE, SOLID, rest);
+				wall.Proceed();
+				if (wall.CommittedStatus() == COMMITTED_TRIANGLE_HIT) input.Behind = wall.CommittedRayT() * (bounce == 0 ? dot(toward, view.ahead) : 1.0);
+			}
 			Dent(input);
 			Shade(faces[r.firstFace + face], r.photo, input, o);
 			float3 bent = n;
@@ -215,8 +226,42 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			}
 		}
 		if (o.kind != 1) { under = n; o.Coat = 0.0; }
+		if (o.kind >= 4 && !(o.kind == 4 && dice.next() < o.Opacity))
+		{
+			// Light that is added, light that is taken away, or a gap between drops: the ray goes on.
+			if (o.kind == 5) total += share * o.Base;
+			if (o.kind == 6) share *= o.Base;
+			from = where + toward * 1e-4;
+			travelled += far;
+			if (++passed > 600) break;
+			continue;
+		}
 		const float3 v = -toward, base = saturate(o.Base);
 		const float3 start = where + plain * (0.0005 + 1e-4 * length(where - view.eye) * 0.2);
+		if (o.kind == 4)
+		{
+			// Something small in the air: half of the light comes from everywhere, half depends on the side, as in the volumes of the engine.
+			if (!seen) { albedo[id.xy] += float4(base, 1); facing[id.xy] += float4(n, 1); seen = true; }
+			const float each = 1.0 / 3.1415927;
+			if (any(view.sunLight > 0.0) && open(where, view.sun, 60000.0)) total += share * base * each * max(0.25 + 0.5 * dot(n, view.sun), 0.0) * view.sunLight;
+			if (view.lampCount > 0)
+			{
+				const Lamp lamp = lamps[min(uint(dice.next() * view.lampCount), view.lampCount - 1)];
+				const float3 way = lamp.place - where;
+				const float d2 = dot(way, way), d = sqrt(d2);
+				const float3 l = way / d;
+				const float cone = lamp.spread > 0.0 ? smoothstep(lamp.spread, 1.0, l.y) : 1.0;
+				if (d < 90.0 && cone > 0.0 && open(where, l, d - 0.35)) total += share * base * each * max(0.25 + 0.5 * dot(n, l), 0.0) * lamp.colour * (lamp.power * cone / max(d2, 0.25)) * view.lampCount;
+			}
+			const float z = 2.0 * dice.next() - 1.0, turn = 6.2831853 * dice.next(), ring = sqrt(max(0.0, 1.0 - z * z));
+			toward = dice.next() < 0.5 ? float3(ring * cos(turn), z, ring * sin(turn)) : onCosine(n, dice.pair());
+			share *= base;
+			from = where + toward * 1e-4;
+			travelled += far;
+			wander = max(wander, 0.35);
+			++bounce;
+			continue;
+		}
 		if (o.kind == 2)
 		{
 			// A pane: its two faces reflect, dust on it scatters, the rest goes through.
@@ -339,4 +384,26 @@ void Trace(uint3 id : SV_DispatchThreadID)
 	}
 	total = min(total, 60000.0);
 	if (all(isfinite(total))) light[id.xy] += float4(total, 1.0);
+}
+
+/** The shader that moves the points of a material, run on the points of a mesh: Move() stands in front of this file. */
+RWStructuredBuffer<float3, ScalarDataLayout> shifts;
+struct Mover { uint count; float4 signals[4]; };
+ConstantBuffer<Mover> mover;
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void Shift(uint3 id : SV_DispatchThreadID)
+{
+	if (id.x >= mover.count) return;
+	const Point p = points[id.x];
+	In input = {};
+	input.UV0 = float2(p.u0, p.v0);
+	input.UV1 = float2(p.u1, p.v1);
+	input.Local = unpackPoint(p).xzy;
+	input.Signals = mover.signals[0];
+	input.Signals2 = mover.signals[1];
+	input.Signals3 = mover.signals[2];
+	input.Signals4 = mover.signals[3];
+	shifts[id.x] = Move(input).xzy * 0.01;
 }

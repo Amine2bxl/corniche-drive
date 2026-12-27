@@ -6,6 +6,7 @@
 #include "CornicheGame.generated.h"
 
 class ACornicheCar;
+class ACornicheEffects;
 class ACornicheSky;
 class UCornicheCarAsset;
 
@@ -22,6 +23,7 @@ public:
 
 	static ACornicheCar* PlayerCar(const UWorld* World);
 	static ACornicheSky* Sky(const UWorld* World);
+	static ACornicheEffects* Effects(const UWorld* World);
 
 	virtual void StartPlay() override;
 	virtual void Tick(float DeltaSeconds) override;

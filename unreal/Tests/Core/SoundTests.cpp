@@ -348,6 +348,31 @@ TEST("distance: the voice fades like a real source, a silent voice costs nothing
 	EXPECT(cost.count() / 0.5 < 0.01);
 }
 
+TEST("exhaust: what cracks can be seen, and only when the driver lifts")
+{
+	CarVoice voice;
+	voice.setup(VoicePlace::Tail, makeSVJEngine(), makeSVJCabin(), 48000.0f);
+	std::vector<float> out(512);
+	SoundInput input;
+	const auto play = [&](float throttle, float burn, double seconds) {
+		for (const double end = input.time + seconds; input.time < end;)
+		{
+			input.time += 1.0 / 120.0;
+			input.engineRpm = 7000.0f;
+			input.throttle = throttle;
+			input.filling = throttle > 0.0f ? 0.9f : 0.25f;
+			input.burn = burn;
+			input.afterfire = 1.0f;
+			voice.push(input);
+			voice.render(out.data(), 400);
+		}
+		return voice.cracks();
+	};
+	const unsigned pulling = play(1.0f, 1.0f, 1.0), lifted = play(0.0f, 0.0f, 1.0);
+	SHOW("%u cracks under load, %u in the second after, the last at %.2f", pulling, lifted - pulling, voice.lastCrack());
+	EXPECT(pulling == 0 && lifted > 5 && lifted < 40 && voice.lastCrack() > 0.2f && voice.lastCrack() <= 1.0f);
+}
+
 TEST("voices: steady pitch whatever the frame rate, samples within range")
 {
 	for (const double pictures : {144.0, 60.0, 24.0})

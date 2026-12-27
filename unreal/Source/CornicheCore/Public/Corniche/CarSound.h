@@ -72,6 +72,10 @@ public:
 	/** Audio thread: interleaved samples between -1 and 1. The loss with distance is included, the host only places the sound left and right. */
 	void render(float* out, int frames);
 
+	/** Any thread: how many cracks of the exhaust this voice has played so far, and how strong the last one was, 0 to 1. Only the voices that carry the exhaust have any. */
+	unsigned cracks() const { return crackCount.load(std::memory_order_acquire); }
+	float lastCrack() const { return crackStrength.load(std::memory_order_relaxed); }
+
 	/** Of the last block, pascals at one metre, or at the ears in the cabin. */
 	float pressure() const { return loudness; }
 
@@ -90,6 +94,8 @@ private:
 	SoundPath path;
 	Noise noise;
 	std::atomic<float> listenerMetres{5.0f}, listenerMuffled{0.0f}, wantedVolume{1.0f};
+	std::atomic<unsigned> crackCount{0};
+	std::atomic<float> crackStrength{0.0f};
 	float volume = 0.0f;
 
 	std::array<Biquad, 5> wall, wallSteep; // exhaust, intake, block, tyres, gears

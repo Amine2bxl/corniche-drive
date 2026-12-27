@@ -474,7 +474,10 @@ void EngineSound::render(const SoundInput& target, float* exhaust, float* intake
 		if (0.5f + 0.5f * noise.next() < perSecond * blockSeconds)
 		{
 			const auto g = static_cast<std::size_t>(std::min(3.0f, 2.0f + 2.0f * noise.next()));
-			burstFeed[g] = std::min(1.4f, burstFeed[g] + (0.25f + 0.75f * std::abs(noise.next())) * (0.5f + 0.7f * speedShare));
+			const float strength = (0.25f + 0.75f * std::abs(noise.next())) * (0.5f + 0.7f * speedShare);
+			burstFeed[g] = std::min(1.4f, burstFeed[g] + strength);
+			crackStrength = std::min(1.0f, strength);
+			++crackCount;
 		}
 	}
 

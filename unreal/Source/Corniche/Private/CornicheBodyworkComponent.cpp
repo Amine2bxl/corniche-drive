@@ -242,6 +242,12 @@ void UCornicheBodyworkComponent::Show(const UCornicheVehicleComponent& Vehicle, 
 	}
 }
 
+const TArray<FVector>& UCornicheBodyworkComponent::Exhausts() const
+{
+	static const TArray<FVector> None;
+	return Car ? Car->Exhausts : None;
+}
+
 void UCornicheBodyworkComponent::Crush(const corniche::DamageModel& Damage)
 {
 	if (!Dents || !Car) return;

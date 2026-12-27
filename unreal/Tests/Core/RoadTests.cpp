@@ -89,6 +89,33 @@ void fullLap(const VehicleSpec& spec)
 }
 } // namespace
 
+TEST("road: rain stops where a tunnel begins, on both sides of the mouth")
+{
+	RoadData road;
+	EXPECT(road.load());
+	int mouths = 0, hint = -1;
+	for (Real distance = 0.0; distance < road.route.length(); distance += 1.0)
+	{
+		const RoutePoint here = road.route.at(distance);
+		const Vec3 eye = here.position + here.left * 1.5 + Vec3{0.0, 0.0, 1.4};
+		const Route::Projection nearest = road.route.project(eye, hint);
+		hint = nearest.index;
+		const Route::Shelter shelter = road.route.shelter(eye, nearest, 12.0);
+		EXPECT(shelter.covered == road.route.sample(nearest.index).tunnel || (shelter.mouth && std::abs(dot(eye - shelter.point, shelter.outwards)) < 2.5));
+		if (!shelter.mouth) continue;
+		EXPECT(shelter.covered == (dot(eye - shelter.point, shelter.outwards) < 0.0));
+		// The way out leads into the open, the way in under the vault.
+		EXPECT(!road.route.sample(road.route.project(shelter.point + shelter.outwards * 3.0, hint).index).tunnel && road.route.sample(road.route.project(shelter.point - shelter.outwards * 3.0, hint).index).tunnel);
+		if (std::abs(dot(eye - shelter.point, shelter.outwards)) <= 0.5) ++mouths;
+		// Over the hill it rains.
+		EXPECT(!road.route.shelter(eye + Vec3{0.0, 0.0, 30.0}, road.route.project(eye + Vec3{0.0, 0.0, 30.0}, hint), 12.0).covered);
+	}
+	int ends = 0;
+	for (int i = 0; i < road.route.size(); ++i) ends += road.route.sample(i).tunnel != road.route.sample(i + 1).tunnel;
+	SHOW("%d mouths passed, %d in the survey", mouths, ends);
+	EXPECT(mouths == ends && ends >= 10);
+}
+
 TEST("autopilot: a full lap of the real road with the RS6, on its side, without leaving the asphalt") { fullLap(makeRS6()); }
 TEST("autopilot: a full lap of the real road with the SVJ, on its side, without leaving the asphalt") { fullLap(makeSVJ()); }
 

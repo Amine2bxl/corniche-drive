@@ -31,6 +31,9 @@ public:
 	/** At each picture, once the body has reached the place where the picture shows it. */
 	void Show(const UCornicheVehicleComponent& Vehicle, const FCornicheOrders& Orders, const corniche::LampState& Lamps, double DeltaSeconds);
 
+	/** Ends of the exhaust pipes, centimetres in the axes of the car; none for a car that has not been imported. */
+	const TArray<FVector>& Exhausts() const;
+
 	/** After an impact. */
 	void Crush(const corniche::DamageModel& Damage);
 

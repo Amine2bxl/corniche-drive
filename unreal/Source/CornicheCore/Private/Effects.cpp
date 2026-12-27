@@ -39,6 +39,11 @@ Real contactTemperature(const TyreSpec& tyre, const VisualWheel& wheel)
 	return wheel.treadTemperature + 1.42e-3 * heat * std::sqrt(time);
 }
 
+/** What a flame and a spark send, in thousands of cd/m². A candle has 10; iron at 2000 K has 450, and a hundredth of it once it is down to 1400 K. `old`: 0 at birth, 1 at the end. */
+Real flameLight(Real heat, Real old) { return heat * 9.0 * square(1.0 - old); }
+Real sparkLight(Real heat, Real old) { return heat * 600.0 * square(square(1.0 - 0.65 * old)) * std::min(1.0, 6.0 * (1.0 - old)); }
+Real flameSize(Real size, Real old) { return size * (0.5 + 1.1 * std::sqrt(old)); }
+
 constexpr bool isHard(SurfaceKind kind) { return kind != SurfaceKind::Gravel && kind != SurfaceKind::Grass; }
 
 /** The way square to the line of sight, or nothing. */
@@ -166,10 +171,12 @@ void TyreMarks::begin(Pen& pen, const Vec3& contact, Real darkness, Real run)
 	pieces[pen.slot].centre = contact;
 }
 
-void TyreMarks::trace(int wheel, const Vec3& contact, const Vec3& normal, Real width, Real darkness)
+void TyreMarks::trace(int wheel, const Vec3& contact, const Vec3& normal, Real width, Real darkness, bool soft)
 {
 	Pen& pen = pens[static_cast<std::size_t>(wheel)];
-	if (darkness < 0.015) { pen.down = false; return; }
+	if (darkness < 0.015 || soft != pen.soft) pen.down = false;
+	pen.soft = soft;
+	if (darkness < 0.015) return;
 	if (!pen.down)
 	{
 		pen.way = {};
@@ -184,8 +191,8 @@ void TyreMarks::trace(int wheel, const Vec3& contact, const Vec3& normal, Real w
 	Sprite& piece = pieces[pen.slot];
 	piece.centre = pen.from + gap * 0.5;
 	piece.along = gap * 0.5;
-	piece.across = normalized(cross(normal, way), {0.0, 1.0, 0.0}) * (0.5 * width);
-	piece.colour = {static_cast<float>(pen.darkness), static_cast<float>(darkness), 0.0f, 0.0f};
+	piece.across = normalized(cross(way, normal), {0.0, 1.0, 0.0}) * (0.5 * width);
+	piece.colour = {static_cast<float>(pen.darkness), static_cast<float>(darkness), soft ? 1.0f : 0.0f, 0.0f};
 	piece.more = {static_cast<float>(wheel) * 0.25f, 0.0f, static_cast<float>(far), static_cast<float>(pen.run)};
 	touch(pen.slot);
 	// A new piece as soon as this one is long enough for a straight line, or no longer follows the bend.
@@ -270,24 +277,41 @@ std::size_t Glow::draw(const Vec3& eye, const Vec3& eyeVelocity, Real shutter, S
 		{
 			// A flame leaves the pipe blue, then yellow, and is gone before one has seen it well.
 			const Vec3 way = across(spark.velocity, sight);
-			const Real size = spark.size * (0.5 + 1.1 * std::sqrt(old)), longer = std::min(0.8 * size, 0.02 * length(way));
+			const Real size = flameSize(spark.size, old), longer = std::min(0.8 * size, 0.02 * length(way));
 			const Vec3 along = normalized(way, normalized(cross(sight, {0, 0, 1}), {1, 0, 0}));
 			sprite.along = along * (0.5 * size + longer);
 			sprite.across = cross(sight, along) * (0.5 * size);
-			const Real light = spark.heat * 60.0 * square(1.0 - old);
+			const Real light = flameLight(spark.heat, old);
 			sprite.colour = {static_cast<float>(light), static_cast<float>(light * mix(0.62, 0.42, old)), static_cast<float>(light * mix(0.75, 0.12, std::sqrt(old))), 1.0f};
 			continue;
 		}
 		// Thinner than a pixel, a spark is drawn one pixel wide and as much darker: the light that it sends stays the same.
 		const Vec3 trail = across((spark.velocity - eyeVelocity) * shutter, sight);
-		const Real wide = std::max(spark.size, 0.0009 * distance), longer = length(trail);
+		const Real wide = std::max(spark.size, 0.0014 * distance), longer = length(trail);
 		const Vec3 along = longer > 1e-6 ? trail / longer : normalized(cross(sight, {0, 0, 1}), {1, 0, 0});
 		sprite.along = along * (0.5 * (longer + wide));
 		sprite.across = cross(sight, along) * (0.5 * wide);
-		const Real warm = 1.0 - old, light = spark.heat * 3000.0 * square(square(0.35 + 0.65 * warm)) * std::min(1.0, 6.0 * warm) * square(spark.size) / (wide * (longer + wide));
+		const Real warm = 1.0 - old, light = sparkLight(spark.heat, old) * square(spark.size) / (wide * (longer + wide));
 		sprite.colour = {static_cast<float>(light), static_cast<float>(light * mix(0.36, 0.76, warm)), static_cast<float>(light * mix(0.06, 0.42, warm)), 1.0f};
 	}
 	return written;
+}
+
+Real Glow::lamp(Vec3& place) const
+{
+	Real sum = 0.0;
+	Vec3 middle{};
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		const Spark& spark = sparks[i];
+		const Real old = spark.age / spark.life;
+		// A ball sends its brightness times the disc that one sees of it; half of a flame is holes.
+		const Real light = 1000.0 * 0.25 * kPi * (spark.flame ? 0.5 * flameLight(spark.heat, old) * square(flameSize(spark.size, old)) : sparkLight(spark.heat, old) * square(spark.size));
+		sum += light;
+		middle += spark.position * light;
+	}
+	if (sum > 0.0) place = middle / sum;
+	return sum;
 }
 
 // ---------------------------------------------------------------- what a car does
@@ -341,7 +365,7 @@ RoadEffects::Output RoadEffects::outputOf(const TyreSpec& tyre, const VisualWhee
 	else
 	{
 		const Real loose = wheel.surface == SurfaceKind::Gravel ? 1.0 : 0.30;
-		out.dust = loose * dry * wide * (0.010 * std::pow(speed, 1.5) + 0.22 * wheel.slideSpeed);
+		out.dust = loose * dry * wide * (0.030 * std::pow(speed, 1.5) + 0.40 * wheel.slideSpeed);
 		out.rubber = 0.0;
 	}
 	return out;
@@ -362,7 +386,7 @@ void RoadEffects::update(const VehicleSpec& spec, const VisualState& shown, cons
 		if (!wheel.grounded || !isFinite(wheel.contact))
 		{
 			source = Source();
-			marks.trace(i, wheel.contact, wheel.normal, 0.0, 0.0);
+			marks.trace(i, wheel.contact, wheel.normal, 0.0, 0.0, false);
 			continue;
 		}
 		if (source.known && length(wheel.contact - source.contact) > 8.0 + 2.0 * speed * dt) source = Source();
@@ -382,7 +406,7 @@ void RoadEffects::update(const VehicleSpec& spec, const VisualState& shown, cons
 			if (matter[k] < 0.02) { source.owed[k] = 0.0; continue; }
 			const PuffKind kind = static_cast<PuffKind>(k);
 			const Manner& manner = mannerOf(kind);
-			const Real perSecond = std::min(manner.mostPerSecond, 9.0 + 0.8 * speed + 6.0 * matter[k]);
+			const Real perSecond = detail * std::min(manner.mostPerSecond, 9.0 + 0.8 * speed + 6.0 * matter[k]);
 			source.owed[k] = std::min(source.owed[k] + perSecond * dt, 24.0);
 			while (source.owed[k] >= 1.0)
 			{
@@ -414,7 +438,7 @@ void RoadEffects::update(const VehicleSpec& spec, const VisualState& shown, cons
 		Real darkness = 0.0;
 		if (isHard(wheel.surface)) darkness = 1.0 - std::exp(-std::max(0.0, out.rubber - 400.0) / 11000.0);
 		else darkness = speed > 0.3 || wheel.slideSpeed > 0.5 ? saturate(0.16 + 0.07 * wheel.slideSpeed) : 0.0;
-		marks.trace(i, wheel.contact, wheel.normal, width, darkness);
+		marks.trace(i, wheel.contact, wheel.normal, width, darkness, !isHard(wheel.surface));
 	}
 }
 

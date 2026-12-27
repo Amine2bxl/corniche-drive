@@ -7,12 +7,14 @@ import sys
 import tempfile
 import unittest
 
+import numpy as np
+
 UNREAL = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(UNREAL / "Content/Python"))
 sys.path.insert(0, str(UNREAL / "Pipeline"))
 from corniche import shaders  # noqa: E402
 from corniche_cars import pictures, table  # noqa: E402
-from corniche_world import frame, glb, textures  # noqa: E402
+from corniche_world import effects, frame, glb, textures  # noqa: E402
 
 # What the shaders of the engine offer to a Custom node and ours use.
 ENGINE = "cbuffer Engine { struct { float MaterialTextureDerivativeMultiply; } View; }\n"
@@ -77,10 +79,21 @@ class Materials(unittest.TestCase):
     @unittest.skipUnless((frame.IMPORT / "world/road").exists(), "the world has not been built here")
     def test_every_slot_has_a_material(self):
         slots = set()
-        for folder, step in (("road", 40), ("city", 30), ("modules", 1), ("plants", 3), ("terrain", 200), ("sea", 5), ("far", 1), ("harbour", 6), ("boats", 1)):
+        for folder, step in (("road", 40), ("city", 30), ("modules", 1), ("plants", 3), ("terrain", 200), ("sea", 5), ("far", 1), ("harbour", 6), ("boats", 1), ("effects", 1)):
             for path in sorted((frame.IMPORT / "world" / folder).glob("*.glb"))[::step]:
                 slots |= {part for mesh in glb.read(path) if mesh.name.startswith("SM_") for part in mesh.parts}
         self.assertTrue(slots and slots <= set(shaders.table()["slots"]), slots - set(shaders.table()["slots"]))
+
+    def test_everybody_agrees_on_the_box_of_rain(self):
+        shader, actor = (UNREAL / "Shaders/Rain.hlsl").read_text(encoding="utf-8"), (UNREAL / "Source/Corniche/Private/CornicheEffects.cpp").read_text(encoding="utf-8")
+        self.assertEqual({float(re.search(r"Box = ([\d.]+)", shader)[1]), float(re.search(r"kBox = ([\d.]+)", actor)[1])}, {effects.BOX})
+        self.assertIn(f"float3(Corner * {effects.CORNER}, 0.0)", shader)
+        # The seats and the corners can be told apart again: a drop comes out of the file where the shader looks for it.
+        rain = effects.rain()
+        corner = 2.0 * rain.uvs[0] - 1.0
+        seats = rain.positions - effects.CORNER * np.stack([corner[:, 0], np.zeros(len(corner)), corner[:, 1]], 1)
+        self.assertLess(np.abs(seats.reshape(-1, 4, 3) - seats[::4, None]).max(), 1e-9)
+        self.assertLessEqual(np.abs(seats).max(), effects.BOX / 2)
 
     def test_every_part_of_a_car_has_a_material(self):
         slots = {table.dress(car, part)[0] for car in table.cars() for part in table.PALETTE if (car, part) != ("RS6", "CarEngine")}

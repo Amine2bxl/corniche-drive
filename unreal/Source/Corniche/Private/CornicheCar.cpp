@@ -4,6 +4,8 @@
 #include "CornicheBodyworkComponent.h"
 #include "CornicheChassisComponent.h"
 #include "CornicheDash.h"
+#include "CornicheEffects.h"
+#include "CornicheGame.h"
 #include "CornicheGround.h"
 #include "CornicheInput.h"
 #include "CornicheRouteAsset.h"
@@ -309,12 +311,30 @@ void ACornicheCar::PlaceVoices(const FVector& Listener, bool bInside)
 	}
 }
 
+double ACornicheCar::TakeCrack()
+{
+	double Strength = 0.0;
+	CracksHeard.SetNumZeroed(Voices.Num());
+	for (int32 i = 0; i < Voices.Num(); ++i)
+	{
+		const FCornicheVoice& Voice = Voices[i]->GetVoice();
+		if (!Voice.IsValid() || Voice->cracks() == CracksHeard[i]) continue;
+		CracksHeard[i] = Voice->cracks();
+		Strength = FMath::Max(Strength, static_cast<double>(Voice->lastCrack()));
+	}
+	return Strength;
+}
+
+const TArray<FVector>& ACornicheCar::Exhausts() const { return Bodywork->Exhausts(); }
+
 void ACornicheCar::OnHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit)
 {
 	const FTransform& Car = Chassis->GetComponentTransform();
 	const double Impulse = NormalImpulse.Size() / corniche::frames::kMetresToUnreal; // N s
 	const corniche::Vec3 Point = CornicheConvert::Point(Car.InverseTransformPosition(FVector(Hit.ImpactPoint)));
-	const corniche::Vec3 Way = CornicheConvert::Direction(Car.InverseTransformVectorNoScale(NormalImpulse.GetSafeNormal()));
+	const FVector Push = NormalImpulse.GetSafeNormal();
+	const corniche::Vec3 Way = CornicheConvert::Direction(Car.InverseTransformVectorNoScale(Push));
+	if (ACornicheEffects* Effects = ACornicheGame::Effects(GetWorld())) Effects->Scrape(FVector(Hit.ImpactPoint), Push, CornicheConvert::Point(Vehicle->Shown().velocity), Impulse);
 	if (!Damage.impact(Point, Way, Impulse, Vehicle->Specification().mass)) return;
 	Bodywork->Crush(Damage);
 	UE_LOG(LogCorniche, Display, TEXT("Impact of %.0f N s, damage %.2f"), Impulse, Damage.severity());

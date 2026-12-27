@@ -87,6 +87,8 @@ def work():
         yield "plants", path, KINDS.get(path.stem[3:].rsplit("_", 1)[0], TREE), 8
     for path in sorted((assets.IMPORT / "world/boats").glob("SM_*.glb")):
         yield "boats", path, AFLOAT, 14
+    for path in sorted((assets.IMPORT / "world/effects").glob("SM_*.glb")):
+        yield "effects", path, {"nanite": False}, 8
     for path in sorted((assets.IMPORT / "cars").glob("SM_*.glb")):
         yield "cars", path, PARTS.get(path.stem.rsplit("_", 1)[1], OTHERS), 3
 

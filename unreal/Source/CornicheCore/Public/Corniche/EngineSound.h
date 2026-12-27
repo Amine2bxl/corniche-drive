@@ -61,6 +61,9 @@ public:
 	float phase() const { return crank; }
 	float cylinderPressure(int i) const { return cylinders[static_cast<std::size_t>(i)].pressure; } // atmospheres
 	float plenumPressure() const { return plenum; }
+	/** How many times fuel has burnt in the collectors so far, and how hard the last time, 0 to 1: what is heard as a crack is seen as a flame. */
+	unsigned cracks() const { return crackCount; }
+	float lastCrack() const { return crackStrength; }
 
 private:
 	static constexpr int kTable = 1024;
@@ -125,6 +128,8 @@ private:
 	std::array<QuietPipe, 2> box, bypass;
 	QuietPipe cross, duct;
 	std::array<float, 4> burst{}, burstFeed{}, breath{};
+	unsigned crackCount = 0;
+	float crackStrength = 0.0f;
 	std::array<float, 2> mouth{}, mouthFlow{};
 	std::array<Biquad, 2> tailColour;
 

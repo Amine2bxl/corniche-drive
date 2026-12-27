@@ -105,4 +105,40 @@ Route::Projection Route::project(const Vec3& p, int hint) const
 	r.height = dot(offset, normalized(cross(here.tangent, here.left)));
 	return r;
 }
+
+Route::Shelter Route::shelter(const Vec3& place, const Projection& nearest, Real reach) const
+{
+	Shelter r;
+	if (!valid()) return r;
+	// Above the vault or beside the walls there is sky, even where the road below has none.
+	const bool within = std::abs(nearest.lateral) < 9.0 && nearest.height > -3.0 && nearest.height < 7.0;
+	const bool inside = points[nearest.index].tunnel;
+	r.covered = within && inside;
+	if (!within) return r;
+	Real best = reach;
+	for (int way = -1; way <= 1; way += 2)
+	{
+		for (int step = 1; step < count; ++step)
+		{
+			const RoutePoint& before = points[wrapIndex(nearest.index + way * (step - 1))];
+			const RoutePoint& here = points[wrapIndex(nearest.index + way * step)];
+			if (corniche::length(here.position - place) > reach + 12.0) break;
+			if (here.tunnel == inside) continue;
+			// The flag of a sample holds until the next one.
+			const RoutePoint& mouth = way > 0 ? here : before;
+			const Vec3 outwards = mouth.tangent * (here.tunnel ? -static_cast<Real>(way) : static_cast<Real>(way));
+			const Real far = std::abs(dot(place - mouth.position, outwards));
+			if (far < best)
+			{
+				best = far;
+				r.mouth = true;
+				r.point = mouth.position;
+				r.outwards = outwards;
+			}
+			break;
+		}
+	}
+	if (r.mouth) r.covered = dot(place - r.point, r.outwards) < 0.0;
+	return r;
+}
 } // namespace corniche
