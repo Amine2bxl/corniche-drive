@@ -7,6 +7,8 @@ namespace
 constexpr Real kLocked = 1.0e6; // Nm: a constraint that never slips
 constexpr int kEngine = 0, kInput = 1, kOutput = 2, kWheel0 = 3;
 constexpr int kIterations = 26;
+// A starter turns a warm engine at about 250 rpm for half a second before the first cylinders fire; the engine then runs up and settles.
+constexpr Real kStarterTorque = 110.0, kStarterRpm = 360.0, kCranking = 0.55, kFirstTurns = 0.30, kSettling = 0.9;
 } // namespace
 
 void Powertrain::setup(const VehicleSpec& inSpec)
@@ -38,6 +40,8 @@ void Powertrain::reset(Real speed)
 	for (Row& r : rows) r = Row{};
 	shiftClock = shiftLength = capacityA = capacityB = matchSpeed = limiterClock = idleIntegral = clutchFeed = 0.0;
 	torqueCut = 1.0;
+	starterClock = 0.0;
+	sinceStart = 60.0;
 	sinceShift = sinceDown = sinceLift = 10.0;
 	clutchLocked = downshift = false;
 	gearA = gearB = 0;
@@ -215,12 +219,25 @@ void Powertrain::updateEngine(const PowertrainInput& in, Real demand, Real dt)
 	const EngineSpec& e = spec->engine;
 	const Real rpm = std::max(0.0, s.engineSpeed * kRadPerSecToRpm);
 	const Real friction = frictionTorque(rpm);
-	const Real full = e.fullTorque.at(rpm);
+	Real full = e.fullTorque.at(rpm);
 
-	// Idle speed control.
-	const Real idleError = (e.idleRpm - rpm) / e.idleRpm;
+	// On, off, and the moment between the two.
+	if (!in.ignition) { s.running = false; starterClock = 0.0; }
+	else if (!s.running)
+	{
+		starterClock += dt;
+		if (starterClock > kCranking) { s.running = true; sinceStart = 0.0; starterClock = 0.0; }
+	}
+	else sinceStart += dt;
+	s.starter = in.ignition && !s.running ? 1.0 : 0.0;
+	// The first turns do not all catch.
+	full *= smoothStep(-0.10, kFirstTurns, sinceStart);
+
+	// Idle speed control. A fresh start runs faster for a moment.
+	const Real idleWanted = e.idleRpm * (1.0 + 0.7 * std::exp(-sinceStart / kSettling));
+	const Real idleError = (idleWanted - rpm) / e.idleRpm;
 	idleIntegral = demand < 0.02 ? clampReal(idleIntegral + 1.6 * idleError * dt, 0.0, 0.35) : idleIntegral * (1.0 - lagFactor(dt, 0.4));
-	const Real idleCharge = rpm < 1.6 * e.idleRpm ? saturate(friction / (full + friction) + 1.6 * idleError + idleIntegral) : 0.0;
+	const Real idleCharge = s.running && rpm < 1.6 * idleWanted ? saturate(friction / (full + friction) + 1.6 * idleError + idleIntegral) : 0.0;
 
 	Real available = 1.0;
 	if (e.turbo)
@@ -234,6 +251,7 @@ void Powertrain::updateEngine(const PowertrainInput& in, Real demand, Real dt)
 
 	if (demand < 0.01 && rpm > e.idleRpm + 550.0 && matchSpeed <= 0.0) s.fuelCut = true;
 	if (demand > 0.02 || rpm < e.idleRpm + 250.0 || matchSpeed > 0.0) s.fuelCut = false;
+	if (!s.running) s.fuelCut = true;
 
 	limiterClock = std::max(0.0, limiterClock - dt);
 	// Launch control holds the engine at its speed until the clutch has closed. A dry clutch then does the work of the traction control.
@@ -246,8 +264,10 @@ void Powertrain::updateEngine(const PowertrainInput& in, Real demand, Real dt)
 
 	// Fuel and spark act at once, unlike the air: this is how the gearbox cuts and gives the torque back within hundredths of a second.
 	s.indicatedLoad = s.fuelCut || s.limiter ? 0.0 : s.charge * (matchSpeed > 0.0 ? 1.0 : torqueCut) * allowed;
-	s.engineTorque = s.indicatedLoad * (full + friction) - friction;
-	if (rpm < 0.35 * e.idleRpm) s.engineTorque += 90.0; // starter motor
+	// Friction holds an engine that stands still, it does not turn it backwards.
+	s.engineTorque = s.indicatedLoad * (full + friction) - friction * std::min(1.0, 0.1 * rpm);
+	if (!s.running) s.engineTorque += s.starter * kStarterTorque * std::max(0.0, 1.0 - rpm / kStarterRpm);
+	else if (rpm < 0.35 * e.idleRpm) s.engineTorque += 90.0; // the starter of a car that switches itself off in town helps before the engine stalls
 }
 
 Real Powertrain::dryClutchCapacity(const PowertrainInput& in, Real dt)

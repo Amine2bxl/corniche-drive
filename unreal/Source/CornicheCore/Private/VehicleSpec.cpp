@@ -16,6 +16,12 @@ VehicleSpec makeRS6()
 	v.rearSteerLow = 5.0 * kDeg;     // published for the optional all-wheel steering
 	v.rearSteerHigh = 2.0 * kDeg;    // published
 	v.damperScale = {0.72, 1.0, 1.28};
+	// Outer size published. The bumpers are narrower than the flanks, like rounded corners.
+	v.hull = {{{{-2.25, -0.97, 0.15}, {2.15, 0.97, 0.92}}, {{-2.49, -0.80, 0.22}, {2.49, 0.80, 0.88}}, {{-2.25, -0.66, 0.92}, {0.75, 0.66, 1.43}}}};
+	v.water.solids = 0.70;
+	v.water.hold = {{-2.15, -0.90, 0.28}, {0.95, 0.90, 1.43}};
+	v.water.air = 3.65;              // 2.8 m³ for the passengers and 0.85 m³ of boot up to the roof
+	v.water.intake = {2.05, 0.0, 0.66}; // above the radiators, behind the edge of the bonnet
 
 	AxleSpec front;
 	front.x = v.wheelbase * (1.0 - v.frontWeight);
@@ -151,6 +157,12 @@ VehicleSpec makeSVJ()
 	v.rearSteerLow = 3.0 * kDeg;
 	v.rearSteerHigh = 1.5 * kDeg;
 	v.damperScale = {0.78, 1.0, 1.32};
+	v.hull = {{{{-2.22, -1.04, 0.11}, {2.05, 1.04, 0.74}}, {{-2.46, -0.84, 0.14}, {2.46, 0.84, 0.60}}, {{-1.50, -0.62, 0.74}, {0.85, 0.62, 1.11}}}};
+	v.water.solids = 0.72;           // carbon fibre and aluminium take more room than steel, and there are 90 litres of fuel
+	v.water.hold = {{-0.55, -0.80, 0.22}, {1.05, 0.80, 1.11}};
+	v.water.air = 1.40;
+	v.water.gaps = 0.011;
+	v.water.intake = {-0.75, 0.0, 0.72}; // behind the doors, on both sides
 
 	AxleSpec front;
 	front.x = v.wheelbase * (1.0 - v.frontWeight);

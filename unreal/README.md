@@ -6,7 +6,7 @@ Version Unreal du jeu, construite en parallèle du jeu web. Tout tient dans ce d
 
 **Vérifié hors d'Unreal**
 
-- Physique, transmission, aides, caméras, météo, ciel, lampadaires, effets et son : noyau C++ sans dépendance au moteur, 88 essais, avec deux compilateurs et les contrôles de mémoire. Les 50 premiers sont aussi passés sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Les deux voitures font le tour complet de la route mesurée sans quitter l'asphalte.
+- Physique, transmission, aides, caméras, météo, ciel, lampadaires, effets et son : noyau C++ sans dépendance au moteur, 92 essais, avec deux compilateurs et les contrôles de mémoire. Les 50 premiers sont aussi passés sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Les deux voitures font le tour complet de la route mesurée sans quitter l'asphalte.
 - Monde construit depuis les relevés publics : 23,6 km de route, collines, 11 447 bâtiments, 123 000 pièces de façade et de mobilier, 106 000 arbres placés là où le laser les a vus, mer, côte jusqu'à 65 km, quatre ports et 935 bateaux, 7 700 lampes le long des vraies rues.
 - RS6 et SVJ : carrosserie, habitacle, moteur, roues et pneus fabriqués avec Blender, aux cotes du constructeur.
 - Matières, ciel, éclairage des rues et effets : compilés avec le compilateur de Microsoft, puis vus de jour, au coucher du soleil, sous la pluie et de nuit dans un aperçu par lancer de rayons fait hors du moteur.
