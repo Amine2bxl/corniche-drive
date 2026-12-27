@@ -5,9 +5,12 @@
 	"Description": "Corniche Drive: the roads above Monaco, Èze and La Turbie, with two cars.",
 	"Modules": [
 		{ "Name": "CornicheCore", "Type": "Runtime", "LoadingPhase": "Default" },
-		{ "Name": "Corniche", "Type": "Runtime", "LoadingPhase": "Default" }
+		{ "Name": "Corniche", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "CornicheEditor", "Type": "Editor", "LoadingPhase": "Default" }
 	],
 	"Plugins": [
-		{ "Name": "EnhancedInput", "Enabled": true }
+		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] }
 	]
 }

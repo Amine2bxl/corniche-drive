@@ -32,9 +32,11 @@ else()
 endif()
 
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*Tests.cpp)
-add_executable(core_tests Main.cpp ${TEST_SOURCES})
+# The reader of mesh files belongs to the editor module, but needs nothing of the engine.
+set(EDITOR ${CMAKE_CURRENT_SOURCE_DIR}/../../Source/CornicheEditor/Private)
+add_executable(core_tests Main.cpp ${TEST_SOURCES} ${EDITOR}/Glb.cpp)
 target_link_libraries(core_tests PRIVATE CornicheCore)
-target_include_directories(core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${EDITOR})
 target_compile_definitions(core_tests PRIVATE CORNICHE_REPO="${CMAKE_CURRENT_SOURCE_DIR}/../../..")
 
 # Four shares that run at the same time: ctest -j4

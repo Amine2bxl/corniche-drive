@@ -1,7 +1,7 @@
 """Small pieces placed thousands of times: windows, shutters, balconies, roof equipment, lamps, posts.
 
 Each is drawn once. Front towards +z, foot at y = 0, metres. Two materials: "Module" takes its colour from the points (red, green, blue), multiplied by the colour of the placement where alpha is 1,
-and its roughness and metal from UV1; "Glass" is a pane with a room behind it. "Light" shines at night.
+and its roughness and metal from UV1; "Glass" is a pane with a room behind it. "Light" shines at night, and all day where its metal is 1.
 """
 import numpy as np
 
@@ -271,7 +271,7 @@ def lamp():
     angle = np.linspace(0, np.pi / 2, 7)
     m.tube(np.concatenate([[(0, 7.5, 0)], np.stack([0 * angle, 7.6 + 0.5 * np.sin(angle), 0.5 - 0.5 * np.cos(angle)], 1), [(0, 8.14, 1.45)]]), 0.036, grey, rough=0.4, metal=0.7, sides=10)
     m.block((-0.13, 8.08, 1.35), (0.13, 8.18, 2.05), grey, rough=0.4, metal=0.6)
-    m.block((-0.10, 8.066, 1.42), (0.10, 8.08, 1.98), (1.0, 1.0, 1.0), rough=0.3, material="Light")
+    m.block((-0.10, 8.066, 1.42), (0.10, 8.08, 1.98), (1.0, 0.92, 0.80), rough=0.3, material="Light")
     return m.done()
 
 
@@ -285,14 +285,14 @@ def lantern():
         m.tube([(0.10 * np.cos(a), 3.35, 0.10 * np.sin(a)), (0.19 * np.cos(a), 3.85, 0.19 * np.sin(a))], 0.012, green, rough=0.45, metal=0.5, sides=6)
     m.tube([(0, 3.33, 0), (0, 3.37, 0)], 0.13, green, rough=0.45, metal=0.5, sides=4)
     m.tube([(0, 3.85, 0), (0, 3.90, 0), (0, 4.10, 0), (0, 4.20, 0)], (0.24, 0.24, 0.07, 0.015), green, rough=0.45, metal=0.5, sides=4)
-    m.tube([(0, 3.40, 0), (0, 3.82, 0)], (0.085, 0.15), (1.0, 1.0, 1.0), rough=0.3, sides=4, material="Light")
+    m.tube([(0, 3.40, 0), (0, 3.82, 0)], (0.085, 0.15), (0.42, 0.37, 0.31), rough=0.3, sides=4, material="Light")
     return m.done()
 
 
 def tunnel_light():
     m = Module("tunnel_light")
     m.block((-0.75, -0.10, -0.12), (0.75, 0.0, 0.12), (0.55, 0.55, 0.54), rough=0.5, metal=0.4)
-    m.block((-0.72, -0.115, -0.09), (0.72, -0.10, 0.09), (1, 1, 1), rough=0.3, material="Light")
+    m.block((-0.72, -0.115, -0.09), (0.72, -0.10, 0.09), (0.62, 0.59, 0.545), rough=0.3, metal=1.0, material="Light")
     return m.done()
 
 

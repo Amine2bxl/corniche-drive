@@ -1,0 +1,89 @@
+"""Checks on the materials that need no engine: python Tests/shader_test.py. With DXC=/path/to/dxc, every Custom node is compiled as Unreal will do for Direct3D 12."""
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+UNREAL = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(UNREAL / "Content/Python"))
+sys.path.insert(0, str(UNREAL / "Pipeline"))
+from corniche import shaders  # noqa: E402
+from corniche_world import frame, glb, textures  # noqa: E402
+
+# What the shaders of the engine offer to a Custom node and ours use.
+ENGINE = "cbuffer Engine { struct { float MaterialTextureDerivativeMultiply; } View; }\n"
+
+
+def program(master):
+    """A pixel shader around the Custom node, with the same kind of function as the engine writes."""
+    one, table = shaders.table()["masters"][master], shaders.table()
+    parameters = shaders.parameters(master)
+    taken = [f"Texture2D {name}, SamplerState {name}Sampler" if width is None else f"{shaders.WIDTH[width]} {name}" for name, width in parameters]
+    taken += [f"inout {shaders.WIDTH[table['outputs'][name]]} {name}" for name in one["outputs"]]
+    globals_ = "".join(f"Texture2D G{name}; SamplerState G{name}Sampler;\n" if width is None else f"cbuffer B{name} {{ {shaders.WIDTH[width]} G{name}; }}\n" for name, width in parameters)
+    given = [f"G{name}, G{name}Sampler" if width is None else f"G{name}" + (f" + UV.x * {shaders.WIDTH[width]}({', '.join(['1'] * width)})" if name in table["inputs"] else "") for name, width in parameters]
+    outputs = "".join(f"\t{shaders.WIDTH[table['outputs'][name]]} {name} = 0;\n" for name in one["outputs"])
+    total = " + ".join(["Colour"] + [name if table["outputs"][name] == 3 else f"{name}.xxx" for name in one["outputs"]])
+    return (ENGINE + globals_ + f"float3 CustomExpression0({', '.join(taken)})\n{{\n{shaders.code(master)}}}\n"
+            + f"float4 Main(float2 UV : TEXCOORD0) : SV_Target\n{{\n{outputs}\tfloat3 Colour = CustomExpression0({', '.join(given + one['outputs'])});\n\treturn float4({total}, 1);\n}}\n")
+
+
+class Materials(unittest.TestCase):
+    def test_table_is_whole(self):
+        table = shaders.table()
+        known = {f"T_{texture['name']}_{role}" for texture in textures.LIST for role in texture["files"]} | {"T_Noise"}
+        for name in shaders.names():
+            one = shaders.resolved(name)
+            master = table["masters"][one["parent"]]
+            self.assertEqual(set(one["scalars"]), set(master.get("scalars", {})), name)
+            self.assertEqual(set(one["textures"]), set(master["textures"]), name)
+            for texture in one["textures"].values():
+                self.assertTrue(texture in known or texture.startswith("T_Terrain_"), f"{name}: {texture}")
+            self.assertTrue(set(master["inputs"]) <= set(table["inputs"]) and set(master["outputs"]) <= set(table["outputs"]), name)
+        self.assertTrue(set(table["slots"].values()) <= set(shaders.names()))
+
+    def test_every_output_is_written_and_every_input_read(self):
+        for name, one in shaders.table()["masters"].items():
+            body = shaders.text(one["code"])
+            for output in one["outputs"]:
+                self.assertRegex(body, rf"\b{output}\b", f"{name} never writes {output}")
+            for parameter, _ in shaders.parameters(name):
+                self.assertRegex(body, rf"\b{parameter}\b", f"{name} never reads {parameter}")
+
+    def test_nothing_asks_for_derivatives(self):
+        # Nanite materials run in compute shaders: a Custom node must bring its derivatives.
+        for path in shaders.FOLDER.glob("*.hlsl"):
+            self.assertNotRegex(shaders.text(path.name), r"\b(ddx|ddy|fwidth|Texture2DSample|Texture2DSampleBias)\b|\.Sample(Bias)?\(", path.name)
+
+    def test_no_samplers_beyond_the_limit(self):
+        # Direct3D gives 16 to a pixel shader and the engine keeps some.
+        for name, one in shaders.table()["masters"].items():
+            self.assertLessEqual(len(one["textures"]), 12, name)
+
+    @unittest.skipUnless((frame.IMPORT / "world/road").exists(), "the world has not been built here")
+    def test_every_slot_has_a_material(self):
+        slots = set()
+        for folder, step in (("road", 40), ("city", 30), ("modules", 1), ("terrain", 200)):
+            for path in sorted((frame.IMPORT / "world" / folder).glob("*.glb"))[::step]:
+                slots |= {part for mesh in glb.read(path) if mesh.name.startswith("SM_") for part in mesh.parts}
+        self.assertTrue(slots and slots <= set(shaders.table()["slots"]), slots - set(shaders.table()["slots"]))
+
+    @unittest.skipUnless(os.environ.get("DXC"), "set DXC to the path of dxc to compile the shaders")
+    def test_dxc_takes_them(self):
+        for master in shaders.table()["masters"]:
+            with tempfile.TemporaryDirectory() as folder:
+                path = pathlib.Path(folder) / f"{master}.hlsl"
+                path.write_text(program(master))
+                result = subprocess.run([os.environ["DXC"], "-T", "ps_6_6", "-E", "Main", "-HV", "2021", "-Fc", str(path) + ".txt", str(path)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, f"{master}\n{result.stderr[:3000]}")
+                listing = pathlib.Path(str(path) + ".txt").read_text()
+                instructions = len(re.findall(r"^\s+%\d+ = |^\s+call void", listing, re.M))
+                samples = len(re.findall(r"call .*dx\.op\.sample(Level|Grad)?\.", listing))
+                print(f"    {master}: {instructions} instructions, {samples} texture samples")
+
+
+if __name__ == "__main__":
+    unittest.main()

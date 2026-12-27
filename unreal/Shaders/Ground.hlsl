@@ -1,0 +1,50 @@
+// Hills: the aerial photograph gives the colour, close textures give what it cannot show. World-space normal.
+float Wetness = Weather.x, Rain = Weather.z;
+float3x2 P = float3x2(Position.xy, PositionX.xy, PositionY.xy);
+float3 Seen = C.Look(Photo, PhotoSampler, float3x2(UV0, UV0X, UV0Y)).rgb * Exposure * float3(1.06, 0.98, 0.94);
+// The survey's own contrast crushes scrub and woods, which send back 3 to 6 % of the light and not 1 %.
+Seen *= 1.0 + 1.7 * exp(-C.Luminance(Seen) / 0.035);
+float Light = C.Luminance(Seen);
+float4 Wide = C.Look(Noise, NoiseSampler, P / 83.0);
+float4 Middle = C.Look(Noise, NoiseSampler, C.Turned(P) / 9.0);
+
+// Leaves are greener than they are blue or red; dry grass and scrub are in between.
+float Leafy = saturate((Seen.g * 2.0 - Seen.r - Seen.b) / max(Light, 0.01) * 2.6 + 0.10);
+float Steep = 1.0 - VertexNormal.z;
+float Rock = smoothstep(0.26, 0.46, Steep + 0.16 * (Middle.r - 0.5) + 0.10 * (Wide.r - 0.5) - 0.10 * Leafy);
+
+FCorniche::FLayer Grass = C.Layer(GrassColour, GrassColourSampler, GrassNormal, GrassNormalSampler, GrassArm, GrassArmSampler, P / 2.0);
+FCorniche::FLayer Stones = C.Layer(StonesColour, StonesColourSampler, StonesNormal, StonesNormalSampler, StonesArm, StonesArmSampler, C.Turned(P) / 3.0);
+Stones.Bump.xy = Stones.Bump.yx;
+float3 GrassRelief = C.Relief(GrassColour, GrassColourSampler, Grass.Colour), StonesRelief = C.Relief(StonesColour, StonesColourSampler, Stones.Colour);
+float Green = C.Through(saturate(Leafy * 1.15 - 0.10 + 0.5 * (Middle.g - 0.5)), Stones.Arm.r * 0.6 + 0.2, 4.0);
+float3 Bump = lerp(Stones.Bump, Grass.Bump, Green);
+float3 Detail = lerp(StonesRelief, GrassRelief, Green);
+float3 Own = lerp(float3(0.245, 0.205, 0.150) * StonesRelief, float3(0.092, 0.098, 0.040) * GrassRelief, Green);
+float2 Arm = lerp(Stones.Arm.rg, Grass.Arm.rg, Green);
+
+// Cliffs, seen from the side they face.
+float2 Away = abs(VertexNormal.xy);
+float Side = smoothstep(-0.12, 0.12, Away.x - Away.y);
+float3x2 East = float3x2(Position.y, -Position.z, PositionX.y, -PositionX.z, PositionY.y, -PositionY.z), South = float3x2(Position.x, -Position.z, PositionX.x, -PositionX.z, PositionY.x, -PositionY.z);
+float3 CliffA = C.Look(CliffColour, CliffColourSampler, East / 20.0).rgb, CliffB = C.Look(CliffColour, CliffColourSampler, South / 20.0).rgb;
+float3 BumpA = C.Unpacked(C.Look(CliffNormal, CliffNormalSampler, East / 20.0)), BumpB = C.Unpacked(C.Look(CliffNormal, CliffNormalSampler, South / 20.0));
+float3 CliffRelief = C.Relief(CliffColour, CliffColourSampler, lerp(CliffB, CliffA, Side));
+float3 CliffTone = float3(0.36, 0.335, 0.295) * (0.82 + 0.36 * Wide.g);
+
+// Out of reach of the headlights the photograph is enough, and repeats nothing.
+float Near = 1.0 - smoothstep(40.0, 260.0, Depth);
+float3 Colour = Seen * lerp(1.0, Detail, 0.25 + 0.55 * Near);
+Colour = lerp(Colour, Own * lerp(1.0, saturate(Light / 0.14 + 0.35), 0.6), 0.55 * Near);
+Colour = lerp(Colour, lerp(Seen, CliffTone, 0.65) * lerp(1.0, CliffRelief, 0.9), Rock);
+float3 N = VertexNormal;
+float3 Flat = float3(Bump.xy, 0.0) * (0.35 + 0.65 * Near);
+float3 Wall = lerp(float3(BumpB.x, 0.0, -BumpB.y), float3(0.0, BumpA.x, -BumpA.y), Side) * 0.9;
+N = normalize(N + lerp(Flat, Wall, Rock));
+
+Roughness = lerp(lerp(0.86, 0.97, Arm.g), 0.86, Rock);
+Occlusion = lerp(lerp(1.0, Arm.r, 0.7 * Near), 1.0, Rock);
+Specular = lerp(0.30, 0.20, Green);
+C.Soak(0.8 * Wetness, 0.0, 0.8, Colour, Roughness, Specular);
+Normal = N;
+return max(Colour, 0.004);

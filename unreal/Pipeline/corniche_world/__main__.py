@@ -2,7 +2,7 @@
 import sys
 import time
 
-from . import city, layout, modules, photo, relief, road, route, street, terrain, textures
+from . import city, layout, modules, noise, photo, relief, road, route, street, terrain, textures
 
 STEPS = {
     "relief": relief.run,        # laser survey of IGN, the sea cut out
@@ -15,6 +15,7 @@ STEPS = {
     "street": street.run,        # guard rails, balustrades, lamps
     "photo": photo.run,          # aerial photographs
     "textures": textures.run,    # surfaces of Poly Haven
+    "noise": noise.run,          # stains and wear of all materials
 }
 
 
