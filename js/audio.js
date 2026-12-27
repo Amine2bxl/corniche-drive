@@ -3,13 +3,13 @@
 import { Vector3, Matrix4 } from 'three';
 import { fetchBuf, clamp, smooth, lerp } from './core.js';
 import { Surround } from './surround.js';
-const FILES = ['start_v8', 'clunk1', 'clunk2', 'clunk3', 'pops', 'squeal', 'crash'], RUNS = { svj: { free: 'v12_free' }, rs6: {} };
+const FILES = ['start_v8', 'clunk1', 'clunk2', 'clunk3', 'squeal', 'crash'], RUNS = { svj: { free: 'v12_free' }, rs6: {} };
 /** What each car lets through: cabin (exhaust, intake, mechanics), tone at the closed throttle and at full load, gearbox whine. */
 const VOICE = {
   rs6: { cab: [.23, .26, .13], low: 420, high: 1900, air: [800, 2600], boom: 5, out: [1, .30, .20], start: 'start_v8', startG: .34, eng: .95, whine: [21.7, 43.4], whineG: .006, clunk: .10, clunkF: 480, road: .30 },
   svj: { cab: [.25, .42, .24], low: 560, high: 3100, air: [1300, 5200], boom: 3.5, out: [1, .52, .28], start: null, crank: 1, eng: -.55, whine: [17.3, 35.1], whineG: .020, clunk: .62, clunkF: 3400, road: .42 },
 };
-const TUNE = { stock: [1, 1], abt: [1.10, 1.08], mtm: [1.16, 1.14], gintani: [1.20, 1.2], roadster: [1, 1] }, P = new Vector3(), D = new Vector3(), M = new Matrix4();
+const TUNE = { stock: [1, 1, 0], perf: [1.03, 1.03, .25], abt: [1.10, 1.08, .6], mtm: [1.16, 1.14, .9], gintani: [1.20, 1.2, 1], roadster: [1, 1, 0] } /* loudness, brightness, how open the line is */, P = new Vector3(), D = new Vector3(), M = new Matrix4();
 /** 16-bit mono WAV read directly, without the resampling of decodeAudioData: phase marks count in source samples. */
 function pcm(buf) { const v = new DataView(buf); let o = 12; while (o < v.byteLength - 8) { const id = v.getUint32(o), n = v.getUint32(o + 4, true); if (id === 0x64617461) { const a = new Int16Array(buf, o + 8, n >> 1), f = new Float32Array(a.length); for (let i = 0; i < f.length; i++) f[i] = a[i] / 32768; return f; } o += 8 + n + (n & 1); } throw new Error('No data in this WAV file'); }
 
@@ -54,7 +54,7 @@ export class Audio {
   room(len, decay, bright) { const C = this.ctx, L = C.sampleRate * len | 0, ir = C.createBuffer(2, L, C.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0, e = 0; for (let i = 0; i < L; i++) { const t = i / C.sampleRate; lp += ((Math.random() * 2 - 1) - lp) * lerp(bright * 2, bright * .5, clamp(t / len, 0, 1)); d[i] = lp * Math.exp(-t / decay * 1.6) * Math.min(1, i / 200); e += d[i] * d[i]; } const k = .5 / Math.sqrt(e); for (let i = 0; i < L; i++) d[i] *= k; } return ir; }
   setCar(type, pack, exh) {
     this.want = [type, pack, exh]; if (!this.ready) return; const C = this.ctx; this.stopEngine(); this.type = type; this.V = VOICE[type]; this.tune = TUNE[pack] || TUNE.stock; this.boom.gain.value = this.V.boom; const R = {}; for (const k in RUNS[type]) R[k] = this.runs[RUNS[type][k]];
-    try { const n = this.node = new AudioWorkletNode(C, 'engine-sound', { numberOfInputs: 0, numberOfOutputs: 3, outputChannelCount: [1, 1, 1], processorOptions: { type, tuned: pack === 'gintani', runs: R, ...(this.fir[type] ? { fir: this.fir[type].h, firRate: this.fir[type].rate } : {}) } }); this.outs = [0, 1, 2].map((i) => { const g = this.g(1); n.connect(g, i); return g; }); const [x, a, m] = this.outs; x.connect(this.back.i); a.connect(this.bay.i); m.connect(this.bay.i); x.connect(this.cEx); a.connect(this.cIn); m.connect(this.cMe); } catch (e) { console.error('Engine sound could not start', e); this.node = null; }
+    try { const n = this.node = new AudioWorkletNode(C, 'engine-sound', { numberOfInputs: 0, numberOfOutputs: 3, outputChannelCount: [1, 1, 1], processorOptions: { type, tuned: pack === 'gintani', free: this.tune[2], runs: R, ...(this.fir[type] ? { fir: this.fir[type].h, firRate: this.fir[type].rate } : {}) } }); this.outs = [0, 1, 2].map((i) => { const g = this.g(1); n.connect(g, i); return g; }); const [x, a, m] = this.outs; x.connect(this.back.i); a.connect(this.bay.i); m.connect(this.bay.i); x.connect(this.cEx); a.connect(this.cIn); m.connect(this.cMe); } catch (e) { console.error('Engine sound could not start', e); this.node = null; }
   }
   stopEngine() { if (!this.node) return; this.node.port.postMessage({ quit: true }); this.node.disconnect(); for (const g of this.outs) g.disconnect(); this.node = null; }
   /** The simulated engine this sound follows. */
@@ -69,7 +69,7 @@ export class Audio {
   thud(f, len, vol, dest) { if (!this.ready) return; const C = this.ctx, o = C.createOscillator(), g = this.g(0), t = C.currentTime; o.frequency.setValueAtTime(f * 1.6, t); o.frequency.exponentialRampToValueAtTime(f, t + .03); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(1e-4, t + len); o.connect(g); for (const d of [].concat(dest)) g.connect(d); o.start(); o.stop(t + len + .02); o.onended = () => g.disconnect(); }
   tone(f, len, vol, dest = this.uiBus, slide = 1) { if (!this.ready) return; const C = this.ctx, o = C.createOscillator(), g = this.g(0), t = C.currentTime; o.frequency.setValueAtTime(f, t); if (slide !== 1) o.frequency.exponentialRampToValueAtTime(f * slide, t + len); g.gain.setValueAtTime(1e-4, t); g.gain.exponentialRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(1e-4, t + len); o.connect(g).connect(dest); o.start(); o.stop(t + len + .02); o.onended = () => g.disconnect(); }
   /** Unburnt fuel cracking in the exhaust on the overrun. */
-  pop(v = 1) { if (!this.ready) return; if (this.type === 'svj' && this.node) { this.node.port.postMessage({ pop: v * (.6 + Math.random() * .7) }); return; } /* burns inside the modelled pipes */ this.one('pops', v * (.35 + Math.random() * .4), .7 + Math.random() * .5, [this.back.i, this.cEx], ((Math.random() * 6) | 0) * 8000 / 44100, .18); }
+  pop(v = 1) { if (!this.ready) return; this.node?.port.postMessage({ pop: v * (.6 + Math.random() * .7) * (this.type === 'svj' ? 1 : .45 + .5 * this.tune[2]) }); /* burns inside the modelled pipes; the filters of the factory RS6 smother most of it */ }
   ui(kind) { const f = { move: 900, ok: 640, back: 420, big: 220 }[kind] || 800; this.tone(f, kind === 'big' ? .5 : .08, kind === 'big' ? .12 : .03, this.uiBus, kind === 'ok' ? 1.5 : .8); }
   hornOn(on) { if (!this.ready) return; const C = this.ctx, t = C.currentTime; if (on && !this.hn) { const g = this.hg = this.g(0); this.hn = [415, 522].map((f) => { const o = C.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(this.fl('lowpass', 2200)).connect(g); o.start(); return o; }); g.gain.linearRampToValueAtTime(.16, t + .02); g.connect(this.game); } else if (!on && this.hn) { this.hg.gain.linearRampToValueAtTime(0, t + .04); this.hn.forEach((o) => o.stop(t + .06)); this.hn = null; } }
   /** Where a point of the car stands for the listener: distance, side, and how much it faces the camera. */
