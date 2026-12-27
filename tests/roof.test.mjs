@@ -1,0 +1,8 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { read } from './helpers.mjs';
+const src = String(read('js/roof.js')), i = src.indexOf('export function cut'), cut = new Function(src.slice(i, src.indexOf('\n}', i) + 2).replace('export ', '') + '\nreturn cut;')();
+const area = (p) => { let s = 0; for (let t = 0; t < p.length; t += 9) { const u = [p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]], v = [p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]]; s += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; } return s; };
+test('a cut keeps every bit of the sheet and leaves nothing over the hole', () => {
+  const pos = [], nor = [], idx = [], n = 9; for (let j = 0; j <= n; j++) for (let k = 0; k <= n; k++) { pos.push(-1 + 2 * k / n, 1.4, -2 + 3 * j / n); nor.push(0, 1, 0); } for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) { const a = j * (n + 1) + k; idx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); }
+  const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], b = { x: .44, y: 1.2, z0: -1.08, z1: .12 }, c = cut(new Float32Array(pos), new Float32Array(nor), idx, I, b), whole = c.keep.flatMap((q) => pos.slice(q * 3, q * 3 + 3));
+  assert.ok(Math.abs(area(c.ins.p) - .88 * 1.2) < 1e-5); assert.ok(Math.abs(area(whole) + area(c.out.p) + area(c.ins.p) - 6) < 1e-5); for (let t = 0; t < c.out.p.length; t += 9) { const x = (c.out.p[t] + c.out.p[t + 3] + c.out.p[t + 6]) / 3, z = (c.out.p[t + 2] + c.out.p[t + 5] + c.out.p[t + 8]) / 3; assert.ok(!(Math.abs(x) < .4399 && z > -1.0799 && z < .1199)); }
+});

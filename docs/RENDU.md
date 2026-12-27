@@ -11,6 +11,7 @@ Le jeu tourne dans un navigateur ou dans son [application de bureau](APPLICATION
 ## Ordre d'une image
 
 1. Réflexions vivantes : une face de cube par image autour de la voiture, rétroviseur intérieur une image sur deux, rétroviseurs extérieurs quand ils sont visibles.
+   Chaque réflexion retient aussi la distance de ce qu'elle montre. La carrosserie et la route mouillée retrouvent ainsi le bon point du décor, au lieu de le supposer infiniment loin. Écart avec une vraie prise de vue faite depuis la tôle : 57 % de moins vers le sol, 30 % de moins au-dessus de l'horizon. C'est une approximation, pas du ray tracing : ce qui était caché depuis le point de prise de vue reste inconnu.
 2. Ombres du soleil sur deux cascades.
 3. Scène en HDR, avec profondeur. La route et les surfaces mouillées écrivent leur brillance dans le canal alpha.
 4. Occlusion ambiante et ombres de contact (marche dans la profondeur vers le soleil).
@@ -45,6 +46,13 @@ Le jeu tourne dans un navigateur ou dans son [application de bureau](APPLICATION
 Cinq moments fixes, et « Les heures passent » : un jour complet dure environ dix minutes. Le soleil, le ciel, la brume et l'exposition glissent d'un moment au suivant. Les nuages dérivent avec le vent.
 
 Le ciel vient de panoramas photographiés, pas de nuages en volume. Les matins réutilisent les panoramas du soir tournés d'un demi-tour.
+
+### Nuit
+
+- **Étoiles** : les plus brillantes sont à leur vraie place et à leur éclat relatif, elles tournent avec l'heure et apparaissent par ordre d'éclat quand la nuit tombe. Les plus faibles et la Voie lactée sont tirées au hasard selon une densité plausible.
+- **Lune** : dessinée environ deux fois plus grande qu'en réalité, sinon elle se réduit à quelques pixels.
+- **Feux de croisement** : coupure à l'horizon de la voiture, lumière portée loin, sol proche peu éclairé. La forme est réglée à l'œil, pas relevée sur les phares réels.
+- **LED d'habitacle** : six zones calculées dans la matière de l'habitacle. Elles éclairent cuir, carbone et moquette, mais ne projettent pas d'ombre.
 
 ## Caméras
 

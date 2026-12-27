@@ -29,8 +29,10 @@ export const G = {
   uSunDir: { value: new THREE.Vector3(.4, .6, .5) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uCam: { value: new THREE.Vector3() }, uCarPos: { value: new THREE.Vector3(0, -1e4, 0) }, uCarDir: { value: new THREE.Vector3(0, 0, 1) },
   uHead: { value: 0 }, uFrame: { value: 0 },
+  // reflections (js/env.js): where the map was taken, the map itself for the wet road, and whether it is there
+  uEnvAt: { value: new THREE.Vector3() }, uLive: { value: null }, uLiveW: { value: 0 },
   // cabin openings in car space: A = half width, belt line, roof; C = windscreen header z, rear z, front z, floor
-  uCarInv: { value: new THREE.Matrix4() }, uCabA: { value: new THREE.Vector3(.74, .93, 1.33) }, uCabC: { value: new THREE.Vector4(.43, -1.9, 1.1, .32) }, uAmb: { value: new THREE.Color(0, 0, 0) },
+  uCarInv: { value: new THREE.Matrix4() }, uCabA: { value: new THREE.Vector3(.74, .93, 1.33) }, uCabC: { value: new THREE.Vector4(.43, -1.9, 1.1, .32) }, uAmb: { value: new THREE.Color(0, 0, 0) }, uLedOn: { value: 0 }, uLed: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLedA: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLedB: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uLedD: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   // street or tunnel lamps closest to the car (world position, strength), their colour, and the light its rear lamps throw on the road
   uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uLampCol: { value: new THREE.Color(1, .72, .42) }, uTail: { value: 0 },
 };
@@ -39,6 +41,9 @@ const LAMPLIGHT = { head: 'uniform vec4 uLamps[6]; uniform vec3 uLampCol;', afte
 
 // ---- global shader chunk overrides: aerial perspective instead of plain fog
 const C = THREE.ShaderChunk;
+// Shape of the car's headlights, the only spot lights with a decay below 1: most of the light far ahead, little in front of the bumper, and for the low beam nothing above the horizon of the car.
+{ const a = 'light.color = spotLight.color * spotAttenuation;'; if (!C.lights_pars_begin.includes(a)) console.warn('Headlight shape not applied'); C.lights_pars_begin = C.lights_pars_begin.replace(a, `${a}
+			if ( spotLight.decay < 1. ) { vec3 up = normalize( viewMatrix[1].xyz - spotLight.direction * dot( viewMatrix[1].xyz, spotLight.direction ) ); float el = - dot( light.direction, up ); light.color *= ( .07 + .93 * exp( min( el, 0. ) * 15. ) ) * ( spotLight.decay < .93 ? smoothstep( .022, -.012, el ) : 1. ); }`); }
 // The soft shadow filter turns its sample disk by a fixed per-pixel noise, which stays on screen as a dot pattern.
 // Shift it with the sub-pixel camera jitter (it lives in the projection) so the temporal pass averages it out.
 { const from = 'interleavedGradientNoise( gl_FragCoord.xy ) * PI2', k = C.shadowmap_pars_fragment; if (!k.includes(from)) console.warn('Shadow filter changed in three.js: temporal shadow noise is off'); C.shadowmap_pars_fragment = '#ifndef USE_TRANSMISSION\nuniform mat4 projectionMatrix;\n#endif\n' + k.replaceAll(from, '( interleavedGradientNoise( gl_FragCoord.xy ) + fract( projectionMatrix[ 2 ][ 0 ] * 91733. + projectionMatrix[ 2 ][ 1 ] * 37171. ) ) * PI2'); }
@@ -73,13 +78,32 @@ C.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, ff); }
 #endif`;
 
+// A reflection map shows the surroundings as seen from the one point where it was taken. Looked up by direction alone, a wall 3 m away reflects as if it were on the
+// horizon, and everything jumps when the map is taken again further on. js/env.js keeps the distance of what each texel shows (its inverse, in the alpha of the sharpest
+// level): here the reflected ray is followed to that surface. An approximation, not ray tracing: what the map did not see is not there.
+export const ENVNEAR = `
+#define LIVEBOX
+uniform vec3 uEnvAt; uniform float uEnvK;
+vec3 envNear(samplerCube m, vec3 d, vec3 q){ // d: reflected direction, q: point of the car or of the road, from where the map was taken. Exact for a flat surface
+  float a=max(textureLod(m,d,0.).a,1.2e-4), t=1./a; vec3 e=q+d*t; float g=length(e)*max(textureLod(m,e,0.).a,1.2e-4), u=t+(1.-g)/a;
+  return q+d*(u<t*.12?t/g:u);
+}
+`;
+{ const a = 'vec4 envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );', k = C.envmap_physical_pars_fragment; if (!k.includes(a)) console.warn('Reflection lookup changed in three.js: nearby reflections are off');
+  C.envmap_physical_pars_fragment = k.replace(a, `#ifdef LIVEBOX
+			vec3 envQ = cameraPosition + ( vec4( - vViewPosition, 0. ) * viewMatrix ).xyz - uEnvAt, envD = reflectVec; if ( uEnvK > .5 ) reflectVec = envNear( envMap, envD, envQ );
+			#endif
+			${a}
+			#ifdef LIVEROAD
+			float liveW = uLiveW * smoothstep( 120., 45., length( envQ ) ); if ( liveW > 0. ) envMapColor.rgb = mix( envMapColor.rgb, textureLod( uLive, envNear( uLive, envD, envQ ), roughnessToMip( roughness ) * 5. / ENVMAP_MAX_LOD ).rgb / max( envMapIntensity, .001 ), liveW );
+			#endif`); }
 // Textures sampled half a mip sharper than the hardware default.
 const LODB = '#undef texture2D\n#define texture2D(s,u) texture(s,u,-.6)\n';
 /** Extend a built-in material. Each hook is GLSL; `key` must identify the variant. */
 // Interior shading: outside light only enters through the glass. The live reflection probe sits outside the car,
 // so every cabin surface tests its reflection and normal rays against the roof, doors and windows.
 export const CABIN = {
-  head: `uniform float uIn; uniform mat4 uCarInv; uniform vec3 uCabA,uAmb; uniform vec4 uCabC;
+  head: `uniform float uIn,uLedOn; uniform vec3 uLed[6],uLedA[6],uLedB[6],uLedD[6]; uniform mat4 uCarInv; uniform vec3 uCabA,uAmb; uniform vec4 uCabC;
 float cabVis(vec3 p,vec3 r,float s){ r+=vec3(1e-4); vec3 q=vec3(r.x>0.?uCabA.x:-uCabA.x,r.y>0.?uCabA.z:uCabC.w,r.z>0.?uCabC.z:uCabC.y), t=max((q-p)/r,0.); float m=min(t.x,min(t.y,t.z)); vec3 e=p+r*m; float w=smoothstep(uCabC.x-s,uCabC.x+s,e.z);
   return t.y<=m ? (r.y>0.?w:0.) : smoothstep(uCabA.y-s,uCabA.y+s,e.y)*mix(1.-smoothstep(uCabA.z-s*1.6,uCabA.z,e.y),1.,w); }`,
   after: `if(uIn>.5){ vec3 cp=(uCarInv*vec4(vWPos,1.)).xyz, cn=normalize(mat3(uCarInv)*inverseTransformDirection(normal,viewMatrix)), cv=normalize(mat3(uCarInv)*(cameraPosition-vWPos)); float rs=material.roughness, cs=cabVis(cp,reflect(-cv,cn),.04+rs*.5);
@@ -92,13 +116,17 @@ float cabVis(vec3 p,vec3 r,float s){ r+=vec3(1e-4); vec3 q=vec3(r.x>0.?uCabA.x:-
 #endif
   // what reaches the trim has already bounced off the road, the seats and the glass: far more neutral than the sky itself
   reflectedLight.indirectDiffuse=mix(vec3(dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722)))/max(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),1e-4)*diffuseColor.rgb,reflectedLight.indirectDiffuse,.32); reflectedLight.indirectSpecular=mix(vec3(dot(reflectedLight.indirectSpecular,vec3(.2126,.7152,.0722))),reflectedLight.indirectSpecular,.40);
-  reflectedLight.indirectDiffuse+=uAmb*diffuseColor.rgb*exp(-abs(cp.y-uCabA.y+.06)*3.2); }`,
+  reflectedLight.indirectDiffuse+=uAmb*diffuseColor.rgb*exp(-abs(cp.y-uCabA.y+.06)*3.2);
+  // the six circuits of diodes, one half of the car at a time: diffuse light by distance and angle, and their stretched reflection in lacquer, carbon and metal
+  if(uLedOn>.5){ float sd=cp.x<0.?-1.:1.; vec3 lp=vec3(abs(cp.x),cp.yz), ln=vec3(cn.x*sd,cn.yz), lv=vec3(cv.x*sd,cv.yz), ld=vec3(0.), ls=vec3(0.); float ex=min(2./max(rs*rs*rs*rs,.0016),900.);
+    for(int i=0;i<6;i++){ vec3 ab=uLedB[i]-uLedA[i], to=uLedA[i]+ab*clamp(dot(lp-uLedA[i],ab)/dot(ab,ab),0.,1.)-lp; float d2=dot(to,to); vec3 l=to*inversesqrt(d2+1e-5); float wn=max(1.-d2*1.1,0.), k=smoothstep(-.10,.75,-dot(l,uLedD[i]))*wn*wn/(d2+.006); ld+=uLed[i]*k*max(dot(ln,l)*.9+.1,0.); ls+=uLed[i]*k*max(dot(ln,l),0.)*pow(max(dot(ln,normalize(l+lv)),0.),ex)*(ex+8.); }
+    reflectedLight.directDiffuse+=ld*diffuseColor.rgb; reflectedLight.directSpecular+=ls*.0065; } }`,
 };
 export function patch(mat, o) {
   if (o.cabin) { (o.uniforms ||= {}).uIn ||= { value: 0 }; o.head = (o.head || '') + CABIN.head; o.after = (o.after || '') + CABIN.after; }
   if (o.lamps) { o.head = (o.head || '') + LAMPLIGHT.head; o.after = (o.cabin ? LAMPLIGHT.after.replace('if(uLamps[i].w<=0.)', 'if(uLamps[i].w<=0.||uIn>.5)') : LAMPLIGHT.after) + (o.after || ''); }
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, G, o.uniforms || {});
+  const envK = mat.userData.envK = { value: 0 }; mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, G, o.uniforms || {}, { uEnvK: envK });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vOPos; varying vec3 vONor; uniform float uTime;\n${o.vhead || ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vnormal || ''}`)
@@ -109,7 +137,7 @@ export function patch(mat, o) {
  vWPos = (modelMatrix*wq).xyz; }`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>\n${o.vend || ''}`);
     let f = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vOPos; varying vec3 vONor; uniform float uTime,uWet,uNight,uHead,uFrame; uniform vec3 uSunDir,uSunCol,uCam,uCarPos,uCarDir;\n${NOISE}\n${o.head || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vOPos; varying vec3 vONor; uniform float uTime,uWet,uNight,uHead,uFrame; uniform vec3 uSunDir,uSunCol,uCam,uCarPos,uCarDir;\n${ENVNEAR}\n${NOISE}\n${o.head || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color || ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.rough || ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${o.metal || ''}`)
@@ -123,6 +151,12 @@ export function patch(mat, o) {
   };
   mat.customProgramCacheKey = () => o.key;
   return mat;
+}
+const SHADOWS = {};
+/** three.js draws all shadows with one material, and prepares it again each time a single object follows a repeated or skinned one. With one material for each case it is ready for good. */
+export function shadowKinds(root) {
+  root.traverse((o) => { if (!o.isMesh || o.customDepthMaterial || !(o.isInstancedMesh || o.isSkinnedMesh) || [].concat(o.material).some((m) => m.alphaTest > 0 || m.alphaMap || m.alphaToCoverage || m.displacementMap)) return; const k = o.isSkinnedMesh ? 'skin' : o.instanceColor ? 'colour' : 'many'; o.customDepthMaterial = SHADOWS[k] ||= new THREE.MeshDepthMaterial(); });
+  return root;
 }
 export const NOISE = `
 float h12(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }

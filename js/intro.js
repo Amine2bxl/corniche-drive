@@ -25,14 +25,14 @@ const ROAD_T = ROAD.slice(0, -1).reduce((a, s) => a + s.T, 0) + 1.1;
 export class Intro {
   constructor(app) {
     this.app = app; this.phase = null; this.t = 0; this.k = 0; this.i = 0; this.gas = 0; this.z = 0; this.p = new V(); this.l = new V(); this.root = $('film'); this.btn = SPEEDS.map((s, i) => { const b = document.createElement('button'); b.innerHTML = `<b>${s.n}</b><span>${s.d}</span>`; b.addEventListener('click', () => this.choose(i)); b.addEventListener('pointermove', (e) => { if (i !== this.i && (e.movementX || e.movementY)) this.point(i); }); /* a mouse at rest under a button that appears is not a choice */ $('ask-l').append(b); return b; });
-    $('film-skip').addEventListener('click', () => { this.skip = true; });
+    $('film-skip').addEventListener('click', () => { (app.advert?.on ? app.advert : this).skip = true; });
   }
   get on() { return this.phase !== null; }
   /** The garage part is playing: main.js leaves the camera and the throttle to the film. */
   get room() { return this.phase === 'room' || (this.phase === 'cut' && this.app.mode === 'garage'); }
   /** Leaves the garage for a place on the road. The film can be turned off in the settings. */
   async leave(spot) {
-    const a = this.app; if (this.on || a.mode !== 'garage' || !a.ready) return; if (!load('intro', true)) return a.toDrive(spot);
+    const a = this.app; if (this.on || a.advert.on || a.mode !== 'garage' || !a.ready) return; if (!load('intro', true)) return a.toDrive(spot);
     a.audio.start().catch((e) => console.warn('Audio could not start', e)); a.setView('front'); this.spot = spot; this.phase = 'room'; this.t = 0; this.z = 0; this.shot = -1; this.skip = this.lit = false; this.k = 0; document.body.classList.add('film'); this.root.hidden = false; $('ask').hidden = true; $('film-skip').hidden = false; $('film-card').className = ''; document.activeElement?.blur(); this.label();
   }
   /** Advances the film with real time, answers with the time that the game must advance by. */

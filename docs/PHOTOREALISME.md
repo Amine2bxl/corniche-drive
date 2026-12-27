@@ -34,7 +34,8 @@ Par ordre d'effet sur l'image :
 4. **Habitacle SVJ** : facettes visibles au coussin d'airbag et à la garniture de toit, compteurs à affiner.
 5. **Rues vides** : pas de piétons. Une première version existe, retirée après le blocage de l'application.
 6. **Entrée et sortie de voiture** : pas d'animation de porte, d'installation au volant ni de geste sur les rétroviseurs.
-7. **Caméra** : inertie, flou et exposition existent. Il manque le grain, le souffle et les défauts d'une vraie optique embarquée.
+7. **Diffuseur de la SVJ** : lames un peu beiges sous les lampes du garage.
+8. **Caméra** : inertie, flou et exposition existent. Il manque le grain, le souffle et les défauts d'une vraie optique embarquée.
 
 ## Non vérifié
 
