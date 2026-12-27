@@ -1,4 +1,5 @@
 """Checks on the world pipeline that need neither network nor Unreal: python Tests/pipeline_test.py. Those on the generated meshes run when Import/world is there."""
+import json
 import pathlib
 import sys
 import tempfile
@@ -10,7 +11,7 @@ UNREAL = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(UNREAL / "Content/Python"))
 sys.path.insert(0, str(UNREAL / "Pipeline"))
 from corniche import shaders  # noqa: E402
-from corniche_world import frame, glb, ign, modules, route, sources, sweep, textures  # noqa: E402
+from corniche_world import frame, glb, ign, modules, plants, route, sources, sweep, textures  # noqa: E402
 
 
 def facing(mesh):
@@ -22,6 +23,10 @@ def facing(mesh):
         size = np.linalg.norm(normal, axis=1)
         out[name] = size[(normal * mesh.normals[faces[:, 0]]).sum(1) < 0].sum() / max(size.sum(), 1e-9)
     return out
+
+
+def plants_radius(name):
+    return json.loads((frame.IMPORT / "world/plants/plants.json").read_text(encoding="utf-8"))[name]["radius"]
 
 
 class Sources(unittest.TestCase):
@@ -100,6 +105,28 @@ class Pieces(unittest.TestCase):
                 self.assertTrue(file["url"].startswith("https://dl.polyhaven.org/") and len(file["md5"]) == 32)
 
 
+class Plants(unittest.TestCase):
+    def test_drawings(self):
+        """Each plant stands on the ground, has the size of its kind, and all that its materials read. One drawing of each kind."""
+        sizes = {"aleppo": (4, 16), "parasol": (8, 16), "oak": (3, 9), "olive": (3, 7), "cypress": (7, 16), "plane": (8, 16), "eucalyptus": (9, 20), "date": (6, 14), "fan": (7, 18)}
+        farthest = shaders.table()["farthest"]["Wind.hlsl"] / 100.0
+        for name in sorted({name.rsplit("_", 1)[0] + "_0" for name in plants.PLANTS}):
+            mesh = plants.draw(name)
+            low, high = sizes.get(name[:-2], (0.1, 3.5))
+            height, radius = plants.size(mesh)
+            self.assertTrue(low < height < high and 0.1 < radius < height + 1.0, f"{name}: {height:.1f} m, {radius:.1f} m")
+            self.assertTrue(np.isfinite(mesh.positions).all() and np.abs(np.linalg.norm(mesh.normals, axis=1) - 1).max() < 1e-3, name)
+            self.assertTrue(set(mesh.parts) <= {"Leaf", "Bark"} and len(mesh.uvs) == 2 and mesh.colours is not None, name)
+            self.assertTrue(-0.5 < mesh.positions[:, 1].min() <= 0.0, name)
+            self.assertLess(mesh.triangles, 220000, name)
+            turn, reach = mesh.uvs[1].T
+            self.assertTrue((turn >= 0).all() and (turn <= 1).all() and (reach >= 0).all(), name)
+            # Beyond that the engine would cut the movement short. In a storm the shader goes 2.2 times as far as in the breeze that the files speak of, and a gust adds to it.
+            self.assertLess(reach.max() * 2.2 * 1.45, farthest, name)
+            foot = mesh.positions[:, 1] < 0.02
+            self.assertLess(reach[foot].max(), 0.02, f"{name} slides over the ground")
+
+
 @unittest.skipUnless((frame.IMPORT / "world/road").exists() and (frame.IMPORT / "world/terrain").exists(), "the world has not been built here")
 class World(unittest.TestCase):
     @classmethod
@@ -175,16 +202,54 @@ class World(unittest.TestCase):
 
     def test_instances(self):
         """Every row can be placed, on a module that exists, and none of them in the way of the cars."""
-        known = {path.stem[3:] for path in (frame.IMPORT / "world/modules").glob("SM_*.glb")}
+        known = {path.stem.split("_", 1)[1] for folder in ("modules", "plants") for path in (frame.IMPORT / "world" / folder).glob("*.glb")}
         for path in sorted((frame.IMPORT / "world/instances").glob("*.bin")):
             rows = np.fromfile(path, np.float32).reshape(-1, 14).astype(float)
             self.assertIn(path.stem.split("_", 1)[1], known)
             self.assertTrue(np.isfinite(rows).all() and len(rows), path.name)
             self.assertLess(np.abs(np.linalg.norm(rows[:, 3:7], axis=1) - 1).max(), 1e-5, path.name)
-            self.assertTrue((rows[:, 7:10] > 0.05).all() and (rows[:, 7:10] < 20).all(), path.name)
-            self.assertTrue((rows[:, 10:] >= 0).all() and (rows[:, 10:] <= 1).all(), path.name)
+            self.assertTrue((rows[:, 7:10] > 0.04).all() and (rows[:, 7:10] < 20).all(), path.name)
+            brightest = 2.0 if path.stem.split("_")[0] in ("woods", "scrub", "grass", "meadow") else 1.0          # the colour of a plant is that of its kind, more or less
+            self.assertTrue((rows[:, 10:13] >= 0).all() and (rows[:, 10:13] <= brightest).all() and (rows[:, 13] >= 0).all() and (rows[:, 13] <= 1).all(), path.name)
             if path.stem != "street_tunnel_light":
-                self.assertEqual(len(self.passage(rows[:, :3], 0.0)), 0, path.name)
+                self.assertEqual(len(self.passage(rows[:, :3] + [0.0, 0.3, 0.0], 0.0)), 0, path.name)
+
+    def test_trees_leave_the_road_free(self):
+        """No trunk on the asphalt, and no branches where cars pass: every leaf of some trees near the road is looked at."""
+        from scipy.spatial import cKDTree
+        from corniche_world import layout
+        road, chance = layout.get(), np.random.default_rng(3)
+        tree = cKDTree(np.stack([road.x, road.z], 1))
+        trunks = np.fromfile(frame.IMPORT / "world/instances/touch_trunk.bin", np.float32).reshape(-1, 14).astype(float)
+        self.assertGreater(len(trunks), 5000)
+        self.assertEqual(len(self.passage(trunks[:, :3] + [0.0, 1.0, 0.0], 0.15)), 0)
+        looked = 0
+        for path in sorted((frame.IMPORT / "world/instances").glob("woods_*.bin")):
+            rows = np.fromfile(path, np.float32).reshape(-1, 14).astype(float)
+            near = np.where(tree.query(rows[:, [0, 2]])[0] < 4.5 + rows[:, 7] * plants_radius(path.stem[6:]))[0]
+            mesh = glb.read(frame.IMPORT / f"world/plants/SM_{path.stem[6:]}.glb")[0]
+            points = mesh.positions[np.unique(mesh.parts["Leaf"])][::37].astype(float)
+            for row in rows[chance.permutation(near)[:40]]:
+                turn = 2.0 * np.arctan2(row[4], row[6])
+                local = points * row[7:10]
+                placed = np.stack([local[:, 0] * np.cos(turn) + local[:, 2] * np.sin(turn), local[:, 1], local[:, 2] * np.cos(turn) - local[:, 0] * np.sin(turn)], 1) + row[:3]
+                stuck = len(self.passage(placed, -0.1)) / len(placed)
+                self.assertLess(stuck, 0.02, f"{path.stem} at {row[:3].round(1)}: {stuck:.1%} of its leaves are in the way")
+                looked += 1
+        self.assertGreater(looked, 300)
+
+    def test_far_woods_are_part_of_the_hills(self):
+        """Beyond the trees that stand there one by one, crowns are relief, and the ground says so to its material."""
+        from corniche_world import canopy
+        far = canopy.beyond()
+        self.assertEqual(far[canopy.from_road() < canopy.REACH - 25.0].max(), 0.0)
+        self.assertGreater((far > 1.0).sum(), 5e6)
+        green = 0
+        for path in sorted((frame.IMPORT / "world/terrain").glob("*.glb"))[::40]:
+            show = next(mesh for mesh in glb.read(path) if mesh.name.startswith("SM_"))
+            self.assertIsNotNone(show.colours, path.name)
+            green += int((show.colours[:, 0] > 128).sum())
+        self.assertGreater(green, 10000)
 
 
 if __name__ == "__main__":

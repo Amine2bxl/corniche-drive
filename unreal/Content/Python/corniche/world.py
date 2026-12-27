@@ -26,6 +26,17 @@ MODULES = {
 }
 THIN = {"bars", "post", "lamp"}                 # keep the surface that they cover when they become smaller than a pixel
 
+# Plants are opaque leaves that keep the surface they cover from afar. Grass is too low to matter to Lumen, a crown is not.
+LEAVES = {"preserve_area": True, "leaves": True}
+GRASS, SHRUB, TREE = {**LEAVES, "fallback_share": 0.10}, {**LEAVES, "fallback_share": 0.06, "distance_field_scale": 0.4}, {**LEAVES, "fallback_share": 0.03, "distance_field_scale": 0.5}
+KINDS = {**dict.fromkeys(("tuft", "dry", "mixed", "green"), GRASS), **dict.fromkeys(("lentisk", "rosemary", "cistus", "broom", "spurge", "oleander", "bougainvillea", "agave", "pear"), SHRUB)}
+
+# Files of placements by the first word of their name: metres up to which they are drawn (0 for any distance, None for that of the module), shadow, metres up to which the wind moves them, square of one actor, always loaded.
+# Woods stay at any distance, because the ground below them shows litter and no crowns. Grass goes in two steps, and nobody sees either.
+SCATTERED = {
+    "woods": (0.0, True, 70.0, 1024.0, True), "scrub": (260.0, True, 45.0, PIECES, False), "grass": (75.0, False, 45.0, PIECES, False), "meadow": (40.0, False, 40.0, PIECES, False),
+}
+
 
 # Parts of the cars by the last word of their file. A body has 780,000 triangles: three files at a time. Lacquer shows every step in a surface.
 BODY = {"fallback_share": 0.06, "distance_field_scale": 1.0, "fine": True}
@@ -44,8 +55,14 @@ def folder(group):
     return f"{assets.ROOT}/Cars" if group == "cars" else f"{MESHES}/{group.capitalize()}"
 
 
+def package(module):
+    """The mesh that a file of placements names: a drawing of a plant, what stops a car, or one of the pieces of houses and streets."""
+    plant = next((name for name in (f"SM_{module}", f"COL_{module}") if (assets.IMPORT / f"world/plants/{name}.glb").exists()), None)
+    return f"{folder('plants')}/{plant}" if plant else f"{folder('modules')}/SM_{module}"
+
+
 def options(**changes):
-    return assets.filled(unreal.CornicheMeshOptions, **{"nanite": True, "preserve_area": False, "fallback_share": 0.3, "distance_field_scale": 0.0, "precise_coordinates": False, "fine": False, **changes})
+    return assets.filled(unreal.CornicheMeshOptions, **{"nanite": True, "preserve_area": False, "leaves": False, "fallback_share": 0.3, "distance_field_scale": 0.0, "precise_coordinates": False, "fine": False, **changes})
 
 
 def work():
@@ -57,6 +74,8 @@ def work():
         name = path.stem[3:]
         _, _, solid = MODULES.get(name, (900, True, False))
         yield "modules", path, {"fallback_share": 1.0 if solid else 0.5, "distance_field_scale": 1.0 if solid else 0.0, "preserve_area": name in THIN}, 32
+    for path in sorted((assets.IMPORT / "world/plants").glob("*.glb")):
+        yield "plants", path, KINDS.get(path.stem[3:].rsplit("_", 1)[0], TREE), 8
     for path in sorted((assets.IMPORT / "cars").glob("SM_*.glb")):
         yield "cars", path, PARTS.get(path.stem.rsplit("_", 1)[1], OTHERS), 3
 
@@ -117,18 +136,19 @@ def build_level(memory, report):
             counts[place] = library.place_meshes(some, place, not touched)
             if counts[place] != len(some):
                 raise RuntimeError(f"{place}: {counts[place]} of {len(some)} placed; the log says why")
-    pieces = {}
+    pieces, wanted = {}, {}
     for path in sorted((assets.IMPORT / "world/instances").glob("*.bin")):
         group, module = path.stem.split("_", 1)
         reach, shadow, _ = MODULES.get(module, (900, True, False))
-        pieces.setdefault(group, []).append(assets.filled(unreal.CornicheScatter, file=str(path), package=f"{folder('modules')}/SM_{module}", range=float(reach), shadow=shadow))
-    for group, what in pieces.items():
+        far, shade, sway, cell, always = SCATTERED.get(group, (None, shadow, 0.0, PIECES, False))
+        pieces.setdefault((group, cell, always), []).append(assets.filled(unreal.CornicheScatter, file=str(path), package=package(module), range=float(reach if far is None else far), shadow=shade, sway=sway))
+        wanted[group] = wanted.get(group, 0) + path.stat().st_size // 56
+    for (group, cell, always), what in pieces.items():
         place = f"Pieces/{group.capitalize()}"
         library.clear_folder(place)
-        counts[place] = library.place_instances(what, place, PIECES, False)
-        wanted = sum((assets.IMPORT / "world/instances").joinpath(f"{group}_{str(one.get_editor_property('package')).rsplit('/SM_', 1)[1]}.bin").stat().st_size // 56 for one in what)
-        if counts[place] != wanted:
-            raise RuntimeError(f"{place}: {counts[place]} of {wanted} placed; the log says why")
+        counts[place] = library.place_instances(what, place, cell, always)
+        if counts[place] != wanted[group]:
+            raise RuntimeError(f"{place}: {counts[place]} of {wanted[group]} placed; the log says why")
 
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     there = actors.get_all_level_actors()

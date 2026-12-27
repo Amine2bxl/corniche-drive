@@ -150,6 +150,7 @@ UStaticMesh* Prepare(const FString& PackageName, const Shape& Source, const TMap
 	Build.bUseFullPrecisionUVs = Options.bPreciseCoordinates;
 	Build.bUseHighPrecisionTangentBasis = Options.bFine;
 	Build.DistanceFieldResolutionScale = Options.DistanceFieldScale;
+	Build.bGenerateDistanceFieldAsIfTwoSided = Options.bLeaves;
 
 	TArray<FStaticMaterial> Slots;
 	const UMaterialInterface* const* Whole = Materials.Find(FName(*Name));
@@ -352,9 +353,17 @@ int32 UCornicheImportLibrary::PlaceInstances(const TArray<FCornicheScatter>& Wha
 		{
 			UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(Actor, MakeUniqueObjectName(Actor, UInstancedStaticMeshComponent::StaticClass(), *Batch->Mesh->GetName()), RF_Transactional);
 			Component->SetStaticMesh(Batch->Mesh);
-			Settle(*Component, false);
-			Component->SetCastShadow(Batch->Scatter->bShadow);
-			if (Batch->Scatter->Range > 0.0f) Component->SetCullDistances(static_cast<int32>(90.0f * Batch->Scatter->Range), static_cast<int32>(100.0f * Batch->Scatter->Range));
+			const bool bTouched = IsTouchedOnly(Batch->Mesh->GetName());
+			Settle(*Component, bTouched);
+			if (!bTouched)
+			{
+				Component->SetCastShadow(Batch->Scatter->bShadow);
+				if (Batch->Scatter->Range > 0.0f) Component->SetCullDistances(static_cast<int32>(90.0f * Batch->Scatter->Range), static_cast<int32>(100.0f * Batch->Scatter->Range));
+				// Shadows do not follow the wind: they would have to be drawn anew in every picture, for a movement that nobody looks for there.
+				Component->SetEvaluateWorldPositionOffset(Batch->Scatter->Sway > 0.0f);
+				Component->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt32(100.0f * Batch->Scatter->Sway));
+				Component->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
+			}
 			Component->SetupAttachment(Root);
 			Component->SetNumCustomDataFloats(4);
 			Component->PreAllocateInstancesMemory(Batch->Where.Num());

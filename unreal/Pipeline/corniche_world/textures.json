@@ -313,6 +313,31 @@
      "md5": "2c9bf3c74ae655fd0b5e0deded6e5a3e"
     }
    }
+  },
+  {
+   "name": "pine_bark",
+   "use": "trunks",
+   "metres": 2.0,
+   "authors": [
+    "Dimitrios Savva"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_diff_2k.jpg",
+     "bytes": 3167561,
+     "md5": "d10980446d36a65a73081cf61bc84992"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_nor_dx_2k.jpg",
+     "bytes": 4526173,
+     "md5": "df0b191cb9b214ca3af649ff4c48e2f2"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/pine_bark/pine_bark_arm_2k.jpg",
+     "bytes": 3084928,
+     "md5": "e8a438551d14ac7dccbaee5cc2c5fe45"
+    }
+   }
   }
  ]
 }

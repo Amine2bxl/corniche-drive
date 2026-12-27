@@ -6,7 +6,7 @@ import pathlib
 import sys
 import time
 
-from . import city, layout, modules, noise, photo, record, relief, road, route, sources, street, terrain, textures
+from . import city, layout, modules, noise, photo, plants, record, relief, road, route, sources, street, terrain, textures, woods
 
 HERE = pathlib.Path(__file__).parent
 
@@ -19,7 +19,9 @@ STEPS = {
     "modules": modules.run,      # windows, shutters, balconies, lamps: drawn once
     "city": city.run,            # 11,000 buildings, open walls where a driver sees them
     "street": street.run,        # guard rails, balustrades, lamps
-    "photo": photo.run,          # aerial photographs
+    "plants": plants.run,        # trees, shrubs and grasses: drawn once
+    "woods": woods.run,          # the trees that the laser has seen, scrub, grass beside the road
+    "photo": photo.run,          # aerial photographs, without the trees that stand there now
     "textures": textures.run,    # surfaces of Poly Haven
     "noise": noise.run,          # stains and wear of all materials
 }

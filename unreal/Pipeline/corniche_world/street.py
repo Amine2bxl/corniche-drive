@@ -1,4 +1,4 @@
-"""What stands along the road: posts of guard rails, bars of balustrades, street lamps, lights of the tunnels. Instances of modules.py."""
+"""What stands along the road: posts of guard rails, bars of balustrades, street lamps, lights of the tunnels. Instances of modules.py; a lamp also stops a car, with the trunk of woods.py."""
 import numpy as np
 
 from . import frame, layout
@@ -13,7 +13,7 @@ def _towards_road(road, side, station):
 
 
 def run(out=frame.IMPORT / "world"):
-    road, pieces, chance = layout.get(), Instances(), np.random.default_rng(7)
+    road, pieces, posts, chance = layout.get(), Instances(), Instances(), np.random.default_rng(7)
     metal, green = (0.62, 0.64, 0.66), (0.78, 0.80, 0.78)
 
     def put(module, side, station, lateral, height, colour=metal, scale=(1.0, 1.0, 1.0)):
@@ -34,7 +34,6 @@ def run(out=frame.IMPORT / "world"):
     # Lamps: in towns, on the pavement or behind the parapet; lanterns where the street is narrow and old.
     every = int(round(LAMPS / road.step))
     old = (road.x > 1500) & ~road.circuit & (road.half < 4.3)
-    count = 0
     for k, q in enumerate(range(0, road.count, every)):
         side = road.sides[k % 2]
         if road.tunnel[q] or road.town[q] < 0.55:
@@ -42,7 +41,8 @@ def run(out=frame.IMPORT / "world"):
         lantern = bool(old[q])
         lateral = side.edge[q] - (0.30 if side.kind[q] in (WALL, DROP) or side.kerb[q] > 0.05 else -0.25)
         put("lantern" if lantern else "lamp", side, q, lateral, side.level[q], (1.0, 1.0, 1.0))
-        count += 1
+        x, z = road.place(q, side.sign * lateral)
+        posts.add("trunk", (x, side.level[q], z), _towards_road(road, side, q), (1.0, 1.0, 1.0), chance, (0.09, 3.0, 0.09))
 
     # Tunnels: a line of lights on each side of the vault.
     for q in np.where(road.tunnel)[0]:
@@ -51,4 +51,4 @@ def run(out=frame.IMPORT / "world"):
                 x, z = road.place(q, side.sign * 2.1)
                 pieces.add("tunnel_light", (x, road.y[q] + TUBE - 0.32, z), (road.rx[q], road.rz[q]), (1.0, 1.0, 1.0), chance)
     print(f"street: {pieces.count()} pieces: " + ", ".join(f"{name} {len(rows)}" for name, rows in sorted(pieces.rows.items())))
-    return pieces.write(out / "instances", "street")
+    return [*pieces.write(out / "instances", "street"), *posts.write(out / "instances", "posts")]

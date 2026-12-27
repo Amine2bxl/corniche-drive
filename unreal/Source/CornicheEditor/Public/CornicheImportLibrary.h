@@ -31,6 +31,10 @@ struct FCornicheMeshOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Import)
 	float DistanceFieldScale = 1.0f;
 
+	/** Leaves and blades have no inside: rays of Lumen that meet one from behind have met it all the same. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Import)
+	bool bLeaves = false;
+
 	/** For surfaces whose texture coordinates are metres along a road. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Import)
 	bool bPreciseCoordinates = false;
@@ -76,6 +80,10 @@ struct FCornicheScatter
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Import)
 	bool bShadow = true;
+
+	/** Metres from the camera up to which its material moves it, as the wind does with plants; 0 for what stands still. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Import)
+	float Sway = 0.0f;
 };
 
 UCLASS()
@@ -95,7 +103,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
 	static int32 PlaceMeshes(const TArray<FCornicheMesh>& Meshes, FName Folder, bool bAlwaysLoaded);
 
-	/** One actor for each square of the map, with one instanced component for each mesh in it. Returns the number of instances. */
+	/** One actor for each square of the map, with one instanced component for each mesh in it. Those of a mesh that is only touched are invisible. Returns the number of instances. */
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
 	static int32 PlaceInstances(const TArray<FCornicheScatter>& What, FName Folder, float CellMetres, bool bAlwaysLoaded);
 

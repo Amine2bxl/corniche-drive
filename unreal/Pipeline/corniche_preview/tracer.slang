@@ -211,7 +211,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 				bent = normalize(t * o.Normal.x + s * o.Normal.y + n * o.Normal.z);
 			}
 			under = n;
-			if (dot(bent, -toward) > 0.02) n = bent;
+			if (dot(bent, -toward) > 0.02 || o.kind == 3) n = bent;
 			if (o.kind == 1)
 			{
 				const float3 below = normalize(o.Under.xzy);
@@ -258,6 +258,32 @@ void Trace(uint3 id : SV_DispatchThreadID)
 
 		// The sun is a disc of half a degree.
 		const float3 sun = normalize(view.sun + onCosine(view.sun, dice.pair()) * view.sunSize * dice.next());
+		if (o.kind == 3)
+		{
+			// A leaf: its bent normal says how it is lit, whichever side the sun is on; what goes through is spread as in the engine (TwoSidedBxDF).
+			const float3 aside = where + plain * ((dot(plain, sun) > 0.0 ? 1.0 : -1.0) * 0.0008);
+			if (any(view.sunLight > 0.0) && open(aside, sun, 60000.0))
+			{
+				const float wrap = saturate((0.5 - dot(n, sun)) / 2.25), ahead = saturate(-dot(v, sun)), d = (ahead * 0.36 - ahead) * ahead + 1.0;
+				total += share * (respond(v, sun, n, base, 0.08 * o.Specular, max(alpha, 0.01), 0.0) + o.Through * wrap * 0.36 / (3.1415927 * d * d)) * view.sunLight;
+			}
+			const float3 back = min(o.Through * 0.8, 0.9), front = base * o.Occlusion;
+			const float often = clamp(dot(back, float3(0.33)) / max(dot(back + front, float3(0.33)), 1e-4), 0.1, 0.9);
+			const float3 seenSide = dot(n, v) > 0.0 ? n : -n;
+			const bool across = dice.next() < often;
+			toward = onCosine(across ? -seenSide : seenSide, dice.pair());
+			share *= across ? back * o.Occlusion / often : front / (1.0 - often);
+			from = where + plain * (dot(toward, plain) > 0.0 ? 0.0008 : -0.0008);
+			travelled += far;
+			wander = max(wander, 0.35);
+			if (++bounce > 2)
+			{
+				const float stay = min(max(share.x, max(share.y, share.z)) + 0.05, 1.0);
+				if (dice.next() > stay) break;
+				share /= stay;
+			}
+			continue;
+		}
 		if (dot(n, sun) > 0.0 && dot(plain, sun) > 0.0 && any(view.sunLight > 0.0) && open(start, sun, 60000.0)) total += share * answer(o, v, sun, n, under, base, f0, alpha, 0.01) * view.sunLight;
 
 		// One lamp out of all, near ones more often than not.

@@ -30,7 +30,8 @@ VIEW = {"at": 2000.0, "side": 1.2, "up": 1.25, "back": 0.0, "yaw": 0.0, "pitch":
         "rain": 0.0, "wet": 0.0, "puddles": 0.0, "time": 3.0, "exposure": 0.0, "radius": 900.0,
         "car": "", "orbit": (35.0, 8.0, 6.5), "aim": (0.0, 0.62, 0.0), "steer": 0.0, "speed": 0.0, "rpm": 900.0, "gear": 0.0, "pedals": (0.0, 0.0), "lamps": (0.0, 0.0), "heat": 20.0, "hit": 0.0}
 MAPS = 512
-KINDS = {"coat": 1, "glass": 2}                                    # as in tracer.slang
+SEEN = {"woods": 2500.0, "scrub": 160.0, "grass": 75.0, "meadow": 40.0}   # metres up to which plants are shown
+KINDS = {"coat": 1, "glass": 2, "leaf": 3}                                    # as in tracer.slang
 DENTS = [((1.95, 0.55, -0.70), (-0.9, -0.1, 0.42), 0.16, 0.55), ((0.35, 0.55, -0.98), (0.0, -0.1, 1.0), 0.09, 0.45)]        # place, way, depth, radius: a front corner and a door
 
 
@@ -126,7 +127,7 @@ class Scene:
     def piece(self, name):
         self.pieces = getattr(self, "pieces", {})
         if name not in self.pieces:
-            self.pieces[name] = self.mesh(glb.read(WORLD / f"modules/SM_{name}.glb")[0])
+            self.pieces[name] = self.mesh(glb.read(next(path for folder in ("modules", "plants") if (path := WORLD / f"{folder}/SM_{name}.glb").exists()))[0])
         return self.pieces[name]
 
 
@@ -190,8 +191,10 @@ def gather(road, eye, radius, photo_of):
             if near(frame.X0 + (i + 0.5) * frame.TILE, frame.Z0 + (j + 0.5) * frame.TILE, radius * (1.6 if folder == "terrain" else 1.2)):
                 scene.add(path, photo_of(f"T_Terrain_{i:02d}_{j:02d}") if folder == "terrain" else 0)
     for path in sorted((WORLD / "instances").glob("*.bin")):
-        rows = scene.scatter(path, 120.0 if path.stem.endswith("bars") else 350.0)
-        kind = path.stem.split("_", 1)[1]
+        group, kind = path.stem.split("_", 1)
+        if group == "touch":
+            continue
+        rows = scene.scatter(path, SEEN.get(group, 120.0 if kind == "bars" else 350.0))
         for row in rows if kind in ("lamp", "lantern", "tunnel_light") else ():
             height, power, colour, spread = {"lamp": (8.0, 1500.0, (1.0, 0.83, 0.61), 0.25), "lantern": (3.6, 220.0, (1.0, 0.75, 0.5), 0.0), "tunnel_light": (-0.15, 900.0, (1.0, 0.9, 0.75), 0.05)}[kind]
             y = 2.0 * (row[3] * row[5] + row[4] * row[6]), 1.0 - 2.0 * (row[3] ** 2 + row[4] ** 2)          # where the front of the piece looks

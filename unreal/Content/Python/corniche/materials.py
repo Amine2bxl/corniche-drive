@@ -8,7 +8,7 @@ WEATHER, SCALARS, VECTORS = f"{FOLDER}/MPC_Corniche", ("Rain", "Wetness", "Puddl
 DENTS = f"{FOLDER}/MPC_CarDents"                # what CornicheCar.cpp writes after an impact. A material can read two collections, not more
 FLOATS = {1: unreal.CustomMaterialOutputType.CMOT_FLOAT1, 2: unreal.CustomMaterialOutputType.CMOT_FLOAT2, 3: unreal.CustomMaterialOutputType.CMOT_FLOAT3, 4: unreal.CustomMaterialOutputType.CMOT_FLOAT4}
 PINS = {"Normal": unreal.MaterialProperty.MP_NORMAL, "Roughness": unreal.MaterialProperty.MP_ROUGHNESS, "Metallic": unreal.MaterialProperty.MP_METALLIC, "Specular": unreal.MaterialProperty.MP_SPECULAR,
-        "Occlusion": unreal.MaterialProperty.MP_AMBIENT_OCCLUSION, "Emissive": unreal.MaterialProperty.MP_EMISSIVE_COLOR, "Opacity": unreal.MaterialProperty.MP_OPACITY}
+        "Occlusion": unreal.MaterialProperty.MP_AMBIENT_OCCLUSION, "Emissive": unreal.MaterialProperty.MP_EMISSIVE_COLOR, "Opacity": unreal.MaterialProperty.MP_OPACITY, "Through": unreal.MaterialProperty.MP_SUBSURFACE_COLOR}
 SPECIAL = {"Under": "ClearCoatNormalCustomOutput", "Transmit": "ThinTranslucentMaterialOutput"}        # outputs that go through a node of their own
 COAT = ("Coat", "CoatRough")                    # these two pins are hidden from scripts: our editor module connects them
 # What the engine has to know about each kind of material.
@@ -18,8 +18,9 @@ KINDS = {
     # Both sides of a pane reflect, what lies behind takes its colour. Nanite only knows opaque surfaces.
     "glass": {"used_with_nanite": False, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "shading_model": unreal.MaterialShadingModel.MSM_THIN_TRANSLUCENT,
               "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, "allow_front_layer_translucency": True},
+    # The sun shines through a leaf.
+    "leaf": {"used_with_nanite": True, "shading_model": unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE},
 }
-DEEPEST = 45.0                                  # centimetres: no dent moves a point further, see DamageModel::displacement
 TILE_MASTER = "M_Ground"                        # one instance for each tile of the hills, with its own photograph
 
 
@@ -120,6 +121,7 @@ class Graph:
     def _toeye(self): return self.node("CameraVectorWS")
     def _depth(self): return self.after("Divide", self.node("PixelDepth"), const_b=100.0)
     def _time(self): return self.node("Time")
+    def _wind(self): return self.weather_number("Wind")
 
     def _local(self):
         # Where a point of a mesh is while no dent moves it.
@@ -155,7 +157,7 @@ def master(name, weather, dents):
     material, moves = assets.make(path(name), unreal.Material, unreal.MaterialFactoryNew()), shaders.offset(name)
     edit.delete_all_material_expressions(material)
     material.set_editor_properties({**KINDS[one.get("kind")], "tangent_space_normal": not one.get("world_normal", False), "two_sided": one.get("two_sided", False), "used_with_static_mesh": True, "used_with_instanced_static_meshes": True,
-                                    "max_world_position_offset_displacement": DEEPEST if moves else 0.0})
+                                    "max_world_position_offset_displacement": shaders.table()["farthest"][one["offset"]] if moves else 0.0})
     graph = Graph(material, weather, dents)
     custom = graph.custom(name, one["inputs"], shaders.code(name), [*one.get("scalars", {}), *one.get("vectors", {}), *one["textures"]], one["outputs"])
     for parameter, value in one.get("scalars", {}).items():
@@ -206,7 +208,7 @@ def tiles():
 def build(memory, report):
     """Masters, instances, one material for each kind of ground that wheels touch, one for each tile of the hills."""
     table, (weather, dents) = shaders.table(), collections()
-    marks = {name: assets.Memory.mark(shaders.FOLDER / one["code"], (shaders.code(name), shaders.offset(name), one, table["inputs"], table["arrays"], table["outputs"], assets.Memory.mark(__file__))) for name, one in table["masters"].items()}
+    marks = {name: assets.Memory.mark(shaders.FOLDER / one["code"], (shaders.code(name), shaders.offset(name), one, table["inputs"], table["arrays"], table["outputs"], table["farthest"], assets.Memory.mark(__file__))) for name, one in table["masters"].items()}
     masters, compiled = {}, []
     for name, mark in marks.items():
         if memory.result(name, mark) is None:

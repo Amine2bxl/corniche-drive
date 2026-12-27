@@ -76,7 +76,7 @@ class Materials(unittest.TestCase):
     @unittest.skipUnless((frame.IMPORT / "world/road").exists(), "the world has not been built here")
     def test_every_slot_has_a_material(self):
         slots = set()
-        for folder, step in (("road", 40), ("city", 30), ("modules", 1), ("terrain", 200)):
+        for folder, step in (("road", 40), ("city", 30), ("modules", 1), ("plants", 3), ("terrain", 200)):
             for path in sorted((frame.IMPORT / "world" / folder).glob("*.glb"))[::step]:
                 slots |= {part for mesh in glb.read(path) if mesh.name.startswith("SM_") for part in mesh.parts}
         self.assertTrue(slots and slots <= set(shaders.table()["slots"]), slots - set(shaders.table()["slots"]))
@@ -87,7 +87,10 @@ class Materials(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("DXC"), "set DXC to the path of dxc to compile the shaders")
     def test_dxc_takes_them(self):
-        jobs = [(master, "ps_6_6", program(master)) for master in shaders.table()["masters"]] + [(f"{master}, points", "vs_6_6", moving(master)) for master in shaders.table()["masters"] if shaders.offset(master)][:1]
+        masters = shaders.table()["masters"]
+        # What moves the points is the same for all the masters that name it.
+        moved = {one["offset"]: master for master, one in masters.items() if shaders.offset(master)}
+        jobs = [(master, "ps_6_6", program(master)) for master in masters] + [(f"{master}, points", "vs_6_6", moving(master)) for master in moved.values()]
         for name, target, source in jobs:
             with tempfile.TemporaryDirectory() as folder:
                 path = pathlib.Path(folder) / "shader.hlsl"

@@ -11,7 +11,9 @@ float4 Middle = C.Look(Noise, NoiseSampler, C.Turned(P) / 9.0);
 // Leaves are greener than they are blue or red; dry grass and scrub are in between.
 float Leafy = saturate((Seen.g * 2.0 - Seen.r - Seen.b) / max(Light, 0.01) * 2.6 + 0.10);
 float Steep = 1.0 - VertexNormal.z;
-float Rock = smoothstep(0.26, 0.46, Steep + 0.16 * (Middle.r - 0.5) + 0.10 * (Wide.r - 0.5) - 0.10 * Leafy);
+// Far woods are part of the relief (red of the points): their steep sides are leaves, not rock.
+float Woods = saturate(Paint.r * 1.5);
+float Rock = smoothstep(0.26, 0.46, Steep + 0.16 * (Middle.r - 0.5) + 0.10 * (Wide.r - 0.5) - 0.10 * Leafy) * (1.0 - Woods);
 
 FCorniche::FLayer Grass = C.Layer(GrassColour, GrassColourSampler, GrassNormal, GrassNormalSampler, GrassArm, GrassArmSampler, P / 2.0);
 FCorniche::FLayer Stones = C.Layer(StonesColour, StonesColourSampler, StonesNormal, StonesNormalSampler, StonesArm, StonesArmSampler, C.Turned(P) / 3.0);
@@ -37,13 +39,16 @@ float Near = 1.0 - smoothstep(40.0, 260.0, Depth);
 float3 Colour = Seen * lerp(1.0, Detail, 0.25 + 0.55 * Near);
 Colour = lerp(Colour, Own * lerp(1.0, saturate(Light / 0.14 + 0.35), 0.6), 0.55 * Near);
 Colour = lerp(Colour, lerp(Seen, CliffTone, 0.65) * lerp(1.0, CliffRelief, 0.9), Rock);
+// Crowns from afar: the green of the leaves that stand near the road, lighter and darker as the photograph has them.
+float3 Crowns = float3(0.046, 0.064, 0.022) * clamp(pow(max(Light, 1e-4) / 0.030, 0.6), 0.5, 2.2) * lerp(0.8, Seen / max(Light, 1e-4), 0.3);
+Colour = lerp(Colour, Crowns * (0.62 + 0.42 * VertexNormal.z + 0.6 * (Middle.r - 0.5)), Woods);
 float3 N = VertexNormal;
 float3 Flat = float3(Bump.xy, 0.0) * (0.35 + 0.65 * Near);
 float3 Wall = lerp(float3(BumpB.x, 0.0, -BumpB.y), float3(0.0, BumpA.x, -BumpA.y), Side) * 0.9;
 N = normalize(N + lerp(Flat, Wall, Rock));
 
 Roughness = lerp(lerp(0.86, 0.97, Arm.g), 0.86, Rock);
-Occlusion = lerp(lerp(1.0, Arm.r, 0.7 * Near), 1.0, Rock);
+Occlusion = lerp(lerp(1.0, Arm.r, 0.7 * Near), 1.0, Rock) * lerp(1.0, saturate(0.35 + 0.75 * VertexNormal.z), Woods);
 Specular = lerp(0.30, 0.20, Green);
 C.Soak(0.8 * Wetness, 0.0, 0.8, Colour, Roughness, Specular);
 Normal = N;
