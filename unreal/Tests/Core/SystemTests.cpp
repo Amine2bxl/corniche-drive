@@ -6,6 +6,8 @@
 #include "TestHost.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <random>
 #include <thread>
 #include <vector>
@@ -84,10 +86,15 @@ TEST("interpolated motion is smooth at 144 fps over 120 Hz physics")
 TEST("snapshots cross from the physics thread to the game thread without a lock and without a tear")
 {
 	PoseHistory history;
-	std::atomic<bool> done{false};
+	std::atomic<bool> done{false}, enough{false};
+	std::atomic<int> writes{0};
 	std::thread writer([&] {
-		for (int i = 1; i <= 200000; ++i)
+		// On a busy machine the reader may not get a turn for a while: go on until it has seen enough.
+		const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+		for (int i = 1; i <= 200000 || (!enough && std::chrono::steady_clock::now() < limit); ++i)
 		{
+			writes = i;
+			if (i % 4096 == 0) std::this_thread::yield();
 			VisualState s;
 			s.time = i * 0.001;
 			// Every field carries the same number: a torn copy would mix two of them.
@@ -106,13 +113,14 @@ TEST("snapshots cross from the physics thread to the game thread without a lock 
 		VisualState v;
 		if (newest < 0 || !history.sample(newest - 0.0005, v)) continue;
 		++samples;
+		enough = samples > 1000;
 		const auto same = [&](double x) { return std::abs(x - v.time) < 1e-9; };
 		if (!same(v.position.x) || !same(v.position.z) || !same(v.wheels[3].spin) || !same(v.wheels[0].load) || !same(v.speed)) ++torn;
 		if (v.time < last - 1e-9) ++backwards;
 		last = v.time;
 	}
 	writer.join();
-	SHOW("%d reads during 200,000 writes, %d torn, %d going back in time, %u dropped because the reader was busy", samples, torn, backwards, history.dropped());
+	SHOW("%d reads during %d writes, %d torn, %d going back in time, %u dropped because the reader was busy", samples, writes.load(), torn, backwards, history.dropped());
 	EXPECT(samples > 100 && torn == 0 && backwards == 0);
 }
 

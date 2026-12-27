@@ -30,7 +30,8 @@ Real roadUnevenness(Real x, Real y, Real rms)
 {
 	// ISO 8608: power density proportional to the wavelength squared, so the height of an octave grows with the square root of its wavelength.
 	struct Octave { Real cell, weight; };
-	constexpr std::array<Octave, 4> kOctaves{{{0.22, 0.27}, {0.55, 0.43}, {1.40, 0.69}, {3.60, 1.10}}};
+	// It stops where the laser survey of the road takes over: waves of about twenty metres (Pipeline/corniche_world/route.py).
+	constexpr std::array<Octave, 5> kOctaves{{{0.22, 0.27}, {0.55, 0.43}, {1.40, 0.69}, {3.60, 1.10}, {7.00, 1.53}}};
 	Real sum = 0.0;
 	for (std::size_t i = 0; i < kOctaves.size(); ++i) sum += kOctaves[i].weight * smoothNoise(x / kOctaves[i].cell, y / kOctaves[i].cell, static_cast<unsigned>(i));
 	return rms * 1.62 * sum;

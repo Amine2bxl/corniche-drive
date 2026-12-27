@@ -149,6 +149,6 @@ private:
 	Vec3 lastAcceleration{};
 };
 
-/** Height of the fine unevenness of a road at a point, metres. The spectrum follows ISO 8608 between 0.35 m and 9 m. `rms` scales it. */
+/** Height of the fine unevenness of a road at a point, metres. The spectrum follows ISO 8608 between 0.35 m and 20 m. `rms` scales it. */
 CORNICHECORE_API Real roadUnevenness(Real x, Real y, Real rms);
 } // namespace corniche
