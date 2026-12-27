@@ -2,10 +2,13 @@
 
 Without a step, all those that something has changed for. A step that is named always runs, and so does every step with --force.
 """
+import pathlib
 import sys
 import time
 
-from . import city, layout, modules, noise, photo, record, relief, road, route, street, terrain, textures
+from . import city, layout, modules, noise, photo, record, relief, road, route, sources, street, terrain, textures
+
+HERE = pathlib.Path(__file__).parent
 
 STEPS = {
     "relief": relief.run,        # laser survey of IGN, the sea cut out
@@ -23,18 +26,28 @@ STEPS = {
 KEPT = ("route",)                # its result is in the repository: only made again on request
 
 
+def mark(name):
+    """Fingerprint of all that decides what a step makes: the modules it leans on, the web files, the route."""
+    family = record.family(name, HERE)
+    code = [path for module in sorted(family) for path in (HERE / f"{module}.py", HERE / f"{module}.json") if path.exists()]
+    data = [sources.WORLD / file for file in sources.FILES] if "sources" in family else []
+    if "route" in family and name != "route":
+        data.append(route.PATH)
+    return record.fingerprint(code, data)
+
+
 def main(words):
     names = [word for word in words if not word.startswith("--")]
     unknown = [name for name in names if name not in STEPS] + [word for word in words if word.startswith("--") and word != "--force"]
     if unknown:
         sys.exit(f"unknown: {', '.join(unknown)}. Steps: {', '.join(STEPS)}; option: --force")
     for name in names or [name for name in STEPS if name not in KEPT]:
-        if not names and "--force" not in words and record.fresh(name):
+        if not names and "--force" not in words and record.fresh(name, mark(name)):
             print(f"{name}: up to date", flush=True)
             continue
         start = time.perf_counter()
         made = STEPS[name]()
-        record.keep(name, made)
+        record.keep(name, made, mark(name))
         print(f"{name}: {time.perf_counter() - start:.0f} s", flush=True)
 
 

@@ -94,11 +94,6 @@
      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_cliff_05/marble_cliff_05_nor_dx_2k.jpg",
      "bytes": 3602867,
      "md5": "085864d9a758f08babe06ff30ec98a5a"
-    },
-    "arm": {
-     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_cliff_05/marble_cliff_05_arm_2k.jpg",
-     "bytes": 2330430,
-     "md5": "a2a444023f9907b620eb7d1341c38932"
     }
    }
   },
@@ -254,31 +249,6 @@
    }
   },
   {
-   "name": "bark_willow_02",
-   "use": "trunks",
-   "metres": 2.15,
-   "authors": [
-    "Charlotte Baglioni"
-   ],
-   "files": {
-    "colour": {
-     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_willow_02/bark_willow_02_diff_2k.jpg",
-     "bytes": 4010319,
-     "md5": "c6bc363160c1e91d7af4b579dd0345f4"
-    },
-    "normal": {
-     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_willow_02/bark_willow_02_nor_dx_2k.jpg",
-     "bytes": 5202335,
-     "md5": "d1a05457043ab1a0318ace56474f8ce6"
-    },
-    "arm": {
-     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_willow_02/bark_willow_02_arm_2k.jpg",
-     "bytes": 3670146,
-     "md5": "2c23c6b3b10690690346da6b5b50176d"
-    }
-   }
-  },
-  {
    "name": "gravel_ground_01",
    "use": "shoulders",
    "metres": 3.0,
@@ -300,6 +270,47 @@
      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_ground_01/gravel_ground_01_arm_2k.jpg",
      "bytes": 704196,
      "md5": "b2018a84dd54d3207f0496c55083120a"
+    }
+   }
+  },
+  {
+   "name": "leather_white",
+   "use": "leather of the cars",
+   "metres": 0.3,
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "files": {
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leather_white/leather_white_nor_dx_1k.jpg",
+     "bytes": 696548,
+     "md5": "97976c458549a7e1b2f917e740404c44"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leather_white/leather_white_arm_1k.jpg",
+     "bytes": 899257,
+     "md5": "7bc2cce4c64c0d227aeb353066dc3f39"
+    }
+   }
+  },
+  {
+   "name": "scuba_suede",
+   "use": "headliners, belts and carpets of the cars",
+   "metres": 0.282,
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/scuba_suede/scuba_suede_nor_dx_1k.jpg",
+     "bytes": 912663,
+     "md5": "19b07c4dee05413ed52b42f1393c8702"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/scuba_suede/scuba_suede_arm_1k.jpg",
+     "bytes": 1065772,
+     "md5": "2c9bf3c74ae655fd0b5e0deded6e5a3e"
     }
    }
   }

@@ -7,7 +7,9 @@ import unittest
 import numpy as np
 
 UNREAL = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(UNREAL / "Content/Python"))
 sys.path.insert(0, str(UNREAL / "Pipeline"))
+from corniche import shaders  # noqa: E402
 from corniche_world import frame, glb, ign, modules, route, sources, sweep, textures  # noqa: E402
 
 
@@ -88,9 +90,12 @@ class Pieces(unittest.TestCase):
             self.assertLess(mesh.triangles, 1600, mesh.name)
 
     def test_textures_are_pinned(self):
+        """Each scan has the maps that the materials read, no others, and a fingerprint for each."""
+        read = {picture for name in shaders.names() for picture in shaders.resolved(name)["textures"].values()}
         for texture in textures.LIST:
-            self.assertEqual(set(texture["files"]), {"colour", "normal", "arm"}, texture["name"])
-            self.assertTrue(0.5 <= texture["metres"] <= 25.0 and texture["authors"] and texture["use"])
+            maps = {f"T_{texture['name']}_{role}" for role in texture["files"]}
+            self.assertEqual(maps, {picture for picture in read if picture.rsplit("_", 1)[0] == f"T_{texture['name']}"}, texture["name"])
+            self.assertTrue(0.2 <= texture["metres"] <= 25.0 and texture["authors"] and texture["use"])
             for file in texture["files"].values():
                 self.assertTrue(file["url"].startswith("https://dl.polyhaven.org/") and len(file["md5"]) == 32)
 
