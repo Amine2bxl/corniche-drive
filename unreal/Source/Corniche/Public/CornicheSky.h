@@ -1,21 +1,21 @@
 // The light of the day and of the night, the rain and the water on the road. The core says where the sun stands and what the weather does; this actor turns it into lights, air and
-// numbers that the materials read.
+// numbers that the materials read. The sky itself, with its clouds and stars, is drawn by one of them on a dome: Shaders/Sky.hlsl.
 #pragma once
 
+#include "Corniche/Sky.h"
 #include "Corniche/Vehicle.h"
-#include "Corniche/Weather.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "CornicheSky.generated.h"
 
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
+class UMaterialInterface;
 class UMaterialParameterCollection;
 class UPostProcessComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UStaticMeshComponent;
-class UVolumetricCloudComponent;
 
 UCLASS()
 class CORNICHE_API ACornicheSky : public AActor
@@ -68,7 +68,9 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
-	corniche::WeatherOrder Order() const;
+	corniche::WeatherOrder Order() const { return corniche::usualWeather(Rain, Cloud, Wind, Temperature); }
+	/** Finds what the scripts have made: the dome, the shade of the clouds, the numbers of the materials. */
+	void Gather();
 	void Show();
 
 	UPROPERTY(VisibleAnywhere, Category = Sky)
@@ -87,15 +89,23 @@ private:
 	TObjectPtr<UExponentialHeightFogComponent> Fog;
 
 	UPROPERTY(VisibleAnywhere, Category = Sky)
+	TObjectPtr<UStaticMeshComponent> Dome;
+
+	UPROPERTY(VisibleAnywhere, Category = Sky)
 	TObjectPtr<UPostProcessComponent> Lens;
 
-	/** Numbers that every material reads: rain, wetness, puddles, night. Made by the material pipeline. */
+	/** Numbers that every material reads: rain, wetness, puddles, night, and all that the sky is drawn from. */
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialParameterCollection> Shared;
 
+	/** What the low clouds leave of the light of the sun and of the moon. */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> Shade;
+
 	corniche::WeatherModel Model;
-	double Seconds = 0.0;
 	double NightShare = 0.0;
 	/** Where the lights were pointed last. The shadows of a whole town are only drawn again when the sun has really moved. */
 	corniche::Vec3 SunShown{}, MoonShown{};
+	/** What the air and the light function were told last: each change builds them anew. */
+	double HazeShown = 0.0, AirShown = 0.0, ClosedShown = -1.0, OpenShown = -1.0;
 };

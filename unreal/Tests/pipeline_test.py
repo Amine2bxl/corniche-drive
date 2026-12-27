@@ -11,7 +11,7 @@ UNREAL = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(UNREAL / "Content/Python"))
 sys.path.insert(0, str(UNREAL / "Pipeline"))
 from corniche import shaders  # noqa: E402
-from corniche_world import boats, far, frame, glb, ign, modules, plants, route, sea, sources, sweep, textures  # noqa: E402
+from corniche_world import boats, far, frame, glb, heaven, ign, modules, plants, route, sea, sources, sweep, textures  # noqa: E402
 
 
 def facing(mesh):
@@ -145,6 +145,48 @@ class Boats(unittest.TestCase):
                 self.assertLess(abs(high[0] + low[0]), 0.12, f"{name} is as wide on both sides")
             roll, rise = np.abs(mesh.uvs[0]).max(0)
             self.assertLess((roll * 1.45 * high[1] + rise) * 1.2 * 100.0, table["Afloat.hlsl"], name)
+
+
+class Heaven(unittest.TestCase):
+    def test_stars(self):
+        """The shader finds each star again where the catalogue has it."""
+        stars, picture = heaven.stars(), heaven.map_of_stars().astype(float) / 255.0
+        self.assertEqual(stars.shape, (9096, 4))
+        self.assertTrue((np.diff(stars[:, 2]) >= 0).all() and stars[0, 2] < -1.4)
+        self.assertLess(np.abs(stars[0, :2] - [101.287, -16.716]).max(), 0.01, "Sirius")
+        full = picture[..., 2] > 0
+        self.assertGreater(full.sum(), 8500)
+        row, column = np.nonzero(full)
+        at = (np.stack([column, row], 1) + picture[full][:, :2]) / heaven.CELLS * 2.0 - 1.0
+        up = 1.0 - np.abs(at).sum(1)
+        at = np.where(up[:, None] < 0.0, (1.0 - np.abs(at[:, ::-1])) * np.where(at >= 0.0, 1.0, -1.0), at)
+        found = np.concatenate([at, up[:, None]], 1)
+        found /= np.linalg.norm(found, axis=1, keepdims=True)
+        ra, dec = np.radians(stars[:, 0]), np.radians(stars[:, 1])
+        bright = stars[:, 2] < 4.0
+        true = np.stack([np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)], 1)[bright]
+        nearest = (true @ found.T).max(1)
+        self.assertLess(np.degrees(np.arccos(np.clip(np.sort(nearest)[len(nearest) // 50], -1, 1))), 0.06)
+
+    def test_clouds_repeat_without_a_seam(self):
+        """From the last slice to the first, and across the border of each: the steps there are as small as elsewhere."""
+        picture, size, inner = heaven.volume().astype(float), heaven.TILE, heaven.TILE - 2
+        slices = np.stack([picture[row * size:(row + 1) * size, column * size:(column + 1) * size] for row in range(heaven.TILES) for column in range(heaven.TILES)])
+        body = slices[:, 1:-1, 1:-1]
+        self.assertTrue(np.array_equal(slices[:, 0, 1:-1], body[:, -1]) and np.array_equal(slices[:, 1:-1, -1], body[:, :, 0]))
+        self.assertTrue(np.array_equal(body[..., 1], np.roll(body[..., 0], -1, 0)) and np.array_equal(body[..., 3], np.roll(body[..., 2], -1, 0)))
+        for channel in (0, 2):
+            one = body[..., channel]
+            self.assertAlmostEqual(one.mean(), 127.5, delta=1.0)
+            for axis, last in ((0, len(body) - 1), (1, inner - 1), (2, inner - 1)):
+                step = np.abs(np.diff(np.concatenate([one, one.take([0], axis)], axis), axis=axis)).mean(tuple(a for a in range(3) if a != axis))
+                self.assertLess(step[last], 1.35 * np.median(step))
+
+    def test_dome(self):
+        mesh = heaven.dome()
+        self.assertEqual(max(facing(mesh).values()), 0.0)
+        self.assertLess(np.abs(np.linalg.norm(mesh.positions, axis=1) - heaven.RADIUS).max(), 1.0)
+        self.assertLess(mesh.positions[:, 1].min(), -0.1 * heaven.RADIUS)
 
 
 class Sea(unittest.TestCase):

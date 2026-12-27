@@ -4,7 +4,9 @@ import unreal
 from . import assets, shaders, textures
 
 FOLDER = f"{assets.ROOT}/Materials"
-WEATHER, SCALARS, VECTORS = f"{FOLDER}/MPC_Corniche", ("Rain", "Wetness", "Puddles", "Night", "Cloud"), ("Wind",)         # what CornicheSky.cpp writes every frame
+WEATHER, SCALARS = f"{FOLDER}/MPC_Corniche", ("Rain", "Wetness", "Puddles", "Night", "Cloud")                            # what CornicheSky.cpp writes every frame
+SKY = ("SunWay", "MoonWay", "MoonUp", "Pole", "Spring", "SunHigh", "SunLow", "Drift", "Cover")                           # corniche::describe
+VECTORS = ("Wind", *SKY)
 DENTS = f"{FOLDER}/MPC_CarDents"                # what CornicheCar.cpp writes after an impact. A material can read two collections, not more
 FLOATS = {1: unreal.CustomMaterialOutputType.CMOT_FLOAT1, 2: unreal.CustomMaterialOutputType.CMOT_FLOAT2, 3: unreal.CustomMaterialOutputType.CMOT_FLOAT3, 4: unreal.CustomMaterialOutputType.CMOT_FLOAT4}
 PINS = {"Normal": unreal.MaterialProperty.MP_NORMAL, "Roughness": unreal.MaterialProperty.MP_ROUGHNESS, "Metallic": unreal.MaterialProperty.MP_METALLIC, "Specular": unreal.MaterialProperty.MP_SPECULAR,
@@ -32,8 +34,12 @@ KINDS = {
     # Light taken from what lies below. The shader itself finds out whether the road is there, a finger's breadth above or below: the depth test would make the mark flicker.
     "stain": {"used_with_nanite": False, "blend_mode": unreal.BlendMode.BLEND_MODULATE, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "disable_depth_test": True,
               "translucency_pass": unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF},
+    # The dome behind everything else: no blue distance on top of it, since it draws the air itself.
+    "sky": {"used_with_nanite": False, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "is_sky": True, "used_with_instanced_static_meshes": False},
+    # A mask in front of a light, not a surface.
+    "shade": {"used_with_nanite": False, "material_domain": unreal.MaterialDomain.MD_LIGHT_FUNCTION, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "used_with_static_mesh": False, "used_with_instanced_static_meshes": False},
 }
-UNLIT = ("glow", "stain")                       # their first value is light, not a colour
+UNLIT = ("glow", "stain", "sky", "shade")       # their first value is light, not a colour
 TILE_MASTER = "M_Ground"                        # one instance for each tile of the hills, with its own photograph
 
 
@@ -90,7 +96,8 @@ class Graph:
     def give(self, name):
         """The node behind an input of the table."""
         if name not in self.made:
-            self.made[name] = self.node("CollectionParameter", collection=self.dents[name], parameter_name=name) if name in self.dents else getattr(self, f"_{name.lower()}")()
+            self.made[name] = (self.node("CollectionParameter", collection=self.dents[name], parameter_name=name) if name in self.dents
+                               else self.weather_number(name) if name in VECTORS else getattr(self, f"_{name.lower()}")())
         return self.made[name]
 
     def custom(self, name, inputs, code, others=(), outputs=(), column=-200):
@@ -139,7 +146,12 @@ class Graph:
     def _depth(self): return self.after("Divide", self.node("PixelDepth"), const_b=100.0)
     def _behind(self): return self.after("Divide", self.after("Subtract", self.node("SceneDepth"), self.node("PixelDepth")), const_b=100.0)          # room between a point and what stands behind it
     def _time(self): return self.node("Time")
-    def _wind(self): return self.weather_number("Wind")
+
+    # Where the eye is, and what Sky Atmosphere knows: light of the clear sky in the direction of the pixel, on average, and of the disc of the sun.
+    def _eye(self): return self.after("Divide", self.after("TruncateLWC", self.node("CameraPositionWS")), const_b=100.0)
+    def _air(self): return self.node("SkyAtmosphereViewLuminance")
+    def _around(self): return self.node("SkyAtmosphereDistantLightScatteredLuminance")
+    def _disk(self): return self.node("SkyAtmosphereLightDiskLuminance", light_index=0)
 
     def _local(self):
         # Where a point of a mesh is while no dent moves it.
@@ -176,8 +188,8 @@ def master(name, weather, dents):
     one, edit = shaders.table()["masters"][name], unreal.MaterialEditingLibrary
     material, moves = assets.make(path(name), unreal.Material, unreal.MaterialFactoryNew()), shaders.offset(name)
     edit.delete_all_material_expressions(material)
-    material.set_editor_properties({**KINDS[one.get("kind")], "tangent_space_normal": not one.get("world_normal", False), "two_sided": one.get("two_sided", False), "used_with_static_mesh": True, "used_with_instanced_static_meshes": True,
-                                    "max_world_position_offset_displacement": shaders.table()["farthest"][one["offset"]] if moves else 0.0})
+    material.set_editor_properties({"tangent_space_normal": not one.get("world_normal", False), "two_sided": one.get("two_sided", False), "used_with_static_mesh": True, "used_with_instanced_static_meshes": True,
+                                    "max_world_position_offset_displacement": shaders.table()["farthest"][one["offset"]] if moves else 0.0, **KINDS[one.get("kind")]})
     graph = Graph(material, weather, dents)
     custom = graph.custom(name, one["inputs"], shaders.code(name), [*one.get("scalars", {}), *one.get("vectors", {}), *one["textures"]], one["outputs"])
     for parameter, value in one.get("scalars", {}).items():

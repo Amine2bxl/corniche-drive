@@ -134,6 +134,22 @@ const FAutoConsoleCommandWithWorldAndArgs GTime(TEXT("Corniche.Time"), TEXT("Loc
 	Sky->Settle();
 }));
 
+const FAutoConsoleCommandWithWorldAndArgs GDate(TEXT("Corniche.Date"), TEXT("Month and day, which also decide how full the moon is"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const FArguments& Args, UWorld* World) {
+	ACornicheSky* Sky = World ? ACornicheGame::Sky(World) : nullptr;
+	if (!Sky) return;
+	Sky->Month = FMath::Clamp(static_cast<int32>(Number(Args, 0, Sky->Month)), 1, 12);
+	Sky->Day = FMath::Clamp(static_cast<int32>(Number(Args, 1, Sky->Day)), 1, 31);
+	Sky->Settle();
+}));
+
+const FAutoConsoleCommandWithWorldAndArgs GClouds(TEXT("Corniche.Clouds"), TEXT("Share of the sky, 0 to 1, then the wind in m/s. A third value of 1 puts the weather there at once"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const FArguments& Args, UWorld* World) {
+	ACornicheSky* Sky = World ? ACornicheGame::Sky(World) : nullptr;
+	if (!Sky) return;
+	Sky->Cloud = FMath::Clamp(Number(Args, 0, Sky->Cloud), 0.0, 1.0);
+	Sky->Wind = FMath::Clamp(Number(Args, 1, Sky->Wind), 0.0, 30.0);
+	if (Number(Args, 2, 0.0) > 0.0) Sky->Settle();
+}));
+
 const FAutoConsoleCommandWithWorldAndArgs GProfile(TEXT("Corniche.Profile"), TEXT("Name of a graphics profile, or next"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const FArguments& Args, UWorld* World) {
 	UCornicheGraphics* Graphics = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UCornicheGraphics>() : nullptr;
 	if (Graphics) Graphics->UseProfile(Args.Num() > 0 ? Args[0] : FString(TEXT("next")));

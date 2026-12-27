@@ -39,9 +39,11 @@ target_link_libraries(core_tests PRIVATE CornicheCore)
 target_include_directories(core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${EDITOR})
 target_compile_definitions(core_tests PRIVATE CORNICHE_REPO="${CMAKE_CURRENT_SOURCE_DIR}/../../..")
 
-# Scenes of smoke, spray and marks for the check pictures of Pipeline/corniche_preview.
+# For the check pictures of Pipeline/corniche_preview: smoke, spray and marks of a few seconds of driving; what the sky gets at some hour under some weather.
 add_executable(effects_scene EffectsScene.cpp)
 target_link_libraries(effects_scene PRIVATE CornicheCore)
+add_executable(sky_scene SkyScene.cpp)
+target_link_libraries(sky_scene PRIVATE CornicheCore)
 
 # Four shares that run at the same time: ctest -j4
 enable_testing()

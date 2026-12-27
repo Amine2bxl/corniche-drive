@@ -10,11 +10,11 @@ StructuredBuffer<uint> indices;
 StructuredBuffer<uint> faces;
 StructuredBuffer<Record, ScalarDataLayout> records;
 StructuredBuffer<Lamp, ScalarDataLayout> lamps;
-Texture2D<float4> skyMap, veilAdded, veilThrough;
+Texture2D<float4> airMap, domeMap, veilAdded, veilThrough;
 SamplerState skyTaps;
 RWTexture2D<float4> light, albedo, facing;
 
-struct View { float3 eye, right, up, ahead, sun, sunLight; float2 size; float tangent, sunSize, skyGain; uint frame, bounces, lampCount; float4 weather; float time; float4 wind; float3 centre; float4 dents[24]; };
+struct View { float3 eye, right, up, ahead, sun, sunLight, sunDisk, around, grey; float2 size; float tangent, sunSize, open, fog, ceiling; uint frame, bounces, lampCount; float4 weather; float time; float4 wind; float3 centre; float4 dents[24], heavens[9]; };
 static const uint SOLID = 1, GLASS = 2, AIR = 4;		// groups of placements: light passes through all but the first one
 static const uint HANGS = 0xffffffff;					// instead of the number of a photograph: a rectangle of smoke, spray, rubber or light
 ConstantBuffer<View> view;
@@ -26,11 +26,54 @@ struct Chance
 	[mutating] float2 pair() { return float2(next(), next()); }
 };
 
-float3 sky(float3 d)
+/** Pictures of the whole sky: across from east by south, down from the zenith, finest at the horizon. */
+float2 onDome(float3 d)
 {
 	const float high = asin(clamp(d.y, -1.0, 1.0)) / 1.5707963;
-	const float v = 0.5 - 0.5 * sign(high) * sqrt(abs(high));
-	return skyMap.SampleLevel(skyTaps, float2(frac(atan2(d.z, d.x) / 6.2831853), v), 0).rgb * view.skyGain;
+	return float2(frac(atan2(d.z, d.x) / 6.2831853), 0.5 - 0.5 * sign(high) * sqrt(abs(high)));
+}
+
+void behold(inout In input)
+{
+	input.Around = view.around;
+	input.SunWay = view.heavens[0]; input.MoonWay = view.heavens[1]; input.MoonUp = view.heavens[2]; input.Pole = view.heavens[3]; input.Spring = view.heavens[4];
+	input.SunHigh = view.heavens[5]; input.SunLow = view.heavens[6]; input.Drift = view.heavens[7]; input.Cover = view.heavens[8];
+}
+
+/** The dome, by the material of the game. `wide`: angle that one pixel covers. */
+float3 heaven(float3 from, float3 d, float wide, float chance)
+{
+	In input = {};
+	Out o = {};
+	behold(input);
+	const float3 side = normalize(cross(d, abs(d.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
+	input.ToEye = -d.xzy;
+	input.PositionX = side.xzy * (200000.0 * wide);
+	input.Time = view.time + 0.37 * chance;
+	input.Weather = view.weather;
+	input.Eye = (from + view.centre).xzy;
+	input.Air = airMap.SampleLevel(skyTaps, onDome(d), 0).rgb;
+	input.Disk = view.sunDisk * smoothstep(view.sunSize + 0.5 * wide, view.sunSize - 0.5 * wide, length(d - view.sun));
+	Shade(SKY, 0, input, o);
+	return o.Base;
+}
+
+/** Share of the sun that the clouds let through to a place: the light function of the game. */
+float clear(float3 where)
+{
+	In input = {};
+	Out o = {};
+	behold(input);
+	input.Position = (where + view.centre).xzy;
+	Shade(SHADE, 0, input, o);
+	return o.Base.x;
+}
+
+/** Rain and mist between a place and another, thinning out up to the base of the clouds: share of the light that comes through. */
+float misty(float height, float up, float far)
+{
+	const float slope = up / view.ceiling, k = far * slope;
+	return exp(-view.fog * exp(-(height + view.centre.y) / view.ceiling) * (abs(k) < 1e-4 ? far : (1.0 - exp(-clamp(k, -30.0, 30.0))) / slope));
 }
 
 void around(float3 n, out float3 a, out float3 b)
@@ -85,6 +128,12 @@ bool open(float3 from, float3 toward, float far)
 	return query.CommittedStatus() == COMMITTED_NOTHING;
 }
 
+/** Light of the sun, or by night of the moon, that gets to a place. */
+float3 sunAt(float3 from, float3 toward)
+{
+	return any(view.sunLight > 0.0) && open(from, toward, 60000.0) ? view.sunLight * clear(from) : 0.0;
+}
+
 float schlick(float cosine) { return pow(1.0 - saturate(cosine), 5.0); }
 
 /** Light from one direction on a surface with or without lacquer. */
@@ -120,17 +169,26 @@ void Trace(uint3 id : SV_DispatchThreadID)
 		const float far = hit ? query.CommittedRayT() : 60000.0;
 		if (!hit)
 		{
-			total += share * sky(toward);
+			const float thin = misty(from.y, max(toward.y, 0.002), 1e6);
+			const float3 above = normalize(float3(toward.x, max(toward.y, 0.0005), toward.z));
+			total += share * (1.0 - thin) * view.grey;
+			total += share * thin * (wander > 0.1 ? domeMap.SampleLevel(skyTaps, onDome(above), 0).rgb : heaven(from, above, 2.0 * view.tangent / view.size.x, dice.next()));
 			if (!seen) { albedo[id.xy] += 1.0; facing[id.xy] += float4(0, 0, 0, 1); }
 			break;
 		}
 
 		if (far > 100.0)
 		{
-			// Blue distance: what the air adds on the way, and what it takes.
-			const float2 way = float2(frac(atan2(toward.z, toward.x) / 6.2831853), (sqrt(far / 150000.0) * 64.0 + 0.5) / 65.0);
+			// Blue distance: what the air adds on the way, and what it takes. Under clouds there is less of it, and the mist takes its place.
+			const float2 way = float2(frac(atan2(toward.z, toward.x) / 6.2831853), (sqrt(far * view.open / 150000.0) * 64.0 + 0.5) / 65.0);
 			total += share * veilAdded.SampleLevel(skyTaps, way, 0).rgb;
 			share *= veilThrough.SampleLevel(skyTaps, way, 0).rgb;
+		}
+		if (far > 5.0)
+		{
+			const float thin = misty(from.y, toward.y, far);
+			total += share * (1.0 - thin) * view.grey;
+			share *= thin;
 		}
 
 		In input = {};
@@ -243,7 +301,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			// Something small in the air: half of the light comes from everywhere, half depends on the side, as in the volumes of the engine.
 			if (!seen) { albedo[id.xy] += float4(base, 1); facing[id.xy] += float4(n, 1); seen = true; }
 			const float each = 1.0 / 3.1415927;
-			if (any(view.sunLight > 0.0) && open(where, view.sun, 60000.0)) total += share * base * each * max(0.25 + 0.5 * dot(n, view.sun), 0.0) * view.sunLight;
+			total += share * base * each * max(0.25 + 0.5 * dot(n, view.sun), 0.0) * sunAt(where, view.sun);
 			if (view.lampCount > 0)
 			{
 				const Lamp lamp = lamps[min(uint(dice.next() * view.lampCount), view.lampCount - 1)];
@@ -266,7 +324,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 		{
 			// A pane: its two faces reflect, dust on it scatters, the rest goes through.
 			const float once = 0.04 + 0.96 * schlick(dot(n, v)), both = 2.0 * once / (1.0 + once), often = crossed == 0 ? clamp(both, 0.35, 0.95) : both, roll = dice.next();
-			if (any(view.sunLight > 0.0) && dot(plain, view.sun) > 0.0 && open(start, view.sun, 60000.0)) total += share * (respond(v, view.sun, n, 0.0, 0.04, 0.01, 0.0) + o.Opacity * base / 3.1415927 * dot(n, view.sun)) * view.sunLight;
+			if (dot(plain, view.sun) > 0.0) total += share * (respond(v, view.sun, n, 0.0, 0.04, 0.01, 0.0) + o.Opacity * base / 3.1415927 * dot(n, view.sun)) * sunAt(start, view.sun);
 			travelled += far;
 			if (roll < often)
 			{
@@ -303,11 +361,8 @@ void Trace(uint3 id : SV_DispatchThreadID)
 		{
 			// A leaf: its bent normal says how it is lit, whichever side the sun is on; what goes through is spread as in the engine (TwoSidedBxDF).
 			const float3 aside = where + plain * ((dot(plain, sun) > 0.0 ? 1.0 : -1.0) * 0.0008);
-			if (any(view.sunLight > 0.0) && open(aside, sun, 60000.0))
-			{
-				const float wrap = saturate((0.5 - dot(n, sun)) / 2.25), ahead = saturate(-dot(v, sun)), d = (ahead * 0.36 - ahead) * ahead + 1.0;
-				total += share * (respond(v, sun, n, base, 0.08 * o.Specular, max(alpha, 0.01), 0.0) + o.Through * wrap * 0.36 / (3.1415927 * d * d)) * view.sunLight;
-			}
+			const float wrap = saturate((0.5 - dot(n, sun)) / 2.25), beyond = saturate(-dot(v, sun)), d = (beyond * 0.36 - beyond) * beyond + 1.0;
+			total += share * (respond(v, sun, n, base, 0.08 * o.Specular, max(alpha, 0.01), 0.0) + o.Through * wrap * 0.36 / (3.1415927 * d * d)) * sunAt(aside, sun);
 			const float3 back = min(o.Through * 0.8, 0.9), front = base * o.Occlusion;
 			const float often = clamp(dot(back, float3(0.33)) / max(dot(back + front, float3(0.33)), 1e-4), 0.1, 0.9);
 			const float3 seenSide = dot(n, v) > 0.0 ? n : -n;
@@ -325,7 +380,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			}
 			continue;
 		}
-		if (dot(n, sun) > 0.0 && dot(plain, sun) > 0.0 && any(view.sunLight > 0.0) && open(start, sun, 60000.0)) total += share * answer(o, v, sun, n, under, base, f0, alpha, 0.01) * view.sunLight;
+		if (dot(n, sun) > 0.0 && dot(plain, sun) > 0.0) total += share * answer(o, v, sun, n, under, base, f0, alpha, 0.01) * sunAt(start, sun);
 
 		// One lamp out of all, near ones more often than not.
 		if (view.lampCount > 0)
@@ -384,6 +439,26 @@ void Trace(uint3 id : SV_DispatchThreadID)
 	}
 	total = min(total, 60000.0);
 	if (all(isfinite(total))) light[id.xy] += float4(total, 1.0);
+}
+
+/** The dome with its clouds, once for all rays that have already met something: 16 looks for each pixel. */
+RWTexture2D<float4> dome;
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void Dome(uint3 id : SV_DispatchThreadID)
+{
+	uint2 size;
+	dome.GetDimensions(size.x, size.y);
+	if (any(id.xy >= size)) return;
+	float3 sum = 0.0;
+	for (uint k = 0; k < 16; ++k)
+	{
+		const float2 at = (float2(id.xy) + frac(float2(0.5 + 0.754877 * k, 0.5 + 0.569840 * k))) / float2(size);
+		const float across = 1.0 - 2.0 * at.y, high = max(sign(across) * across * across * 1.5707963, 0.0005), turn = 6.2831853 * at.x;
+		sum += min(heaven(view.eye, float3(cos(high) * cos(turn), sin(high), cos(high) * sin(turn)), 0.006, float(k)), 60000.0);
+	}
+	dome[id.xy] = float4(sum / 16.0, 1.0);
 }
 
 /** The shader that moves the points of a material, run on the points of a mesh: Move() stands in front of this file. */

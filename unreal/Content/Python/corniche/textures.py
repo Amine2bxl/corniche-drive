@@ -15,8 +15,12 @@ KINDS = {
     "_normal": (False, unreal.TextureCompressionSettings.TC_NORMALMAP, unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL),
     "_arm": (False, unreal.TextureCompressionSettings.TC_MASKS, unreal.TextureGroup.TEXTUREGROUP_WORLD_SPECULAR, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS),
     "T_CarSigns": (False, unreal.TextureCompressionSettings.TC_BC7, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),
+    "T_Stars": (False, unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),          # numbers, one star in each pixel
+    "T_Billows": (False, unreal.TextureCompressionSettings.TC_BC7, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),
+    "T_Moon": (False, unreal.TextureCompressionSettings.TC_BC7, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),
     "T_Noise": (False, unreal.TextureCompressionSettings.TC_BC7, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),
 }
+WHOLE = ("T_Stars", "T_Billows")                # always read at full size: a smaller version would mix stars, or slices of the clouds, that are not neighbours
 
 
 def kind(name):
@@ -29,7 +33,7 @@ def path(name):
 
 
 def files():
-    return sorted(p for folder in ("textures", "world/photo", "world/sea", "world/far") for p in (assets.IMPORT / folder).glob("T_*.*"))
+    return sorted(p for folder in ("textures", "world/photo", "world/sea", "world/far", "world/sky") for p in (assets.IMPORT / folder).glob("T_*.*"))
 
 
 def build(memory, report):
@@ -47,6 +51,7 @@ def build(memory, report):
                 "flip_green_channel": False,                # already drawn for Direct3D
                 "power_of_two_mode": unreal.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO,          # some scans are not square; without this they would have no smaller versions
                 "compression_no_alpha": packing == unreal.TextureCompressionSettings.TC_DEFAULT,
+                "mip_gen_settings": unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS if source.stem in WHOLE else unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP,
             })
             made.append(texture)
         assets.save(*made)

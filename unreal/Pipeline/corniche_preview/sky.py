@@ -1,11 +1,11 @@
 """Clear or hazy sky over the sea, after the method that Unreal's Sky Atmosphere uses (Hillaire 2020): single scattering marched along each view, the later orders from a small table.
 
-Colours are linear, in candelas per square metre for a sun of 120 000 lux above the air, as in Weather.h.
+Colours are linear, in candelas per square metre for a sun of 128 000 lux above the air, as in Sky.h.
 """
 import numpy as np
 
 GROUND, TOP = 6360.0e3, 6460.0e3
-SUN = 120000.0
+SUN = 128000.0
 FAR = 150000.0          # metres that the veil covers, as in tracer.slang
 RAYLEIGH, OZONE = np.array([5.802e-6, 13.558e-6, 33.1e-6]), np.array([0.650e-6, 1.881e-6, 0.085e-6])
 

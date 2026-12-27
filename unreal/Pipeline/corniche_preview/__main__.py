@@ -1,8 +1,10 @@
-"""python -m corniche_preview <folder> "day at=3000 side=1.6" "rain at=3000 rain=0.4 wet=1 puddles=0.6" "night at=3000 sun=-20,300" "car car=RS6 orbit=35,8,6.5 fov=35" [--width 1280 --samples 24]
+"""python -m corniche_preview <folder> --core <folder> "day at=3000 side=1.6" "rain at=3000 rain=8" "night at=3000 when=10,26,23" "car car=RS6 orbit=35,8,6.5 fov=35" [--width 1280 --samples 24]
 
+--core is where Tests/Core has been built: its programs sky_scene and effects_scene say what the simulation makes of the hour, of the weather and of the driving.
 Each view is a name, then what differs from VIEW. `at` is a distance along the road in metres; the camera stands `side` metres to the right of the centre line and looks along the road.
 With a car, it stands there instead, and the camera goes around it (orbit = degrees from its nose, degrees above the ground, metres; aim = height of what it looks at) or sits in it (orbit=seat, then yaw and pitch).
-What it leaves behind comes from the simulation: effects=burnout, slide, wet, dust or sparks, with --effects the path of the program effects_scene that Tests/Core builds.
+The light is that of `when` (month, day, hour in Monaco), with `cloud` (share of the sky), `rain` (mm/h) and `wind` (m/s) after so many seconds (`since`). `sun` puts the sun elsewhere, `wet` and `puddles` water the road without rain.
+What the car leaves behind: effects=burnout, slide, wet, dust or sparks.
 """
 import argparse
 import concurrent.futures
@@ -29,12 +31,13 @@ WORLD, CARS = frame.IMPORT / "world", frame.IMPORT / "cars"
 POINT = np.dtype([("p", "<f4", 3), ("n", "<f4", 3), ("u", "<f4", 4), ("c", "<u4")])
 
 
-VIEW = {"at": 2000.0, "side": 1.2, "up": 1.25, "back": 0.0, "yaw": 0.0, "pitch": -2.0, "fov": 70.0, "sun": (40.0, 230.0), "haze": 1.0,
-        "rain": 0.0, "wet": 0.0, "puddles": 0.0, "wind": 4.0, "time": 3.0, "exposure": 0.0, "radius": 900.0,
+VIEW = {"at": 2000.0, "side": 1.2, "up": 1.25, "back": 0.0, "yaw": 0.0, "pitch": -2.0, "fov": 70.0, "when": (9.0, 12.0, 14.0), "sun": (), "cloud": 0.15, "rain": 0.0, "wind": 2.0, "since": 0.0,
+        "wet": 0.0, "puddles": 0.0, "time": 3.0, "exposure": 0.0, "radius": 900.0,
         "car": "", "orbit": (35.0, 8.0, 6.5), "aim": (0.0, 0.62, 0.0), "steer": 0.0, "speed": 0.0, "rpm": 900.0, "gear": 0.0, "pedals": (0.0, 0.0), "lamps": (0.0, 0.0), "heat": 20.0, "hit": 0.0, "effects": ""}
 MAPS = 512
 SEEN = {"woods": 2500.0, "scrub": 160.0, "grass": 75.0, "meadow": 40.0, "boats": 5000.0, "quay": 700.0}   # metres up to which plants are shown
 KINDS = {"coat": 1, "glass": 2, "leaf": 3, "puff": 4, "rain": 4, "glow": 5, "stain": 6}                      # as in tracer.slang
+SUN_LUX, SUN_SIZE = 128000.0, 0.00467                                                                       # as in Sky.h; half the angle of the sun
 HANGS = 0xFFFFFFFF
 WORDS = ("car", "effects")
 DENTS = [((1.95, 0.55, -0.70), (-0.9, -0.1, 0.42), 0.16, 0.55), ((0.35, 0.55, -0.98), (0.0, -0.1, 1.0), 0.09, 0.45)]        # place, way, depth, radius: a front corner and a door
@@ -47,7 +50,7 @@ def options():
     for name, value in (("width", 960), ("height", 0), ("samples", 12), ("bounces", 3)):
         ask.add_argument(f"--{name}", type=int, default=value)
     ask.add_argument("--raw", action="store_true", help="keep the noise")
-    ask.add_argument("--effects", type=pathlib.Path, help="the program effects_scene of Tests/Core")
+    ask.add_argument("--core", type=pathlib.Path, required=True, help="where Tests/Core has been built")
     out = ask.parse_args()
     out.height = out.height or out.width * 9 // 16
     return out
@@ -245,6 +248,7 @@ def materials():
     for master, one in table["masters"].items():
         takes = [f"Texture2D {name}, SamplerState {name}Sampler" if n is None else f"{shaders.WIDTH[n]} {name}" for name, n in shaders.parameters(master)]
         source += f"float3 {master}({', '.join(takes + [f'inout {shaders.WIDTH[table['outputs'][name]]} {name}' for name in one['outputs']])})\n{{\nFCorniche C;\n{shaders.gathered(one['inputs'])}{shaders.text(one['code'])}}}\n"
+    source += "".join(f"static const uint {title} = {shaders.names().index(name)};\n" for title, name in (("SKY", "M_Sky"), ("SHADE", "M_Shade")))
     source += "void Dent(inout In I)\n{\n" + "".join(f"\tI.{pin} = view.dents[{k}];\n" for k, (pin, _) in enumerate(shaders.pins(["Places", "Pushes"]))) + "}\n"
     source += "void Shade(uint material, uint photo, In I, inout Out O)\n{\n\tswitch (material)\n\t{\n"
     for number, name in enumerate(shaders.names()):
@@ -270,7 +274,7 @@ def mover(name):
 
 def load(name):
     """A picture and its smaller versions."""
-    path = next(p for folder in ("world/photo", "textures", "world/sea", "world/far") for ending in ("jpg", "png") if (p := frame.IMPORT / f"{folder}/{name}.{ending}").exists())
+    path = next(p for folder in ("world/photo", "textures", "world/sea", "world/far", "world/sky") for ending in ("jpg", "png") if (p := frame.IMPORT / f"{folder}/{name}.{ending}").exists())
     first = Image.open(path).convert("RGBA")
     size = tuple(1 << round(np.log2(side)) for side in first.size)          # as Unreal does on import
     levels = [first if size == first.size else first.resize(size)]
@@ -359,7 +363,7 @@ class Studio:
         self.device = spy.Device(type=spy.DeviceType.vulkan, enable_debug_layers=False)
         source, self.names = materials()
         module = self.device.load_module_from_source("tracer", source + mover("M_Rain") + (HERE / "tracer.slang").read_text(encoding="utf-8"))
-        self.kernel, self.shift = (self.device.create_compute_kernel(self.device.link_program([module], [module.entry_point(name)])) for name in ("Trace", "Shift"))
+        self.kernel, self.shift, self.dome = (self.device.create_compute_kernel(self.device.link_program([module], [module.entry_point(name)])) for name in ("Trace", "Shift", "Dome"))
         self.maps, self.place, self.scene = [], None, None
         self.taps, self.edge = self.device.create_sampler(max_anisotropy=8), self.device.create_sampler(address_v=spy.TextureAddressingMode.clamp_to_edge)
 
@@ -380,7 +384,7 @@ class Studio:
         self.place, self.centre = place, scene.centre
         if view["car"]:
             facts, turn, where = self.car(view)
-            scene.car(facts, turn, where, view, view["sun"][0] < 0)
+            scene.car(facts, turn, where, view, self.sky(view)["Weather"][3] > 0.5)
             if view["effects"]:
                 self.lamps += scene.sprites(self.effects(view["effects"], turn.T @ (eye - where)), turn, where, lambda points: self.ground(view, points))
         if view["rain"]:
@@ -396,13 +400,26 @@ class Studio:
             self.maps += [upload(self.device, name, levels) for name, levels in zip(wanted, pool.map(load, wanted))]
         print(f"{len(scene.meshes)} meshes, {sum(m[3] for m in scene.meshes) / 1e6:.2f} million triangles, {len(scene.placed)} placed, {len(self.maps)} textures, {len(self.lamps)} lamps: {time.time() - start:.1f} s", flush=True)
 
+    def program(self, name, *words):
+        """What a program of Tests/Core has to say."""
+        path = next((p for p in (self.ask.core / name, self.ask.core / f"{name}.exe", self.ask.core / f"Release/{name}.exe") if p.exists()), None)
+        if path is None:
+            raise SystemExit(f"{self.ask.core} holds no {name}: cmake -S unreal/Tests/Core -B {self.ask.core} && cmake --build {self.ask.core}")
+        return subprocess.run([path.resolve(), *(str(word) for word in words)], check=True, capture_output=True, text=True).stdout
+
+    def sky(self, view):
+        """What the game sends to its materials at that hour under that weather: {name: four numbers}."""
+        month, day, hour = view["when"]
+        lines = self.program("sky_scene", int(month), int(day), hour, view["cloud"], view["rain"], view["wind"], view["since"], *view["sun"]).splitlines()
+        out = {name: np.array([float(v) for v in values]) for name, *values in (line.split() for line in lines)}
+        out["Weather"][:2] = np.maximum(out["Weather"][:2], (view["wet"], view["puddles"]))
+        return out
+
     def effects(self, name, eye):
         """A few seconds of the simulation, seen from a place in the axes of the car."""
-        if not self.ask.effects:
-            raise SystemExit("effects: --effects must name the program effects_scene of Tests/Core")
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "scene.bin"
-            print(subprocess.run([self.ask.effects.resolve(), path, name, f"{eye[0]:.4f}", f"{-eye[2]:.4f}", f"{eye[1]:.4f}"], check=True, capture_output=True, text=True).stdout.strip(), flush=True)
+            print(self.program("effects_scene", path, name, f"{eye[0]:.4f}", f"{-eye[2]:.4f}", f"{eye[1]:.4f}").strip(), flush=True)
             return np.fromfile(path, "<f4").reshape(-1, 18).astype(float)
 
     def ground(self, view, points):
@@ -426,16 +443,19 @@ class Studio:
             middle = where + 0.70 * turn[:, 1] - eye
             car = (middle[0], middle[2], middle[1], np.arctan2(turn[2, 0], turn[0, 0]))
         way = np.array([0.7 * view["wind"], -0.7 * view["wind"], -8.2]) - ahead[[0, 2, 1]]
-        signals = [(*np.modf(way * view["time"] / 15.0)[0], min(1.0, 0.25 + view["rain"])), (*way, 1.0 / 60.0), car, (0.0, 0.0, 0.0, 1.0)]
+        signals = [(*np.modf(way * view["time"] / 15.0)[0], min(1.0, 0.25 + view["rain"] / 25.0)), (*way, 1.0 / 60.0), car, (0.0, 0.0, 0.0, 1.0)]
         usage = spy.BufferUsage.shader_resource | spy.BufferUsage.unordered_access
         still = self.device.create_buffer(struct_size=POINT.itemsize, usage=usage, data=points.view(np.uint8).reshape(-1))
         shifts = self.device.create_buffer(struct_size=12, element_count=len(points), usage=usage | spy.BufferUsage.copy_source)
         self.shift.dispatch(thread_count=[len(points), 1, 1], vars={"points": still, "shifts": shifts, "mover": {"count": len(points), "signals": [spy.float4(*(float(v) for v in row)) for row in signals]}})
         self.device.wait_for_idle()
         mesh.positions = mesh.positions + shifts.to_numpy().view("<f4").reshape(-1, 3)
-        size = np.linalg.norm(mesh.positions[0::4] - mesh.positions[2::4], axis=1)
-        faces = mesh.parts["Rain"].reshape(-1, 2, 3)
-        mesh.parts = {"Rain": faces[size > 1e-6].reshape(-1, 3)}
+        # Only the drops that show, and only their points: the Vulkan driver without a graphics card fails when most points of a mesh belong to no triangle.
+        shown = np.linalg.norm(mesh.positions[0::4] - mesh.positions[2::4], axis=1) > 1e-6
+        four = lambda values: values.reshape(-1, 4, values.shape[1])[shown].reshape(-1, values.shape[1])
+        mesh.positions, mesh.normals, mesh.uvs = four(mesh.positions), four(mesh.normals), [four(uv) for uv in mesh.uvs]
+        mesh.colours = None if mesh.colours is None else four(mesh.colours)
+        mesh.parts = {"Rain": (mesh.parts["Rain"][:2][None] + 4 * np.arange(shown.sum())[:, None, None]).reshape(-1, 3)}
         matrix = np.eye(3, 4)
         matrix[:, 3] = eye - scene.centre
         scene.place(scene.mesh(mesh), [matrix], [(1.0, 1.0, 1.0, 0.5)], HANGS, group=4)
@@ -485,19 +505,36 @@ class Studio:
         self.stand(view)
         ask, start = self.ask, time.time()
         eye, ahead, right, up = self.camera(view)
-        elevation, azimuth = view["sun"]
-        above = sky.Sky(sky.sun_direction(elevation, azimuth), view["haze"])
-        night = 1.0 - np.clip((elevation + 5.7) / 6.9, 0.0, 1.0)
-        dome = above.picture() + 0.002                                                            # the glow of a clear night
+        given = self.sky(view)
+        # Unreal's axes are x east, y south, z up; those of the meshes x east, y up, z south.
+        closed, open_air, moon = given["Share"][:3]
+        lights = [(given["SunWay"][[0, 2, 1]], SUN_LUX * given["SunWay"][3], np.ones(3))]
+        if given["MoonUp"][3] > 0.0:
+            lights.append((given["MoonWay"][[0, 2, 1]], moon * given["SunWay"][3], np.array([0.80, 0.90, 1.05])))
+        above = [(sky.Sky(way, given["Spring"][3]), lux / sky.SUN * tint) for way, lux, tint in lights]
+        air = sum(one.picture() * gain for one, gain in above)
+        half = air[:len(air) // 2]
+        across = 1.0 - 2.0 * (np.arange(len(half)) + 0.5) / len(air)
+        weight = np.cos(across ** 2 * np.pi / 2) * across
+        around = (half.mean(1) * weight[:, None]).sum(0) / weight.sum() / 2.0                      # mean of the whole sphere, black below: SkyAtmosphereDistantLightScatteredLuminance
+        veils = [(*one.veil(eye[1]), gain) for one, gain in above]
+        added, through = sum(a * gain for a, _, gain in veils), veils[0][1]
+        night = given["Weather"][3]
+        key, gain = above[0] if given["SunWay"][2] > -0.014 or len(above) == 1 else above[1]
         blank = lambda: self.device.create_texture(format=spy.Format.rgba32_float, width=ask.width, height=ask.height, usage=spy.TextureUsage.unordered_access | spy.TextureUsage.shader_resource, data=np.zeros((ask.height, ask.width, 4), np.float32))
         light, albedo, facing = blank(), blank(), blank()
         picture = lambda rows: self.device.create_texture(format=spy.Format.rgba32_float, width=rows.shape[1], height=rows.shape[0], usage=spy.TextureUsage.shader_resource, data=np.array(np.concatenate([rows, np.ones_like(rows[..., :1])], -1), np.float32, order="C"))
-        added, through = above.veil(eye[1])
-        f3 = lambda v: spy.float3(*(float(c) for c in v))
-        variables = {"world": self.scene, "light": light, "albedo": albedo, "facing": facing, "skyMap": picture(dome), "veilAdded": picture(added), "veilThrough": picture(through), "skyTaps": self.edge, "taps": self.taps, "maps": self.maps + [self.maps[0]] * (MAPS - len(self.maps)), **self.buffers,
-                     "view": {"eye": f3(eye - self.centre), "right": f3(right), "up": f3(up), "ahead": f3(ahead), "sun": f3(above.sun), "sunLight": f3(above.light if elevation > -0.8 else np.zeros(3)), "size": spy.float2(ask.width, ask.height),
-                              "tangent": float(np.tan(np.radians(view["fov"]) / 2)), "sunSize": 0.0047, "skyGain": 1.0, "bounces": ask.bounces, "lampCount": len(self.lamps) if night > 0.4 else sum(lamp[8] for lamp in self.lamps),
-                              "weather": spy.float4(view["wet"], view["puddles"], view["rain"], float(night)), "time": view["time"], "wind": spy.float4(0.7 * view["wind"], -0.7 * view["wind"], 0.0, 0.0), "centre": f3(self.centre), "frame": 0, "dents": dents(view["hit"])}}
+        dome = self.device.create_texture(format=spy.Format.rgba32_float, width=1024, height=512, usage=spy.TextureUsage.unordered_access | spy.TextureUsage.shader_resource)
+        f3, f4 = lambda v: spy.float3(*(float(c) for c in v)), lambda v: spy.float4(*(float(c) for c in v))
+        there = {"airMap": picture(air), "skyTaps": self.edge, "taps": self.taps, "maps": self.maps + [self.maps[0]] * (MAPS - len(self.maps)),
+                 "view": {"eye": f3(eye - self.centre), "right": f3(right), "up": f3(up), "ahead": f3(ahead), "sun": f3(key.sun), "sunLight": f3(key.light * gain), "sunDisk": f3(above[0][0].light * above[0][1] / (np.pi * SUN_SIZE ** 2)),
+                          "around": f3(around), "grey": f3(given["Grey"][:3] * closed + around * (1.0 - closed)), "fog": given["Grey"][3] / 1000.0, "ceiling": given["Cover"][2] / 1.44, "open": open_air, "size": spy.float2(ask.width, ask.height),
+                          "tangent": float(np.tan(np.radians(view["fov"]) / 2)), "sunSize": SUN_SIZE, "bounces": ask.bounces, "lampCount": len(self.lamps) if night > 0.4 else sum(lamp[8] for lamp in self.lamps),
+                          "weather": f4(given["Weather"]), "time": view["time"], "wind": f4((0.7 * view["wind"], -0.7 * view["wind"], 0.0, 0.0)), "centre": f3(self.centre), "frame": 0, "dents": dents(view["hit"]),
+                          "heavens": [f4(given[name]) for name in ("SunWay", "MoonWay", "MoonUp", "Pole", "Spring", "SunHigh", "SunLow", "Drift", "Cover")]}}
+        self.dome.dispatch(thread_count=[1024, 512, 1], vars={**there, "dome": dome})
+        self.device.wait_for_idle()
+        variables = {**there, "world": self.scene, "light": light, "albedo": albedo, "facing": facing, "domeMap": dome, "veilAdded": picture(added), "veilThrough": picture(through), **self.buffers}
         for number in range(ask.samples):
             variables["view"]["frame"] = number
             self.kernel.dispatch(thread_count=[ask.width, ask.height, 1], vars=variables)
