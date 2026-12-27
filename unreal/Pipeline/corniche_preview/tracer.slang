@@ -1,7 +1,7 @@
 // Path tracer for check pictures. __main__.py puts the materials in front of this file: struct In, struct Out and Shade().
 
 struct Point { float px, py, pz, nx, ny, nz, u0, v0, u1, v1; uint colour; };
-struct Record { uint firstIndex, firstPoint, firstFace, photo; float red, green, blue, chance; };
+struct Record { uint firstIndex, firstPoint, firstFace, photo; float red, green, blue, chance; float4 signals, signals2; };
 struct Lamp { float3 place; float power; float3 colour; float spread; };
 
 RaytracingAccelerationStructure world;
@@ -14,7 +14,8 @@ Texture2D<float4> skyMap;
 SamplerState skyTaps;
 RWTexture2D<float4> light, albedo, facing;
 
-struct View { float3 eye, right, up, ahead, sun, sunLight; float2 size; float tangent, sunSize, skyGain; uint frame, bounces, lampCount; float4 weather; float time; float seaLevel; };
+struct View { float3 eye, right, up, ahead, sun, sunLight; float2 size; float tangent, sunSize, skyGain; uint frame, bounces, lampCount; float4 weather; float time; float seaLevel; float4 dents[24]; };
+static const uint SOLID = 1, GLASS = 2;		// groups of placements: light passes through the second one
 ConstantBuffer<View> view;
 
 struct Chance
@@ -78,9 +79,19 @@ bool open(float3 from, float3 toward, float far)
 {
 	RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_FORCE_OPAQUE> query;
 	RayDesc ray = { from, 0.0, toward, far };
-	query.TraceRayInline(world, RAY_FLAG_NONE, 0xff, ray);
+	query.TraceRayInline(world, RAY_FLAG_NONE, SOLID, ray);
 	query.Proceed();
 	return query.CommittedStatus() == COMMITTED_NOTHING;
+}
+
+float schlick(float cosine) { return pow(1.0 - saturate(cosine), 5.0); }
+
+/** Light from one direction on a surface with or without lacquer. */
+float3 answer(Out o, float3 v, float3 l, float3 n, float3 under, float3 base, float3 f0, float alpha, float least)
+{
+	if (o.Coat <= 0.0) return respond(v, l, n, base, f0, max(alpha, least), o.Metallic);
+	const float top = (0.04 + 0.96 * schlick(dot(n, v))) * o.Coat;
+	return respond(v, l, n, 0.0, 0.04, max(o.CoatRough * o.CoatRough, least), 0.0) * o.Coat + (1.0 - top) * respond(v, l, under, base, f0, max(alpha, least), o.Metallic);
 }
 
 float3 unpackPoint(Point p) { return float3(p.px, p.py, p.pz); }
@@ -95,9 +106,10 @@ void Trace(uint3 id : SV_DispatchThreadID)
 	const float2 at = (float2(id.xy) + dice.pair()) / view.size * 2.0 - 1.0;
 	float3 from = view.eye, toward = normalize(view.ahead + view.right * (at.x * view.tangent) - view.up * (at.y * view.tangent * view.size.y / view.size.x));
 	float3 total = 0.0, share = 1.0;
-	bool mirrored = true;
-	float wander = 0.0;
-	for (uint bounce = 0; bounce <= view.bounces; ++bounce)
+	float wander = 0.0, travelled = 0.0;
+	bool seen = false;
+	uint bounce = 0, crossed = 0;
+	while (bounce <= view.bounces)
 	{
 		RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
 		RayDesc ray = { from, 0.0, toward, 60000.0 };
@@ -111,14 +123,14 @@ void Trace(uint3 id : SV_DispatchThreadID)
 		if (!hit && !onSea)
 		{
 			total += share * sky(toward);
-			if (bounce == 0) { albedo[id.xy] += float4(1, 1, 1, 0); facing[id.xy] += float4(0, 0, 0, 0); }
+			if (!seen) { albedo[id.xy] += 1.0; facing[id.xy] += float4(0, 0, 0, 1); }
 			break;
 		}
 
-		In input;
-		Out o;
-		o.Base = 0.5; o.Normal = float3(0, 0, 1); o.Roughness = 0.5; o.Metallic = 0.0; o.Specular = 0.5; o.Occlusion = 1.0; o.Emissive = 0.0; o.world = false;
-		float3 where, plain, n;
+		In input = {};
+		Out o = {};
+		o.Base = 0.5; o.Normal = float3(0, 0, 1); o.Roughness = 0.5; o.Specular = 0.5; o.Occlusion = 1.0;
+		float3 where, plain, n, under;
 		if (onSea)
 		{
 			where = from + toward * sea;
@@ -141,7 +153,8 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			plain = normalize(mul((float3x3)out34, cross(pb - pa, pc - pa)));
 			const float3 na = float3(a.nx, a.ny, a.nz), nb = float3(b.nx, b.ny, b.nz), nc = float3(c.nx, c.ny, c.nz);
 			n = normalize(mul((float3x3)out34, na * weight.x + nb * weight.y + nc * weight.z));
-			if (dot(plain, toward) > 0.0) { plain = -plain; n = -n; }
+			input.Facing = 1.0;
+			if (dot(plain, toward) > 0.0) { plain = -plain; n = -n; input.Facing = -1.0; }
 			if (dot(n, plain) < 0.05) n = plain;
 			const float2 ua = float2(a.u0, a.v0), ub = float2(b.u0, b.v0), uc = float2(c.u0, c.v0);
 			input.UV0 = ua * weight.x + ub * weight.y + uc * weight.z;
@@ -155,7 +168,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			if (bounce == 0)
 			{
 				const float3 straight = toward / dot(toward, view.ahead), stepX = view.right * (1.4 * view.tangent / view.size.x), stepY = -view.up * (1.4 * view.tangent / view.size.x);
-				const float way = far * dot(toward, view.ahead), slope = min(dot(straight, plain), -1e-3);
+				const float way = (travelled + far) * dot(toward, view.ahead), slope = min(dot(straight, plain), -1e-3);
 				wideX = way * (stepX - straight * (dot(stepX, plain) / slope));
 				wideY = way * (stepY - straight * (dot(stepY, plain) / slope));
 			}
@@ -175,9 +188,17 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			input.PositionY = wideY.xzy;
 			input.VertexNormal = n.xzy;
 			input.ToEye = -toward.xzy;
-			input.Depth = bounce == 0 ? far * dot(toward, view.ahead) : max(far, 30.0);
+			input.Depth = bounce == 0 ? (travelled + far) * dot(toward, view.ahead) : max(far, 30.0);
 			input.Time = view.time;
 			input.Weather = view.weather;
+			// Meshes have x forwards, y up, z to the right; Unreal x forwards, y to the right, z up.
+			input.Local = (pa * weight.x + pb * weight.y + pc * weight.z).xzy;
+			input.AxisX = normalize(mul((float3x3)out34, float3(1, 0, 0))).xzy;
+			input.AxisY = normalize(mul((float3x3)out34, float3(0, 0, 1))).xzy;
+			input.AxisZ = normalize(mul((float3x3)out34, float3(0, 1, 0))).xzy;
+			input.Signals = r.signals;
+			input.Signals2 = r.signals2;
+			Dent(input);
 			Shade(faces[r.firstFace + face], r.photo, input, o);
 			float3 bent = n;
 			if (o.world) bent = normalize(o.Normal.xzy);
@@ -189,17 +210,55 @@ void Trace(uint3 id : SV_DispatchThreadID)
 				t = normalize(t - n * dot(n, t) + 1e-9); s = normalize(s - n * dot(n, s) + 1e-9);
 				bent = normalize(t * o.Normal.x + s * o.Normal.y + n * o.Normal.z);
 			}
+			under = n;
 			if (dot(bent, -toward) > 0.02) n = bent;
+			if (o.kind == 1)
+			{
+				const float3 below = normalize(o.Under.xzy);
+				if (dot(below, -toward) > 0.02) under = below;
+			}
 		}
-		if (bounce == 0) { albedo[id.xy] += float4(saturate(o.Base + 0.04 * o.Specular), 0); facing[id.xy] += float4(n, 0); }
+		if (o.kind != 1) { under = n; o.Coat = 0.0; }
+		const float3 v = -toward, base = saturate(o.Base);
+		const float3 start = where + plain * (0.0005 + 1e-4 * length(where - view.eye) * 0.2);
+		if (o.kind == 2)
+		{
+			// A pane: its two faces reflect, dust on it scatters, the rest goes through.
+			const float once = 0.04 + 0.96 * schlick(dot(n, v)), both = 2.0 * once / (1.0 + once), often = crossed == 0 ? clamp(both, 0.35, 0.95) : both, roll = dice.next();
+			if (any(view.sunLight > 0.0) && dot(plain, view.sun) > 0.0 && open(start, view.sun, 60000.0)) total += share * (respond(v, view.sun, n, 0.0, 0.04, 0.01, 0.0) + o.Opacity * base / 3.1415927 * dot(n, view.sun)) * view.sunLight;
+			travelled += far;
+			if (roll < often)
+			{
+				share *= both / often;
+				seen = true;		// the pictures of colours and directions that help against noise show what lies behind the glass
+				toward = reflect(toward, n);
+				if (dot(toward, plain) <= 0.0) toward = reflect(toward, plain);
+				from = start;
+				++bounce;
+			}
+			else if (roll < often + (1.0 - often) * o.Opacity)
+			{
+				toward = onCosine(n, dice.pair());
+				share *= base * (1.0 - both) / (1.0 - often);
+				from = start;
+				++bounce;
+			}
+			else
+			{
+				share *= o.Transmit * (1.0 - both) / (1.0 - often);
+				from = where - plain * 0.0005;
+			}
+			if (++crossed > 12) break;
+			continue;
+		}
+		if (!seen) { albedo[id.xy] += float4(saturate(o.Base + 0.04 * o.Specular), 1); facing[id.xy] += float4(n, 1); seen = true; }
 		total += share * o.Emissive;
-		const float3 v = -toward, base = saturate(o.Base), f0 = lerp((0.08 * o.Specular).xxx, base, o.Metallic);
+		const float3 f0 = lerp((0.08 * o.Specular).xxx, base, o.Metallic);
 		const float rough = max(o.Roughness, wander), alpha = max(rough * rough, 0.002);
-		const float3 start = where + plain * (0.002 + 1e-4 * length(where - view.eye) * 0.2);
 
 		// The sun is a disc of half a degree.
 		const float3 sun = normalize(view.sun + onCosine(view.sun, dice.pair()) * view.sunSize * dice.next());
-		if (dot(n, sun) > 0.0 && dot(plain, sun) > 0.0 && any(view.sunLight > 0.0) && open(start, sun, 60000.0)) total += share * respond(v, sun, n, base, f0, max(alpha, 0.01), o.Metallic) * view.sunLight;
+		if (dot(n, sun) > 0.0 && dot(plain, sun) > 0.0 && any(view.sunLight > 0.0) && open(start, sun, 60000.0)) total += share * answer(o, v, sun, n, under, base, f0, alpha, 0.01) * view.sunLight;
 
 		// One lamp out of all, near ones more often than not.
 		if (view.lampCount > 0)
@@ -210,10 +269,27 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			const float d2 = dot(way, way), d = sqrt(d2);
 			const float3 l = way / d;
 			const float cone = lamp.spread > 0.0 ? smoothstep(lamp.spread, 1.0, l.y) : 1.0;
-			if (d < 90.0 && cone > 0.0 && dot(n, l) > 0.0 && open(start, l, d - 0.35)) total += share * respond(v, l, n, base, f0, max(alpha, 0.02), o.Metallic) * lamp.colour * (lamp.power * cone / max(d2, 0.25)) * view.lampCount;
+			if (d < 90.0 && cone > 0.0 && dot(n, l) > 0.0 && open(start, l, d - 0.35)) total += share * answer(o, v, l, n, under, base, f0, alpha, 0.02) * lamp.colour * (lamp.power * cone / max(d2, 0.25)) * view.lampCount;
 		}
 
-		// Where the light goes next.
+		// Where the light goes next: off the lacquer, or off what lies below it.
+		if (o.Coat > 0.0)
+		{
+			const float top = (0.04 + 0.96 * schlick(dot(n, v))) * o.Coat, often = clamp(top, 0.15, 0.95);
+			if (dice.next() < often)
+			{
+				const float shine = max(max(o.CoatRough, wander) * max(o.CoatRough, wander), 0.0005);
+				toward = reflect(-v, onFacets(v, n, shine, dice.pair()));
+				if (dot(toward, plain) <= 0.0) break;
+				share *= top / often;
+				from = start;
+				travelled += far;
+				++bounce;
+				continue;
+			}
+			share *= (1.0 - top) / (1.0 - often);
+			n = under;
+		}
 		const float3 fresnel = f0 + (max((1.0 - rough).xxx, f0) - f0) * pow(1.0 - saturate(dot(n, v)), 5.0);
 		const float3 matt = base * (1.0 - o.Metallic) * (1.0 - fresnel);
 		const float shine = dot(fresnel, float3(0.33)), dull = dot(matt, float3(0.33)), odds = clamp(shine / max(shine + dull, 1e-4), 0.08, 0.95);
@@ -222,18 +298,17 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			const float3 h = onFacets(v, n, alpha, dice.pair());
 			toward = reflect(-v, h);
 			share *= (f0 + (1.0 - f0) * pow(1.0 - saturate(dot(v, h)), 5.0)) * shadowed(saturate(dot(n, toward)) + 1e-4, alpha) / odds;
-			mirrored = true;
 		}
 		else
 		{
 			toward = onCosine(n, dice.pair());
 			share *= matt * o.Occlusion / (1.0 - odds);
-			mirrored = false;
 			wander = max(wander, 0.35);
 		}
 		if (dot(toward, plain) <= 0.0 || !all(isfinite(share))) break;
 		from = start;
-		if (bounce > 1)
+		travelled += far;
+		if (++bounce > 2)
 		{
 			const float stay = min(max(share.x, max(share.y, share.z)) + 0.05, 1.0);
 			if (dice.next() > stay) break;

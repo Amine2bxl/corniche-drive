@@ -11,10 +11,20 @@ UNREAL = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(UNREAL / "Content/Python"))
 sys.path.insert(0, str(UNREAL / "Pipeline"))
 from corniche import shaders  # noqa: E402
+from corniche_cars import pictures, table  # noqa: E402
 from corniche_world import frame, glb, textures  # noqa: E402
 
 # What the shaders of the engine offer to a Custom node and ours use.
 ENGINE = "cbuffer Engine { struct { float MaterialTextureDerivativeMultiply; } View; }\n"
+
+
+def moving(master):
+    """A vertex shader around the node that moves the points of a material."""
+    code, inputs = shaders.offset(master)
+    pins = shaders.pins(inputs)
+    values = "".join(f"cbuffer B{name} {{ {shaders.WIDTH[width]} G{name}; }}\n" for name, width in pins)
+    return (values + f"float3 CustomExpression1({', '.join(f'{shaders.WIDTH[width]} {name}' for name, width in pins)})\n{{\n{code}}}\n"
+            + f"float4 Main(float3 P : POSITION) : SV_Position\n{{\n\treturn float4(P + CustomExpression1({', '.join('G' + name for name, _ in pins)}), 1);\n}}\n")
 
 
 def program(master):
@@ -33,24 +43,24 @@ def program(master):
 
 class Materials(unittest.TestCase):
     def test_table_is_whole(self):
-        table = shaders.table()
-        known = {f"T_{texture['name']}_{role}" for texture in textures.LIST for role in texture["files"]} | {"T_Noise"}
+        everything = shaders.table()
+        known = {f"T_{texture['name']}_{role}" for texture in textures.LIST for role in texture["files"]} | {"T_Noise", "T_CarSigns", *pictures.ARTWORK}
         for name in shaders.names():
             one = shaders.resolved(name)
-            master = table["masters"][one["parent"]]
+            master = everything["masters"][one["parent"]]
             self.assertEqual(set(one["scalars"]), set(master.get("scalars", {})), name)
             self.assertEqual(set(one["textures"]), set(master["textures"]), name)
             for texture in one["textures"].values():
                 self.assertTrue(texture in known or texture.startswith("T_Terrain_"), f"{name}: {texture}")
-            self.assertTrue(set(master["inputs"]) <= set(table["inputs"]) and set(master["outputs"]) <= set(table["outputs"]), name)
-        self.assertTrue(set(table["slots"].values()) <= set(shaders.names()))
+            self.assertTrue(set(master["inputs"]) <= set(everything["inputs"]) and set(master["outputs"]) <= set(everything["outputs"]), name)
+        self.assertTrue(set(everything["slots"].values()) <= set(shaders.names()))
 
     def test_every_output_is_written_and_every_input_read(self):
         for name, one in shaders.table()["masters"].items():
             body = shaders.text(one["code"])
             for output in one["outputs"]:
                 self.assertRegex(body, rf"\b{output}\b", f"{name} never writes {output}")
-            for parameter, _ in shaders.parameters(name):
+            for parameter in [*one["inputs"], *one.get("scalars", {}), *one.get("vectors", {}), *one["textures"]]:
                 self.assertRegex(body, rf"\b{parameter}\b", f"{name} never reads {parameter}")
 
     def test_nothing_asks_for_derivatives(self):
@@ -71,18 +81,23 @@ class Materials(unittest.TestCase):
                 slots |= {part for mesh in glb.read(path) if mesh.name.startswith("SM_") for part in mesh.parts}
         self.assertTrue(slots and slots <= set(shaders.table()["slots"]), slots - set(shaders.table()["slots"]))
 
+    def test_every_part_of_a_car_has_a_material(self):
+        slots = {table.dress(car, part)[0] for car in table.cars() for part in table.PALETTE if (car, part) != ("RS6", "CarEngine")}
+        self.assertLessEqual(slots, set(shaders.table()["slots"]))
+
     @unittest.skipUnless(os.environ.get("DXC"), "set DXC to the path of dxc to compile the shaders")
     def test_dxc_takes_them(self):
-        for master in shaders.table()["masters"]:
+        jobs = [(master, "ps_6_6", program(master)) for master in shaders.table()["masters"]] + [(f"{master}, points", "vs_6_6", moving(master)) for master in shaders.table()["masters"] if shaders.offset(master)][:1]
+        for name, target, source in jobs:
             with tempfile.TemporaryDirectory() as folder:
-                path = pathlib.Path(folder) / f"{master}.hlsl"
-                path.write_text(program(master))
-                result = subprocess.run([os.environ["DXC"], "-T", "ps_6_6", "-E", "Main", "-HV", "2021", "-Fc", str(path) + ".txt", str(path)], capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, f"{master}\n{result.stderr[:3000]}")
+                path = pathlib.Path(folder) / "shader.hlsl"
+                path.write_text(source)
+                result = subprocess.run([os.environ["DXC"], "-T", target, "-E", "Main", "-HV", "2021", "-Fc", str(path) + ".txt", str(path)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, f"{name}\n{result.stderr[:3000]}")
                 listing = pathlib.Path(str(path) + ".txt").read_text()
                 instructions = len(re.findall(r"^\s+%\d+ = |^\s+call void", listing, re.M))
                 samples = len(re.findall(r"call .*dx\.op\.sample(Level|Grad)?\.", listing))
-                print(f"    {master}: {instructions} instructions, {samples} texture samples")
+                print(f"    {name}: {instructions} instructions, {samples} texture samples")
 
 
 if __name__ == "__main__":

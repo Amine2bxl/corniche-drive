@@ -1,9 +1,11 @@
-"""python -m corniche_preview <folder> "day at=3000 side=1.6" "rain at=3000 rain=0.4 wet=1 puddles=0.6" "night at=3000 sun=-20,300" [--width 1280 --samples 24]
+"""python -m corniche_preview <folder> "day at=3000 side=1.6" "rain at=3000 rain=0.4 wet=1 puddles=0.6" "night at=3000 sun=-20,300" "car car=RS6 orbit=35,8,6.5 fov=35" [--width 1280 --samples 24]
 
 Each view is a name, then what differs from VIEW. `at` is a distance along the road in metres; the camera stands `side` metres to the right of the centre line and looks along the road.
+With a car, it stands there instead, and the camera goes around it (orbit = degrees from its nose, degrees above the ground, metres; aim = height of what it looks at) or sits in it (orbit=seat, then yaw and pitch).
 """
 import argparse
 import concurrent.futures
+import json
 import pathlib
 import sys
 import time
@@ -20,13 +22,16 @@ sys.path.insert(0, str(frame.UNREAL / "Content/Python"))
 from corniche import shaders  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
-WORLD = frame.IMPORT / "world"
+WORLD, CARS = frame.IMPORT / "world", frame.IMPORT / "cars"
 POINT = np.dtype([("p", "<f4", 3), ("n", "<f4", 3), ("u", "<f4", 4), ("c", "<u4")])
 
 
 VIEW = {"at": 2000.0, "side": 1.2, "up": 1.25, "back": 0.0, "yaw": 0.0, "pitch": -2.0, "fov": 70.0, "sun": (40.0, 230.0), "haze": 1.0,
-        "rain": 0.0, "wet": 0.0, "puddles": 0.0, "time": 3.0, "exposure": 0.0, "radius": 900.0}
+        "rain": 0.0, "wet": 0.0, "puddles": 0.0, "time": 3.0, "exposure": 0.0, "radius": 900.0,
+        "car": "", "orbit": (35.0, 8.0, 6.5), "aim": (0.0, 0.62, 0.0), "steer": 0.0, "speed": 0.0, "rpm": 900.0, "gear": 0.0, "pedals": (0.0, 0.0), "lamps": (0.0, 0.0), "heat": 20.0, "hit": 0.0}
 MAPS = 512
+KINDS = {"coat": 1, "glass": 2}                                    # as in tracer.slang
+DENTS = [((1.95, 0.55, -0.70), (-0.9, -0.1, 0.42), 0.16, 0.55), ((0.35, 0.55, -0.98), (0.0, -0.1, 1.0), 0.09, 0.45)]        # place, way, depth, radius: a front corner and a door
 
 
 def options():
@@ -48,7 +53,7 @@ def view_of(words):
     for key, value in (change.split("=") for change in changes):
         if key not in VIEW:
             raise SystemExit(f"{name}: no setting is called {key}")
-        out[key] = tuple(float(v) for v in value.split(",")) if key == "sun" else float(value)
+        out[key] = value if key == "car" or value == "seat" else tuple(float(v) for v in value.split(",")) if isinstance(VIEW[key], tuple) else float(value)
     return name, out
 
 
@@ -79,11 +84,11 @@ class Scene:
         self.counts[1] += len(faces)
         return len(self.meshes) - 1
 
-    def place(self, mesh, matrices, tints, photo=0):
+    def place(self, mesh, matrices, tints, photo=0, signals=(0.0,) * 8, group=1):
         for matrix, tint in zip(matrices, tints):
             first_point, _, first_face, _ = self.meshes[mesh]
-            self.placed.append((mesh, matrix))
-            self.records.append((3 * first_face, first_point, first_face, photo, *tint))
+            self.placed.append((mesh, matrix, group))
+            self.records.append((3 * first_face, first_point, first_face, photo, *tint, *signals))
 
     def add(self, path, photo=0):
         for one in glb.read(path):
@@ -103,11 +108,70 @@ class Scene:
         self.place(self.piece(path.stem.split("_", 1)[1]), matrices, rows[:, 10:14])
         return rows
 
+    def car(self, facts, turn, where, view, night):
+        """All the meshes of a car, as the game puts them together. Turn: its axes in the world, one in each column."""
+        front, rear, damaged = *view["lamps"], 1.0 if view["hit"] else 0.0
+        body = (front, 0.0, 0.0, max(front, 0.0) if night else front, rear, 0.0, 0.0, damaged)
+        panel = (view["speed"], view["rpm"], view["gear"], 4.0 * front, *view["pedals"], 0.3, damaged)
+        for one in facts["meshes"]:
+            role, mesh = one["role"], glb.read(CARS / f"{one['mesh']}.glb")[0]
+            if view["hit"] and role in ("shell", "glass", "cabin"):
+                mesh.positions = dented(mesh.positions)
+            number = self.mesh(mesh)
+            for own, place in placements(facts, one, view["steer"]):
+                matrix = np.concatenate([turn @ own, (where + turn @ place - self.centre)[:, None]], 1)
+                signals = body if role in ("shell", "glass") else panel if role in ("cabin", "steering") else (view["heat"],) + (0.0,) * 7
+                self.place(number, [matrix], [(1.0, 1.0, 1.0, 0.5)], signals=signals, group=2 if role == "glass" else 1)
+
     def piece(self, name):
         self.pieces = getattr(self, "pieces", {})
         if name not in self.pieces:
             self.pieces[name] = self.mesh(glb.read(WORLD / f"modules/SM_{name}.glb")[0])
         return self.pieces[name]
+
+
+def about(axis, angle):
+    """The turn around an axis."""
+    x, y, z = axis
+    skew = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + np.sin(angle) * skew + (1 - np.cos(angle)) * skew @ skew
+
+
+def placements(facts, one, steer):
+    """Where a mesh of a car goes: [(turn, place)]. Steer: angle of the front wheels in degrees, to the right."""
+    role, place, upright = one["role"], np.array(one["place"], float), np.array([0.0, 1.0, 0.0])
+    if role.startswith(("wheel", "caliper")):
+        numbers = [int(role[-1])] if role[-1].isdigit() else [0, 1] if role == "wheelfront" else [2, 3]
+        out = []
+        for number in numbers:
+            turn = about(upright, np.radians(-steer)) if number < 2 else np.eye(3)
+            if role.startswith("wheel") and number % 2:                     # the wheels of the right side are those of the left, turned around
+                turn = turn @ about(upright, np.pi)
+            out.append((turn, np.array(facts["wheels"][number]["place"])))
+        return out
+    if role == "steering" or role.startswith("paddle") and facts["steering"]["paddles"] == "wheel":
+        turn, centre = about(facts["steering"]["axis"], np.radians(-14.0 * steer)), np.array(facts["steering"]["centre"])
+        return [(turn, centre + turn @ (place - centre))]
+    return [(np.eye(3), place)]
+
+
+def dented(points):
+    """Points of a body after the impacts of DENTS: DamageModel::displacement."""
+    total = np.zeros_like(points, float)
+    for place, way, depth, radius in DENTS:
+        rest = np.clip(1.0 - ((points - np.array(place)) ** 2).sum(1) / radius ** 2, 0.0, 1.0)
+        total += np.array(way) / np.linalg.norm(way) * depth * (rest ** 2)[:, None]
+    size = np.linalg.norm(total, axis=1, keepdims=True)
+    return (points + total * np.minimum(1.0, 0.40 / np.maximum(size, 1e-6))).astype(np.float32)
+
+
+def dents(hit):
+    """What the materials read of the same impacts, in the axes of Unreal: twelve places with their radius, twelve pushes."""
+    out = np.zeros((24, 4))
+    for k, (place, way, depth, radius) in enumerate(DENTS if hit else []):
+        way = np.array(way) / np.linalg.norm(way) * depth
+        out[k], out[12 + k] = (place[0], place[2], place[1], radius), (way[0], way[2], way[1], 0.0)
+    return [spy.float4(*(float(v) for v in row)) for row in out]
 
 
 def gather(road, eye, radius, photo_of):
@@ -139,22 +203,26 @@ def gather(road, eye, radius, photo_of):
 def materials():
     """The code of all materials in one function, and the pictures that they need, in order."""
     table, pictures = shaders.table(), {}
-    source = "struct FCorniche\n{\n" + shaders.text("Common.hlsl") + "};\n"
-    source += "struct In { " + " ".join(f"{shaders.WIDTH[n]} {name};" for name, n in table["inputs"].items()) + " };\n"
-    source += "struct Out { float3 Base; " + " ".join(f"{shaders.WIDTH[n]} {name};" for name, n in table["outputs"].items()) + " bool world; };\n"
+    extra = "".join(shaders.text(name) for name in sorted({one["helpers"] for one in table["masters"].values() if "helpers" in one}))
+    source = "struct FCorniche\n{\n" + shaders.text("Common.hlsl") + extra + "};\n"
+    source += "struct In { " + " ".join(f"{shaders.WIDTH[n]} {name};" for name, n in shaders.pins(table["inputs"])) + " };\n"
+    source += "struct Out { float3 Base; " + " ".join(f"{shaders.WIDTH[n]} {name};" for name, n in table["outputs"].items()) + " bool world; uint kind; };\n"
     source += f"SamplerState taps;\nTexture2D<float4> maps[{MAPS}];\n"
     for master, one in table["masters"].items():
         takes = [f"Texture2D {name}, SamplerState {name}Sampler" if n is None else f"{shaders.WIDTH[n]} {name}" for name, n in shaders.parameters(master)]
-        source += f"float3 {master}({', '.join(takes + [f'inout {shaders.WIDTH[table['outputs'][name]]} {name}' for name in one['outputs']])})\n{{\nFCorniche C;\n{shaders.text(one['code'])}}}\n"
+        source += f"float3 {master}({', '.join(takes + [f'inout {shaders.WIDTH[table['outputs'][name]]} {name}' for name in one['outputs']])})\n{{\nFCorniche C;\n{shaders.gathered(one['inputs'])}{shaders.text(one['code'])}}}\n"
+    source += "void Dent(inout In I)\n{\n" + "".join(f"\tI.{pin} = view.dents[{k}];\n" for k, (pin, _) in enumerate(shaders.pins(["Places", "Pushes"]))) + "}\n"
     source += "void Shade(uint material, uint photo, In I, inout Out O)\n{\n\tswitch (material)\n\t{\n"
     for number, name in enumerate(shaders.names()):
         one = shaders.resolved(name)
         master = table["masters"][one["parent"]]
-        gives = [f"I.{i}" for i in master["inputs"]] + [f"{v:.6f}" for v in one["scalars"].values()] + ["float3({:.5f}, {:.5f}, {:.5f})".format(*v[:3]) for v in one["vectors"].values()]
+        # The tracer turns normals towards the ray; two-sided materials expect those of the front and the side they are seen from.
+        gives = ["I.VertexNormal * I.Facing" if pin == "VertexNormal" and master.get("two_sided") else f"I.{pin}" for pin, _ in shaders.pins(master["inputs"])]
+        gives += [f"{v:.6f}" for v in one["scalars"].values()] + ["float3({:.5f}, {:.5f}, {:.5f})".format(*v[:3]) for v in one["vectors"].values()]
         for role, texture in one["textures"].items():
             gives.append("maps[photo], taps" if role == "Photo" else f"maps[{pictures.setdefault(texture, len(pictures))}], taps")
         gives += [f"O.{o}" for o in master["outputs"]]
-        source += f"\t\tcase {number}: O.Base = {one['parent']}({', '.join(gives)}); O.world = {'true' if master.get('world_normal') else 'false'}; break;\n"
+        source += f"\t\tcase {number}: O.Base = {one['parent']}({', '.join(gives)}); O.world = {'true' if master.get('world_normal') else 'false'}; O.kind = {KINDS.get(master.get('kind'), 0)}; break;\n"
     source += "\t}\n}\n"
     return source, list(pictures)
 
@@ -162,7 +230,9 @@ def materials():
 def load(name):
     """A picture and its smaller versions."""
     path = next(p for p in (WORLD / f"photo/{name}.jpg", frame.IMPORT / f"textures/{name}.jpg", frame.IMPORT / f"textures/{name}.png") if p.exists())
-    levels = [Image.open(path).convert("RGBA")]
+    first = Image.open(path).convert("RGBA")
+    size = tuple(1 << round(np.log2(side)) for side in first.size)          # as Unreal does on import
+    levels = [first if size == first.size else first.resize(size)]
     while min(levels[-1].size) > 1:
         levels.append(levels[-1].reduce(2))
     return [np.array(level) for level in levels]
@@ -200,8 +270,8 @@ def accelerate(device, scene, buffers):
     device.wait_for_idle()
     encoder = device.create_command_encoder()
     instances = device.create_acceleration_structure_instance_list(len(scene.placed))
-    instances.write(0, [{"transform": spy.float3x4(matrix.astype(np.float32)), "instance_id": k, "instance_mask": 0xFF, "instance_contribution_to_hit_group_index": 0, "flags": spy.AccelerationStructureInstanceFlags.none,
-                         "acceleration_structure": bottom[mesh].handle} for k, (mesh, matrix) in enumerate(scene.placed)])
+    instances.write(0, [{"transform": spy.float3x4(matrix.astype(np.float32)), "instance_id": k, "instance_mask": group, "instance_contribution_to_hit_group_index": 0, "flags": spy.AccelerationStructureInstanceFlags.none,
+                         "acceleration_structure": bottom[mesh].handle} for k, (mesh, matrix, group) in enumerate(scene.placed)])
     top = build([instances.build_input_instances()])
     device.submit_command_buffer(encoder.finish())
     device.wait_for_idle()
@@ -260,26 +330,59 @@ class Studio:
     def stand(self, view):
         """Loads what surrounds a view, unless the last one stood at the same place."""
         eye, _, _, _ = self.camera(view)
-        place = (*np.round(eye / 40.0), view["radius"])
+        own = ("car", "steer", "speed", "rpm", "gear", "pedals", "lamps", "heat", "hit")
+        place = (*np.round(eye / 40.0), view["radius"], *((view["at"], view["side"], *(view[key] for key in own)) if view["car"] else ()))
         if place == self.place:
             return
         start = time.time()
         scene, self.lamps = gather(self.road, eye, view["radius"], self.photo)
         self.place, self.centre = place, scene.centre
+        if view["car"]:
+            facts, turn, where = self.car(view)
+            scene.car(facts, turn, where, view, view["sun"][0] < 0)
         arrays = {"points": np.concatenate(scene.points), "indices": np.concatenate(scene.indices), "faces": np.concatenate(scene.faces),
-                  "records": np.array(scene.records, np.dtype([(name, kind) for name, kind in zip("ipfhrgbc", ["<u4"] * 4 + ["<f4"] * 4)])),
+                  "records": np.array(scene.records, np.dtype([(name, kind) for name, kind in zip("ipfhrgbcstuvwxyz", ["<u4"] * 4 + ["<f4"] * 12)])),
                   "lamps": np.array([lamp[:8] for lamp in sorted(self.lamps, key=lambda lamp: not lamp[8])] or [(0,) * 8], "<f4")}
         usage = spy.BufferUsage.shader_resource | spy.BufferUsage.acceleration_structure_build_input
-        self.buffers = {name: self.device.create_buffer(struct_size={"points": POINT.itemsize, "records": 32, "lamps": 32}.get(name, 4), usage=usage, data=data.view(np.uint8).reshape(-1)) for name, data in arrays.items()}
+        self.buffers = {name: self.device.create_buffer(struct_size={"points": POINT.itemsize, "records": 64, "lamps": 32}.get(name, 4), usage=usage, data=data.view(np.uint8).reshape(-1)) for name, data in arrays.items()}
         self.scene, self.keep = accelerate(self.device, scene, self.buffers)
         with concurrent.futures.ThreadPoolExecutor() as pool:
             wanted = self.names[len(self.maps):]
             self.maps += [upload(self.device, name, levels) for name, levels in zip(wanted, pool.map(load, wanted))]
         print(f"{len(scene.meshes)} meshes, {sum(m[3] for m in scene.meshes) / 1e6:.2f} million triangles, {len(scene.placed)} placed, {len(self.maps)} textures, {len(self.lamps)} lamps: {time.time() - start:.1f} s", flush=True)
 
+    def car(self, view):
+        """A car on the road: what is known about it, its axes in the world (forwards, up, right), its origin."""
+        road, station = self.road, int(round(view["at"] / self.road.step)) % self.road.count
+        facts = json.loads((CARS / f"{view['car']}.json").read_text(encoding="utf-8"))
+        spot = lambda ahead, side: np.array([*(lambda x, z: (x, road.surface((station + ahead) % road.count, side), z))(*road.place((station + ahead) % road.count, side))], float)
+        ahead, across = spot(3, view["side"]) - spot(-3, view["side"]), spot(0, view["side"] + 0.8) - spot(0, view["side"] - 0.8)
+        ahead /= np.linalg.norm(ahead)
+        up = np.cross(across, ahead)
+        up /= np.linalg.norm(up)
+        return facts, np.stack([ahead, up, np.cross(ahead, up)], 1), spot(0, view["side"])
+
     def camera(self, view):
         road = self.road
         station = int(round(view["at"] / road.step)) % road.count
+        if view["car"]:
+            facts, turn, where = self.car(view)
+            if view["orbit"] == "seat":
+                eye, target = np.array(facts["eye"]), np.array(facts["gaze"])
+                ahead = about([0.0, 1.0, 0.0], np.radians(-view["yaw"])) @ (target - eye)
+                ahead /= np.linalg.norm(ahead)
+                tip = np.radians(view["pitch"] - VIEW["pitch"])
+                ahead = ahead * np.cos(tip) + np.array([0.0, np.sin(tip), 0.0])
+            else:
+                angle, height, far = view["orbit"]
+                angle, height = np.radians(angle), np.radians(height)
+                target = np.array(view["aim"])
+                eye = target + far * np.array([np.cos(height) * np.cos(angle), np.sin(height), np.cos(height) * np.sin(angle)])
+                ahead = target - eye
+            ahead = turn @ (ahead / np.linalg.norm(ahead))
+            right = np.cross(ahead, turn[:, 1])
+            right /= np.linalg.norm(right)
+            return where + turn @ eye, ahead, right, np.cross(right, ahead)
         behind = (station - int(round(view["back"] / road.step))) % road.count
         x, z = road.place(behind, view["side"])
         eye = np.array([x, road.surface(behind, view["side"]) + view["up"], z], float)
@@ -304,12 +407,12 @@ class Studio:
         variables = {"world": self.scene, "light": light, "albedo": albedo, "facing": facing, "skyMap": heavens, "skyTaps": self.edge, "taps": self.taps, "maps": self.maps + [self.maps[0]] * (MAPS - len(self.maps)), **self.buffers,
                      "view": {"eye": f3(eye - self.centre), "right": f3(right), "up": f3(up), "ahead": f3(ahead), "sun": f3(above.sun), "sunLight": f3(above.light if elevation > -0.8 else np.zeros(3)), "size": spy.float2(ask.width, ask.height),
                               "tangent": float(np.tan(np.radians(view["fov"]) / 2)), "sunSize": 0.0047, "skyGain": 1.0, "bounces": ask.bounces, "lampCount": len(self.lamps) if night > 0.4 else sum(lamp[8] for lamp in self.lamps),
-                              "weather": spy.float4(view["wet"], view["puddles"], view["rain"], float(night)), "time": view["time"], "seaLevel": float(-self.centre[1]), "frame": 0}}
+                              "weather": spy.float4(view["wet"], view["puddles"], view["rain"], float(night)), "time": view["time"], "seaLevel": float(-self.centre[1]), "frame": 0, "dents": dents(view["hit"])}}
         for number in range(ask.samples):
             variables["view"]["frame"] = number
             self.kernel.dispatch(thread_count=[ask.width, ask.height, 1], vars=variables)
             self.device.wait_for_idle()
-        seen, colour, normal = (t.to_numpy()[..., :3] / ask.samples for t in (light, albedo, facing))
+        seen, colour, normal = (t.to_numpy()[..., :3] / np.maximum(t.to_numpy()[..., 3:], 1.0) for t in (light, albedo, facing))
         out, key = shown(seen if ask.raw else denoised(seen, colour, normal), view["exposure"])
         path = ask.folder / f"{name}.png"
         Image.fromarray((out * 255 + 0.5).astype(np.uint8)).save(path)

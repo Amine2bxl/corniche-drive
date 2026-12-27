@@ -9,6 +9,7 @@ import re
 
 FOLDER = pathlib.Path(__file__).resolve().parents[3] / "Shaders"
 WIDTH = {1: "float", 2: "float2", 3: "float3", 4: "float4"}
+STEPS = ("UV0X", "UV0Y", "PositionX", "PositionY")          # how far a place moves from one pixel to the next
 
 
 @functools.cache
@@ -24,18 +25,49 @@ def text(name):
     return "\n".join(line for line in lines if line.strip()) + "\n"
 
 
+def spread(name):
+    """The pins of an input: an array has one for each of its values."""
+    count = table()["arrays"].get(name)
+    return [f"{name}{k}" for k in range(count)] if count else [name]
+
+
+def helpers(master):
+    """The struct of functions in front of a node."""
+    extra = table()["masters"][master].get("helpers")
+    return "struct FCorniche\n{\n" + text("Common.hlsl") + (text(extra) if extra else "") + "};\n"
+
+
+def gathered(inputs):
+    """Puts the values of arrays back together: a node can only take them one by one."""
+    widths = table()["inputs"]
+    return "".join(f"{WIDTH[widths[name]]} {name}[{len(spread(name))}] = {{ {', '.join(spread(name))} }};\n" for name in inputs if name in table()["arrays"])
+
+
 def code(master):
     """All of the Custom node of a master material: helpers in a struct of its own, then the body. When the picture is drawn smaller than the screen, the engine asks for sharper textures by shorter derivatives."""
-    steps = [name for name in table()["masters"][master]["inputs"] if name[-1] in "XY"]
-    return ("struct FCorniche\n{\n" + text("Common.hlsl") + "};\nFCorniche C;\n" + "".join(f"{name} *= View.MaterialTextureDerivativeMultiply;\n" for name in steps)
-            + text(table()["masters"][master]["code"]))
+    one = table()["masters"][master]
+    return (helpers(master) + "FCorniche C;\n" + "".join(f"{name} *= View.MaterialTextureDerivativeMultiply;\n" for name in one["inputs"] if name in STEPS)
+            + gathered(one["inputs"]) + text(one["code"]))
+
+
+def offset(master):
+    """The node that moves the points of a material: (its code, its inputs), or None."""
+    name = table()["masters"][master].get("offset")
+    if name is None:
+        return None
+    inputs = table()["offsets"][name]
+    return gathered(inputs) + text(name), inputs
+
+
+def pins(inputs):
+    """[(pin, components)] of some inputs of the table."""
+    return [(pin, table()["inputs"][name]) for name in inputs for pin in spread(name)]
 
 
 def parameters(master):
     """What the node takes: [(name, components)], textures last with None."""
-    one, widths = table()["masters"][master], table()["inputs"]
-    return ([(name, widths[name]) for name in one["inputs"]] + [(name, 1) for name in one.get("scalars", {})] + [(name, 3) for name in one.get("vectors", {})]
-            + [(name, None) for name in one["textures"]])
+    one = table()["masters"][master]
+    return pins(one["inputs"]) + [(name, 1) for name in one.get("scalars", {})] + [(name, 3) for name in one.get("vectors", {})] + [(name, None) for name in one["textures"]]
 
 
 def resolved(name):

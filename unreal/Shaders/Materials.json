@@ -1,10 +1,13 @@
 {
  "about": "All materials of the generated world. Content/Python/corniche/materials.py builds them in Unreal; Pipeline/corniche_preview traces rays through the same code without the engine.",
  "inputs": {
-  "UV0": 2, "UV0X": 2, "UV0Y": 2, "UV1": 2, "Paint": 4, "Tint": 4, "Position": 3, "PositionX": 3, "PositionY": 3, "VertexNormal": 3, "ToEye": 3, "Depth": 1, "Time": 1, "Weather": 4
+  "UV0": 2, "UV0X": 2, "UV0Y": 2, "UV1": 2, "Paint": 4, "Tint": 4, "Position": 3, "PositionX": 3, "PositionY": 3, "VertexNormal": 3, "ToEye": 3, "Depth": 1, "Time": 1, "Weather": 4,
+  "Local": 3, "AxisX": 3, "AxisY": 3, "AxisZ": 3, "Facing": 1, "Signals": 4, "Signals2": 4, "Places": 4, "Pushes": 4
  },
+ "arrays": {"Places": 12, "Pushes": 12},
+ "offsets": {"Dents.hlsl": ["Local", "AxisX", "AxisY", "AxisZ", "Signals2", "Places", "Pushes"]},
  "surfaces": {"Asphalt": 0, "WornAsphalt": 1, "Concrete": 2, "RoadPaint": 3, "Paving": 4, "Kerb": 5, "Metal": 6, "Gravel": 7, "Grass": 8},
- "outputs": {"Normal": 3, "Roughness": 1, "Metallic": 1, "Specular": 1, "Occlusion": 1, "Emissive": 3},
+ "outputs": {"Normal": 3, "Roughness": 1, "Metallic": 1, "Specular": 1, "Occlusion": 1, "Emissive": 3, "Coat": 1, "CoatRough": 1, "Under": 3, "Transmit": 3, "Opacity": 1},
  "masters": {
   "M_Road": {
    "code": "Road.hlsl", "world_normal": true,
@@ -62,6 +65,57 @@
    "inputs": ["UV1", "Paint", "Tint", "Weather"],
    "outputs": ["Roughness", "Emissive"],
    "textures": {}
+  },
+  "M_CarPaint": {
+   "code": "CarPaint.hlsl", "helpers": "Car.hlsl", "offset": "Dents.hlsl", "world_normal": true, "two_sided": true, "kind": "coat",
+   "inputs": ["UV1", "Paint", "PositionX", "PositionY", "VertexNormal", "ToEye", "Time", "Weather", "Local", "AxisX", "AxisY", "AxisZ", "Facing", "Signals2", "Places", "Pushes"],
+   "outputs": ["Normal", "Roughness", "Metallic", "Specular", "Occlusion", "Coat", "CoatRough", "Under"],
+   "scalars": {"Parts": 0.0, "Metal": 0.0, "Rough": 0.42, "Lacquer": 1.0, "LacquerRough": 0.03, "Flake": 0.0, "PearlShare": 0.0, "Dust": 0.25, "Open": 1.0},
+   "vectors": {"Tone": [0.177, 0.191, 0.201, 1.0], "Pearl": [0.177, 0.191, 0.201, 1.0]},
+   "textures": {"Noise": "T_Noise"}
+  },
+  "M_CarCarbon": {
+   "code": "CarCarbon.hlsl", "helpers": "Car.hlsl", "offset": "Dents.hlsl", "world_normal": true, "two_sided": true, "kind": "coat",
+   "inputs": ["Paint", "PositionX", "PositionY", "VertexNormal", "Time", "Weather", "Local", "AxisX", "AxisY", "AxisZ", "Facing", "Signals2", "Places", "Pushes"],
+   "outputs": ["Normal", "Roughness", "Metallic", "Specular", "Occlusion", "Coat", "CoatRough", "Under"],
+   "scalars": {"Thread": 0.0025, "Lacquer": 1.0, "LacquerRough": 0.03, "Dust": 0.25, "Open": 1.0},
+   "textures": {"Noise": "T_Noise"}
+  },
+  "M_CarPart": {
+   "code": "CarPart.hlsl", "helpers": "Car.hlsl", "offset": "Dents.hlsl", "world_normal": true, "two_sided": true,
+   "inputs": ["UV1", "Paint", "PositionX", "PositionY", "VertexNormal", "Time", "Weather", "Local", "AxisX", "AxisY", "AxisZ", "Facing", "Signals", "Signals2", "Places", "Pushes"],
+   "outputs": ["Normal", "Roughness", "Metallic", "Specular", "Occlusion", "Emissive"],
+   "scalars": {"Open": 1.0},
+   "textures": {}
+  },
+  "M_CarGrain": {
+   "code": "CarGrain.hlsl", "helpers": "Car.hlsl", "offset": "Dents.hlsl", "world_normal": true, "two_sided": true,
+   "inputs": ["UV1", "Paint", "PositionX", "PositionY", "VertexNormal", "Weather", "Local", "AxisX", "AxisY", "AxisZ", "Facing"],
+   "outputs": ["Normal", "Roughness", "Metallic", "Specular", "Occlusion"],
+   "scalars": {"Metres": 0.15, "Depth": 0.8, "RoughSpan": 0.5, "Shine": 0.4, "Quilt": 0.0, "SeatAt": 0.372, "SeatHalf": 0.17, "Open": 0.0},
+   "vectors": {"Seam": [0.267, 0.003, 0.004, 1.0]},
+   "textures": {"NormalMap": "T_leather_white_normal", "ArmMap": "T_leather_white_arm"}
+  },
+  "M_CarArt": {
+   "code": "CarArt.hlsl", "helpers": "Car.hlsl", "offset": "Dents.hlsl", "world_normal": true, "two_sided": true,
+   "inputs": ["UV0", "UV0X", "UV0Y", "UV1", "Paint", "PositionX", "PositionY", "VertexNormal", "Local", "AxisX", "AxisY", "AxisZ", "Facing"],
+   "outputs": ["Normal", "Roughness", "Metallic", "Specular", "Occlusion"],
+   "scalars": {"Metres": 0.15, "Depth": 0.8, "Stitched": 1.0, "Steel": 0.0},
+   "vectors": {"Tone": [0.018, 0.018, 0.020, 1.0], "Accent": [0.076, 0.280, 0.010, 1.0], "Seam": [0.076, 0.280, 0.010, 1.0]},
+   "textures": {"ColourMap": "T_SVJ_Interior_colour", "NormalMap": "T_leather_white_normal", "ArmMap": "T_leather_white_arm"}
+  },
+  "M_CarScreen": {
+   "code": "CarScreen.hlsl", "helpers": "Car.hlsl", "offset": "Dents.hlsl", "world_normal": true, "two_sided": true,
+   "inputs": ["UV0", "UV0X", "UV0Y", "Paint", "VertexNormal", "Time", "Weather", "Facing", "Signals", "Signals2"],
+   "outputs": ["Normal", "Roughness", "Metallic", "Specular", "Occlusion", "Emissive"],
+   "scalars": {"Dials": 0.0},
+   "textures": {"ColourMap": "T_RS6_Screen_colour", "Signs": "T_CarSigns"}
+  },
+  "M_CarGlass": {
+   "code": "CarGlass.hlsl", "helpers": "Car.hlsl", "offset": "Dents.hlsl", "world_normal": true, "two_sided": true, "kind": "glass",
+   "inputs": ["Paint", "PositionX", "PositionY", "VertexNormal", "Time", "Weather", "Local", "AxisX", "AxisY", "AxisZ", "Facing"],
+   "outputs": ["Normal", "Roughness", "Metallic", "Specular", "Transmit", "Opacity"],
+   "textures": {"Noise": "T_Noise"}
   }
  },
  "instances": {
@@ -78,11 +132,29 @@
   "MI_RoofFlat": {"parent": "M_Stone", "scalars": {"Metres": 3.0, "Painted": 1.0, "Contrast": 0.55, "Dirt": 0.35, "Variation": 0.40, "Bumps": 0.6}, "vectors": {"Tone": [0.62, 0.61, 0.59, 1.0]}, "textures": "T_gravel_ground_01"},
   "MI_Opening": {"parent": "M_Stone", "scalars": {"Contrast": 0.0, "Dirt": 0.0, "Variation": 0.0, "Bumps": 0.0, "RoughScale": 0.12}, "vectors": {"Tone": [0.030, 0.033, 0.037, 1.0]}, "textures": "T_concrete_wall_008"},
   "MI_Rail": {"parent": "M_Metal", "scalars": {"Metal": 1.0, "Rough": 0.40, "Rust": 1.0}, "vectors": {"Tone": [0.50, 0.51, 0.52, 1.0]}},
-  "MI_Railing": {"parent": "M_Metal", "scalars": {"Metal": 0.0, "Rough": 0.38, "Rust": 0.6}, "vectors": {"Tone": [0.56, 0.59, 0.56, 1.0]}}
+  "MI_Railing": {"parent": "M_Metal", "scalars": {"Metal": 0.0, "Rough": 0.38, "Rust": 0.6}, "vectors": {"Tone": [0.56, 0.59, 0.56, 1.0]}},
+  "MI_RS6_Paint": {"parent": "M_CarPaint", "scalars": {}, "vectors": {"Tone": [0.177, 0.191, 0.201, 1.0]}},
+  "MI_SVJ_Paint": {"parent": "M_CarPaint", "scalars": {"Metal": 0.35, "Rough": 0.30, "LacquerRough": 0.025, "Flake": 0.35, "PearlShare": 0.75}, "vectors": {"Tone": [0.076, 0.431, 0.004, 1.0], "Pearl": [0.442, 0.639, 0.004, 1.0]}},
+  "MI_Car_Lacquer": {"parent": "M_CarPaint", "scalars": {"Parts": 1.0}},
+  "MI_RS6_Carbon": {"parent": "M_CarCarbon", "scalars": {}},
+  "MI_SVJ_Carbon": {"parent": "M_CarCarbon", "scalars": {"Lacquer": 0.35, "LacquerRough": 0.30}},
+  "MI_Car_Leather": {"parent": "M_CarGrain", "scalars": {}},
+  "MI_RS6_Seat": {"parent": "M_CarGrain", "scalars": {"Quilt": 2.0}, "vectors": {"Seam": [0.267, 0.003, 0.004, 1.0]}},
+  "MI_SVJ_Seat": {"parent": "M_CarGrain", "scalars": {"Quilt": 1.0}, "vectors": {"Seam": [0.076, 0.280, 0.010, 1.0]}},
+  "MI_Car_Fabric": {"parent": "M_CarGrain", "scalars": {"Metres": 0.282, "Depth": 0.9, "Shine": 0.2}, "textures": {"NormalMap": "T_scuba_suede_normal", "ArmMap": "T_scuba_suede_arm"}},
+  "MI_Car_Plastic": {"parent": "M_CarGrain", "scalars": {"Metres": 0.10, "Depth": 0.45, "Shine": 0.45}},
+  "MI_Car_Rubber": {"parent": "M_CarGrain", "scalars": {"Metres": 0.12, "Depth": 0.25, "RoughSpan": 0.25, "Shine": 0.3, "Open": 1.0}},
+  "MI_SVJ_Interior": {"parent": "M_CarArt", "scalars": {}},
+  "MI_SVJ_Engine": {"parent": "M_CarArt", "scalars": {"Metres": 0.10, "Depth": 0.35, "Stitched": 0.0, "Steel": 0.8}, "textures": {"ColourMap": "T_SVJ_Engine_colour"}},
+  "MI_RS6_Screen": {"parent": "M_CarScreen", "scalars": {"Dials": 0.0}},
+  "MI_SVJ_Screen": {"parent": "M_CarScreen", "scalars": {"Dials": 1.0}, "textures": {"ColourMap": "T_SVJ_Screen_colour"}}
  },
  "slots": {
   "Road": "M_Road", "Kerb": "MI_Kerb", "Pavement": "MI_Pavement", "Wall": "MI_Wall", "Coping": "MI_Coping", "Verge": "MI_Verge", "Concrete": "MI_Concrete", "Rail": "MI_Rail", "Railing": "MI_Railing", "Tunnel": "MI_Tunnel",
   "Plaster": "MI_Plaster", "Trim": "MI_Trim", "Facade": "M_Facade", "RoofTile": "MI_RoofTile", "RoofFlat": "MI_RoofFlat", "Opening": "MI_Opening",
-  "Module": "M_Piece", "Glass": "M_Glass", "Light": "M_Light", "Terrain": "M_Ground"
+  "Module": "M_Piece", "Glass": "M_Glass", "Light": "M_Light", "Terrain": "M_Ground",
+  "RS6_Paint": "MI_RS6_Paint", "SVJ_Paint": "MI_SVJ_Paint", "Car_Lacquer": "MI_Car_Lacquer", "RS6_Carbon": "MI_RS6_Carbon", "SVJ_Carbon": "MI_SVJ_Carbon", "Car_Part": "M_CarPart",
+  "Car_Leather": "MI_Car_Leather", "RS6_Seat": "MI_RS6_Seat", "SVJ_Seat": "MI_SVJ_Seat", "Car_Fabric": "MI_Car_Fabric", "Car_Plastic": "MI_Car_Plastic", "Car_Rubber": "MI_Car_Rubber",
+  "SVJ_Interior": "MI_SVJ_Interior", "SVJ_Engine": "MI_SVJ_Engine", "RS6_Screen": "MI_RS6_Screen", "SVJ_Screen": "MI_SVJ_Screen", "Car_Glass": "M_CarGlass"
  }
 }
