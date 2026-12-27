@@ -37,6 +37,8 @@ bool PoseHistory::sample(Real time, VisualState& out, Real maxAhead)
 	out = b;
 	out.time = a.time + t * span;
 	out.position = a.position + (b.position - a.position) * t;
+	out.velocity = a.velocity + (b.velocity - a.velocity) * inside;
+	out.angularVelocity = a.angularVelocity + (b.angularVelocity - a.angularVelocity) * inside;
 	// Shortest way between two rotations; the angle over one tick is small, so a normalised blend is exact enough (error below 1e-6 rad).
 	const Real side = a.rotation.w * b.rotation.w + a.rotation.x * b.rotation.x + a.rotation.y * b.rotation.y + a.rotation.z * b.rotation.z < 0.0 ? -1.0 : 1.0;
 	out.rotation = Quat{mix(a.rotation.w, side * b.rotation.w, t), mix(a.rotation.x, side * b.rotation.x, t), mix(a.rotation.y, side * b.rotation.y, t), mix(a.rotation.z, side * b.rotation.z, t)}.normalizedQuat();
@@ -71,6 +73,8 @@ VisualState PoseHistory::capture(Real time, const ChassisState& body, const Tele
 	s.time = time;
 	s.position = body.position;
 	s.rotation = body.rotation;
+	s.velocity = body.velocity;
+	s.angularVelocity = body.angularVelocity;
 	Real front = 0.0;
 	for (std::size_t i = 0; i < s.wheels.size(); ++i)
 	{
@@ -85,5 +89,18 @@ VisualState PoseHistory::capture(Real time, const ChassisState& body, const Tele
 	s.acceleration = car.acceleration;
 	s.steeringWheel = front * spec.steeringRatio;
 	return s;
+}
+
+Vec3 centreOfMass(const VehicleSpec& spec) { return {-0.5 * (spec.axles[0].x + spec.axles[1].x), 0.0, spec.cgHeight}; }
+
+WheelPose wheelPose(const VehicleSpec& spec, int wheel, const VisualWheel& shown)
+{
+	const AxleSpec& axle = spec.axleOf(wheel);
+	const Real loadedRadius = axle.tyre.radius - spec.staticLoad(wheel) / axle.tyre.verticalStiffness;
+	WheelPose pose;
+	pose.position = {axle.x + centreOfMass(spec).x, sideOf(wheel) * 0.5 * axle.track, loadedRadius + shown.travel};
+	pose.upright = Quat::fromAxisAngle({0, 0, 1}, shown.steer) * Quat::fromAxisAngle({1, 0, 0}, -shown.camber);
+	pose.rotation = pose.upright * Quat::fromAxisAngle({0, 1, 0}, std::remainder(shown.spin, kTwoPi));
+	return pose;
 }
 } // namespace corniche

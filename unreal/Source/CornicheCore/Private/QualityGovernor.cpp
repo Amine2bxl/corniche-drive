@@ -37,7 +37,8 @@ bool QualityGovernor::update(const GovernorSample& s, Real dt)
 
 	// Resolution. GPU time follows the number of pixels only in part, so aim for less than the full correction and look again a moment later.
 	const Real interval = load > 1.0 ? 0.10 : 0.30;
-	if (sinceScale >= interval)
+	if (s.scale > 0.0) currentScale = s.scale;
+	else if (sinceScale >= interval)
 	{
 		Real wanted = currentScale;
 		if (load > 1.02) wanted = currentScale * std::max(0.94, std::pow(1.0 / load, 0.65));
@@ -47,7 +48,8 @@ bool QualityGovernor::update(const GovernorSample& s, Real dt)
 	}
 
 	// Levels. Only when resolution alone is not enough, or when there is clearly room to spare.
-	const bool atBottom = currentScale <= settings.minScale + 0.004, atTop = currentScale >= settings.maxScale - 0.004;
+	const Real slack = s.scale > 0.0 ? 0.012 : 0.004; // the scale of the host is an average
+	const bool atBottom = currentScale <= settings.minScale + slack, atTop = currentScale >= settings.maxScale - slack;
 	tooSlow = atBottom && load > 1.04 ? tooSlow + dt : std::max(0.0, tooSlow - 2.0 * dt);
 	const bool room = atTop && load < 0.74 && s.memoryShare < settings.memoryLow;
 	tooFast = room ? tooFast + dt : 0.0;

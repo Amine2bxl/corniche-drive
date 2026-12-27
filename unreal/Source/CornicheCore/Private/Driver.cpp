@@ -1,5 +1,7 @@
 #include "Corniche/Driver.h"
 
+#include <utility>
+
 namespace corniche
 {
 void DriverInput::apply(const RawInput& raw, const VehicleSpec& spec, const Telemetry& car, Real dt, Controls& controls)
@@ -52,6 +54,17 @@ void DriverInput::apply(const RawInput& raw, const VehicleSpec& spec, const Tele
 	controls.throttle = throttle;
 	controls.brake = brake;
 	controls.handbrake = saturate(raw.handbrake);
+
+	if (!raw.easyReverse || controls.selector == Selector::Neutral) return;
+	const bool backwards = controls.selector == Selector::Reverse;
+	const Real change = backwards ? raw.throttle : raw.brake, stay = backwards ? raw.brake : raw.throttle;
+	held = speed < 0.7 && change > 0.3 && stay < 0.1 ? held + dt : 0.0;
+	if (held > 0.35)
+	{
+		controls.selector = backwards ? Selector::Drive : Selector::Reverse;
+		held = 0.0;
+	}
+	if (controls.selector == Selector::Reverse) std::swap(controls.throttle, controls.brake);
 }
 
 void Autopilot::plan(const Route& route, const AutopilotStyle& style, LinePoint* line)

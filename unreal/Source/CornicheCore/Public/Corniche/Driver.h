@@ -15,17 +15,20 @@ struct RawInput
 	InputDevice device = InputDevice::Pad;
 	/** 0 = none, 1 = strong help to catch a slide. */
 	Real steeringHelp = 0.5;
+	/** Holding the brake at a standstill engages reverse, and the pedals then swap. */
+	bool easyReverse = true;
 };
 
 class CORNICHECORE_API DriverInput
 {
 public:
-	void reset() { steer = throttle = brake = 0.0; }
-	/** Writes throttle, brake, steer and handbrake of `controls`. */
+	void reset() { steer = throttle = brake = held = 0.0; }
+	/** Writes throttle, brake, steer and handbrake of `controls`, and the selector when `easyReverse` changes the direction. */
 	void apply(const RawInput& raw, const VehicleSpec& spec, const Telemetry& car, Real dt, Controls& controls);
 
 private:
 	Real steer = 0.0, throttle = 0.0, brake = 0.0;
+	Real held = 0.0;                 // seconds the pedal of the other direction has been held at a standstill
 };
 
 struct AutopilotStyle

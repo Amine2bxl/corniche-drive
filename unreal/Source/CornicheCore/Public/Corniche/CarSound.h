@@ -38,7 +38,7 @@ private:
 	std::array<float, 3> position{}, velocity{}, omega{};
 };
 
-/** Travel from the car to the listener: the delay that makes the pitch rise and fall as a car goes by, the echo of the road surface, and what air and obstacles take away. */
+/** Travel from the car to the listener: the delay that makes the pitch rise and fall as a car goes by, the echo of the road surface, the loss with distance, and what air and obstacles take away. */
 class CORNICHECORE_API SoundPath
 {
 public:
@@ -50,7 +50,7 @@ private:
 	static constexpr unsigned kMask = kLine - 1;
 	std::array<float, kLine> line{};
 	unsigned at = 0;
-	float rate = 48000.0f, distance = -1.0f, closing = 0.0f, air = 0.0f, echo = 0.0f, veil = 0.0f;
+	float rate = 48000.0f, distance = -1.0f, closing = 0.0f, air = 0.0f, echo = 0.0f, veil = 0.0f, spreading = 0.0f;
 	float read(float delay) const;
 };
 
@@ -66,7 +66,10 @@ public:
 	/** Any thread. `muffled`: 0 in plain view, 1 behind a wall. */
 	void setListener(float metres, float muffled) { listenerMetres.store(metres, std::memory_order_relaxed); listenerMuffled.store(muffled, std::memory_order_relaxed); }
 
-	/** Audio thread: interleaved samples between -1 and 1. */
+	/** Any thread. 0 to 1, reached smoothly. A silent voice costs nothing: the host turns off the cabin seen from outside, and the outside seen from the cabin. */
+	void setVolume(float share) { wantedVolume.store(share, std::memory_order_relaxed); }
+
+	/** Audio thread: interleaved samples between -1 and 1. The loss with distance is included, the host only places the sound left and right. */
 	void render(float* out, int frames);
 
 	/** Of the last block, pascals at one metre, or at the ears in the cabin. */
@@ -86,7 +89,8 @@ private:
 	std::array<TyreSound, kWheels> tyres;
 	SoundPath path;
 	Noise noise;
-	std::atomic<float> listenerMetres{5.0f}, listenerMuffled{0.0f};
+	std::atomic<float> listenerMetres{5.0f}, listenerMuffled{0.0f}, wantedVolume{1.0f};
+	float volume = 0.0f;
 
 	std::array<Biquad, 5> wall, wallSteep; // exhaust, intake, block, tyres, gears
 	std::array<Biquad, 2> windColour;

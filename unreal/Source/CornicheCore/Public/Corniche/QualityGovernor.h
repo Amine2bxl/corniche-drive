@@ -25,6 +25,8 @@ struct GovernorSample
 	Real memoryShare = 0.0;          // video memory used over budget
 	/** False while a change of level would be seen or felt: a hard corner, a camera cut already done, a loading screen. */
 	bool calm = true;
+	/** Resolution in use when the host moves it by itself, as Unreal does. Zero leaves it to the governor. */
+	Real scale = 0.0;
 };
 
 class CORNICHECORE_API QualityGovernor

@@ -3,6 +3,7 @@
 //   SVJ:     0-100 2.8 s, 0-200 8.6 s, 100-0 in 30 m, more than 350 km/h (Lamborghini). Motor Trend measured the quarter mile in 10.30 s at 136.4 mph.
 //   SV:      70-0 mph in 147 ft and 1.04 g on the skidpad (Car and Driver), same chassis and tyre sizes as the SVJ.
 #include "Check.h"
+#include "Corniche/ProvingGround.h"
 #include "TestHost.h"
 
 #include <chrono>
@@ -498,4 +499,21 @@ TEST("cost: one tick of one car")
 	const double each = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / kTicks;
 	SHOW("%.1f microseconds for a 120 Hz tick of 8 sub-steps, %.2f %% of one core", each, each * 120 / 1e4);
 	EXPECT(each < 400.0);
+}
+
+TEST("the road test that also runs inside Unreal gives the same figures, whatever the tick")
+{
+	for (const VehicleSpec& spec : {makeRS6(), makeSVJ()})
+	{
+		const StraightResult a = benchStraight(spec, 78.0, 1.0 / 120.0), b = benchStraight(spec, 78.0, 1.0 / 240.0);
+		SHOW("%s: 0-100 %.2f s, 0-200 %.2f s, quarter mile %.2f s at %.0f km/h, 100-0 in %.1f m, %.2f m off the line", spec.name, a.to100, a.to200, a.quarter, a.quarterSpeed, a.stop, a.drift);
+		EXPECT(a.finished && b.finished);
+		EXPECT_NEAR(a.to100, b.to100, 0.04);
+		EXPECT_NEAR(a.to200, b.to200, 0.08);
+		EXPECT_NEAR(a.stop, b.stop, 0.6);
+		EXPECT(a.drift < 0.3);
+	}
+	const StraightResult rs6 = benchStraight(makeRS6(), 78.0, 1.0 / 120.0);
+	EXPECT_NEAR(rs6.to100, 3.6, 0.3);
+	EXPECT_NEAR(rs6.stop, 36.2, 2.0);
 }

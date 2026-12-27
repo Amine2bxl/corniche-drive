@@ -37,7 +37,7 @@ struct SoundInput
 	float airSpeed = 0.0f;           // m/s
 	std::array<SoundWheel, kWheels> wheels{};
 
-	static SoundInput capture(Real time, const Telemetry& car, const Controls& controls, const VehicleSpec& spec);
+	CORNICHECORE_API static SoundInput capture(Real time, const Telemetry& car, const Controls& controls, const VehicleSpec& spec);
 };
 
 /** Linear blend of two states. */

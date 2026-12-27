@@ -126,7 +126,7 @@ void SoundPath::setup(float sampleRate)
 	rate = sampleRate;
 	at = 0;
 	distance = -1.0f;
-	closing = air = echo = veil = 0.0f;
+	closing = air = echo = veil = spreading = 0.0f;
 }
 
 float SoundPath::read(float delay) const
@@ -148,8 +148,11 @@ void SoundPath::render(float* samples, int count, float metres, float muffled)
 	const float airPole = poleFor(std::max(1800.0f, 20000.0f / (1.0f + distance / 45.0f)), rate);
 	const float veilPole = poleFor(20000.0f * std::pow(0.03f, unit(muffled)), rate), veilGain = 1.0f - 0.62f * unit(muffled), echoPole = poleFor(3500.0f, rate);
 	constexpr float kSpring = 22.0f;
+	// Pressure falls by half each time the distance doubles, and the loudness of the voices is already compressed: the same exponent applies here.
+	const float spreadingWanted = std::pow(std::max(distance, 1.0f), kEar - 1.0f), spreadingStep = (spreadingWanted - spreading) / static_cast<float>(count);
 	for (int i = 0; i < count; ++i)
 	{
+		spreading += spreadingStep;
 		closing += dt * kSpring * (kSpring * (wanted - distance) - 2.0f * closing);
 		distance = std::min(std::max(distance + dt * closing, 0.5f), reach);
 		line[++at & kMask] = samples[i];
@@ -161,7 +164,7 @@ void SoundPath::render(float* samples, int count, float metres, float muffled)
 		echo += (bounced - echo) * echoPole + 1e-20f;
 		air += (0.78f * direct + 0.45f * echo - air) * airPole + 1e-20f;
 		veil += (air - veil) * veilPole + 1e-20f;
-		samples[i] = veil * veilGain;
+		samples[i] = veil * veilGain * spreading;
 	}
 }
 
@@ -282,6 +285,14 @@ void CarVoice::render(float* out, int frames)
 		const int n = std::min(kBlock, frames - done);
 		const float seconds = static_cast<float>(n) / rate;
 		const SoundInput& input = feed.advance(static_cast<Real>(seconds));
+		const float volumeBefore = volume, volumeWanted = unit(wantedVolume.load(std::memory_order_relaxed));
+		volume += std::min(std::max(volumeWanted - volume, -seconds / 0.12f), seconds / 0.12f);
+		if (volume <= 0.0f && volumeBefore <= 0.0f)
+		{
+			std::fill(out + done * channels(), out + (done + n) * channels(), 0.0f);
+			done += n;
+			continue;
+		}
 		renderBlock(input, left.data(), right.data(), n);
 
 		float sum = 0.0f;
@@ -299,7 +310,7 @@ void CarVoice::render(float* out, int frames)
 			const auto k = static_cast<std::size_t>(i);
 			gain += step;
 			gate += gateStep;
-			const float g = gain * gate * gate;
+			const float g = gain * gate * gate * (volumeBefore + (volume - volumeBefore) * static_cast<float>(i) / static_cast<float>(n));
 			left[k] *= g;
 			right[k] *= g;
 		}

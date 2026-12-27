@@ -295,6 +295,59 @@ TEST("passing car: the pitch follows the speed towards the listener")
 	EXPECT_NEAR(leaving, 872.8, 8.0);
 }
 
+TEST("distance: the voice fades like a real source, a silent voice costs nothing and comes back without a click")
+{
+	const auto own = std::make_unique<SoundPath>();
+	std::vector<double> heard;
+	for (const float metres : {1.0f, 2.0f, 4.0f, 16.0f, 64.0f})
+	{
+		own->setup(kRate);
+		// A noise: the echo of the road cancels or doubles single notes.
+		std::vector<float> x(static_cast<std::size_t>(kRate));
+		Noise noise;
+		float soft = 0.0f;
+		for (float& v : x) { soft += (noise.next() - soft) * poleFor(900.0f, kRate); v = soft; }
+		for (std::size_t i = 0; i < x.size(); i += 480) own->render(&x[i], 480, metres, 0.0f);
+		heard.push_back(20.0 * std::log10(rms({x.begin() + 24000, x.end()})));
+	}
+	SHOW("at 2, 4, 16 and 64 m: %.1f, %.1f, %.1f and %.1f dB below the level at 1 m", heard[0] - heard[1], heard[0] - heard[2], heard[0] - heard[3], heard[0] - heard[4]);
+	EXPECT(heard[0] - heard[2] > 4.0 && heard[0] - heard[2] < 9.5);
+	EXPECT(heard[0] - heard[4] > 17.0 && heard[0] - heard[4] < 26.0);
+
+	const auto voice = std::make_unique<CarVoice>();
+	voice->setup(VoicePlace::Tail, makeSVJEngine(), makeSVJCabin(), kRate);
+	SoundInput input;
+	input.engineRpm = 6000.0f;
+	input.filling = 0.9f;
+	input.throttle = 1.0f;
+	std::array<float, 400> block{};
+	double loud = 0.0, silent = 0.0, worst = 0.0;
+	float last = 0.0f;
+	double usual = 0.0;
+	std::chrono::duration<double> cost{};
+	for (int b = 0; b < 480; ++b) // four seconds, silent from 2 s to 3 s
+	{
+		input.time = b / 120.0;
+		voice->push(input);
+		voice->setVolume(b >= 240 && b < 360 ? 0.0f : 1.0f);
+		const auto start = std::chrono::steady_clock::now();
+		voice->render(block.data(), static_cast<int>(block.size()));
+		if (b >= 300 && b < 360) cost += std::chrono::steady_clock::now() - start;
+		for (const float v : block)
+		{
+			const double step = std::abs(static_cast<double>(v - last));
+			if (b >= 120 && b < 240) { loud = std::max(loud, std::abs(static_cast<double>(v))); usual = std::max(usual, step); }
+			if (b >= 300 && b < 360) silent = std::max(silent, std::abs(static_cast<double>(v)));
+			if (b >= 240) worst = std::max(worst, step);
+			last = v;
+		}
+	}
+	SHOW("silent for a second: peak %.6f against %.2f, %.3f %% of a core. Steps of the wave %.3f at most around it, %.3f in steady sound", silent, loud, 100.0 * cost.count() / 0.5, worst, usual);
+	EXPECT(silent == 0.0 && loud > 0.05);
+	EXPECT(worst < 1.6 * usual);
+	EXPECT(cost.count() / 0.5 < 0.01);
+}
+
 TEST("voices: steady pitch whatever the frame rate, samples within range")
 {
 	for (const double pictures : {144.0, 60.0, 24.0})

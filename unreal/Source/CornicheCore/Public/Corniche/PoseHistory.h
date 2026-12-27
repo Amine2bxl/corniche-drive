@@ -16,13 +16,25 @@ struct VisualWheel
 struct VisualState
 {
 	Real time = 0.0;
-	Vec3 position{};
+	Vec3 position{};                 // centre of mass
 	Quat rotation{};
+	Vec3 velocity{}, angularVelocity{}; // m/s and rad/s, world axes
 	std::array<VisualWheel, kWheels> wheels{};
 	Real engineRpm = 0.0, engineLoad = 0.0, boost = 0.0, speed = 0.0;
 	Vec3 acceleration{};
 	Real steeringWheel = 0.0;        // rad at the driver's hands
 };
+
+/** Centre and rotation of a wheel, car axes, from the point of the road between the axles. */
+struct WheelPose
+{
+	Vec3 position{};
+	Quat rotation{};                 // of the parts that turn
+	Quat upright{};                  // of the parts that only steer and lean: the caliper
+};
+CORNICHECORE_API WheelPose wheelPose(const VehicleSpec& spec, int wheel, const VisualWheel& shown);
+/** Centre of mass from the same point. */
+CORNICHECORE_API Vec3 centreOfMass(const VehicleSpec& spec);
 
 class CORNICHECORE_API PoseHistory
 {

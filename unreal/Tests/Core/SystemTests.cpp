@@ -181,7 +181,8 @@ namespace
 struct Drive { double overBudget = 0, average = 0, worstRun = 0; int levelChanges = 0, reversals = 0; double lowestScale = 1, endLevel = 0, endScale = 0; };
 
 /** A pretend graphics card: time = fixed part + pixels, times the weight of the scene, times the cost of the quality level. */
-Drive simulateCard(double cardSpeed, double targetMs, double seconds, double memoryAtTop, bool noisy)
+/** `engineScale`: the resolution is moved by the engine, as Unreal does, and the governor only watches it and chooses the level. */
+Drive simulateCard(double cardSpeed, double targetMs, double seconds, double memoryAtTop, bool noisy, bool engineScale = false)
 {
 	std::mt19937 random(5);
 	std::normal_distribution<double> noise(0.0, 0.035);
@@ -191,18 +192,20 @@ Drive simulateCard(double cardSpeed, double targetMs, double seconds, double mem
 	g.setup(s, 4);
 	const std::array<double, 5> cost{0.52, 0.64, 0.77, 0.90, 1.0};
 	Drive r;
-	double clock = 0, run = 0;
+	double clock = 0, run = 0, host = s.maxScale, seen = 0;
 	int frames = 0, direction = 0;
 	while (clock < seconds)
 	{
 		const double scene = 1.0 + 0.22 * std::sin(clock * 0.21) + 0.10 * std::sin(clock * 0.9) + (std::fmod(clock, 60.0) > 45.0 ? 0.15 : 0.0);
-		const double pixels = square(g.scale() / 0.67);
+		const double scale = engineScale ? host : g.scale(), pixels = square(scale / 0.67);
 		double gpu = (3.2 + 9.0 * pixels) * scene * cost[static_cast<std::size_t>(g.level())] / cardSpeed;
 		if (noisy) gpu *= std::max(0.7, 1.0 + noise(random));
 		if (noisy && frames % 700 == 699) gpu *= 3.0; // a lone hitch
 		const double frame = std::max(gpu, 6.0) / 1000;
 		const int before = g.level();
-		if (g.update({gpu, 6.0, memoryAtTop - 0.05 * (4 - g.level()), true}, frame))
+		seen += (gpu - seen) * 0.12;
+		if (engineScale && frames % 8 == 7) host = clampReal(host * std::pow(0.9 * targetMs / seen, 0.45), s.minScale, s.maxScale);
+		if (g.update({gpu, 6.0, memoryAtTop - 0.05 * (4 - g.level()), true, engineScale ? host : 0.0}, frame))
 		{
 			++r.levelChanges;
 			const int step = g.level() > before ? 1 : -1;
@@ -215,7 +218,7 @@ Drive simulateCard(double cardSpeed, double targetMs, double seconds, double mem
 			else run = 0;
 		}
 		r.average += gpu;
-		r.lowestScale = std::min(r.lowestScale, g.scale());
+		r.lowestScale = std::min(r.lowestScale, scale);
 		clock += frame;
 		++frames;
 	}
@@ -235,6 +238,15 @@ TEST("quality governor: holds the target on a slow, a fair and a fast card, with
 		SHOW("card x%.2f: %.1f ms on average for 16.7, over budget %.1f %% of the time, %.2f s in a row at most, %d level changes (%d reversals), scale down to %.2f, ends at level %.0f", speed, d.average, d.overBudget * 100, d.worstRun, d.levelChanges, d.reversals, d.lowestScale, d.endLevel);
 		EXPECT(d.overBudget < 0.04);
 		EXPECT(d.worstRun < 1.5);
+		EXPECT(d.reversals <= 6);
+	}
+	// The same three cards when the engine moves the resolution by itself.
+	for (const double speed : {0.62, 1.0, 1.7})
+	{
+		const Drive d = simulateCard(speed, 1000.0 / 60, 600, 0.80, true, true);
+		SHOW("card x%.2f, scale moved by the engine: %.1f ms on average, over budget %.1f %% of the time, %.2f s in a row at most, %d level changes (%d reversals), ends at level %.0f", speed, d.average, d.overBudget * 100, d.worstRun, d.levelChanges, d.reversals, d.endLevel);
+		EXPECT(d.overBudget < 0.06);
+		EXPECT(d.worstRun < 1.6);
 		EXPECT(d.reversals <= 6);
 	}
 	// A card with power to spare stays at the top.
@@ -263,4 +275,40 @@ TEST("damage: depth follows the speed of the impact, dents stay where they were 
 	EXPECT(m.size() <= DamageModel::kDents);
 	EXPECT(length(m.displacement({2.0, 0, 0})) <= 0.4001);
 	EXPECT_NEAR(m.severity(), 1.0, 0.0);
+}
+
+TEST("wheels as they are drawn: they roll forward, steer to the left, lean, and stand on the road")
+{
+	for (const VehicleSpec& spec : {makeRS6(), makeSVJ()})
+	{
+		VisualWheel still;
+		Real x = 0.0;
+		for (int i = 0; i < kWheels; ++i)
+		{
+			const WheelPose p = wheelPose(spec, i, still);
+			x += 0.25 * p.position.x;
+			EXPECT((p.position.y > 0.0) == (sideOf(i) > 0.0));
+			EXPECT(p.position.z > 0.9 * spec.axleOf(i).tyre.radius && p.position.z < spec.axleOf(i).tyre.radius);
+		}
+		EXPECT_NEAR(x, 0.0, 1e-9); // the reference point is half way between the axles
+		EXPECT_NEAR(wheelPose(spec, 0, still).position.x - wheelPose(spec, 2, still).position.x, spec.wheelbase, 1e-9);
+
+		VisualWheel w;
+		w.spin = 0.3;
+		EXPECT(wheelPose(spec, 0, w).rotation.rotate({0, 0, 1}).x > 0.2); // the top goes forward
+		w = {};
+		w.steer = 0.3;
+		EXPECT(wheelPose(spec, 0, w).rotation.rotate({1, 0, 0}).y > 0.2); // positive steers to the left
+		w = {};
+		w.camber = 0.05;
+		EXPECT(wheelPose(spec, 0, w).upright.rotate({0, 0, 1}).y > 0.04); // positive leans to the left
+		w = {};
+		w.travel = 0.05;
+		EXPECT_NEAR(wheelPose(spec, 0, w).position.z - wheelPose(spec, 0, still).position.z, 0.05, 1e-12);
+	}
+	// The wheels of a car at rest are where the physics puts them.
+	Vehicle car;
+	car.setup(makeSVJ());
+	const Vec3 hub = car.hubPosition(1) + centreOfMass(car.specification()), drawn = wheelPose(car.specification(), 1, VisualWheel{}).position;
+	EXPECT(length(hub - drawn) < 1e-9);
 }
