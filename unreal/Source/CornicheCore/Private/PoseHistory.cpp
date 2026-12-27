@@ -55,6 +55,8 @@ bool PoseHistory::sample(Real time, VisualState& out, Real maxAhead)
 		w.slideSpeed = mix(x.slideSpeed, y.slideSpeed, inside);
 		w.load = mix(x.load, y.load, inside);
 		w.discTemperature = mix(x.discTemperature, y.discTemperature, inside);
+		w.treadTemperature = mix(x.treadTemperature, y.treadTemperature, inside);
+		if (x.grounded && y.grounded) w.contact = x.contact + (y.contact - x.contact) * t;
 		// The angle grows without limit, so there is no jump at a full turn to hide.
 		w.spin = mix(x.spin, y.spin, t);
 	}
@@ -79,7 +81,7 @@ VisualState PoseHistory::capture(Real time, const ChassisState& body, const Tele
 	for (std::size_t i = 0; i < s.wheels.size(); ++i)
 	{
 		const WheelTelemetry& t = car.wheels[i];
-		s.wheels[i] = {t.travel, t.steer, t.camber, t.spin, t.spinSpeed, t.deflection, t.slidePower, t.slideSpeed, t.load, t.discTemperature};
+		s.wheels[i] = {t.travel, t.steer, t.camber, t.spin, t.spinSpeed, t.deflection, t.slidePower, t.slideSpeed, t.load, t.discTemperature, t.contactPoint, t.contactNormal, t.temperature, t.waterMm, t.surface, t.grounded};
 		if (i < 2) front += 0.5 * t.steer;
 	}
 	s.engineRpm = car.engineRpm;
