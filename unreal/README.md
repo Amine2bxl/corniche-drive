@@ -4,24 +4,25 @@ Version Unreal du jeu, construite en parallèle du jeu web. Tout tient dans ce d
 
 ## État au 27 décembre 2026
 
-**Vérifié**
+**Vérifié hors d'Unreal**
 
-- Physique, transmission, aides, caméras, météo et son : noyau C++ sans dépendance au moteur, 64 tests. Les 50 premiers passent aussi sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Deux voitures (RS6 et SVJ) font le tour complet de la route mesurée sans quitter l'asphalte.
-- Monde construit depuis les relevés publics : 23,6 km de route, collines, 11 442 bâtiments, 128 000 pièces de façade et de mobilier.
-- Matériaux : compilés avec le compilateur de Microsoft, puis vus de jour, sous la pluie et de nuit dans un rendu par lancer de rayons fait hors du moteur.
+- Physique, transmission, aides, caméras, météo, ciel, effets et son : noyau C++ sans dépendance au moteur, 83 essais, avec deux compilateurs et les contrôles de mémoire. Les 50 premiers sont aussi passés sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Les deux voitures font le tour complet de la route mesurée sans quitter l'asphalte.
+- Monde construit depuis les relevés publics : 23,6 km de route, collines, 11 447 bâtiments, 123 000 pièces de façade et de mobilier, 106 000 arbres placés là où le laser les a vus, mer, côte jusqu'à 65 km, quatre ports et 935 bateaux.
+- RS6 et SVJ : carrosserie, habitacle, moteur, roues et pneus fabriqués avec Blender, aux cotes du constructeur.
+- Matières, ciel et effets : compilés avec le compilateur de Microsoft, puis vus de jour, au coucher du soleil, sous la pluie et de nuit dans un aperçu par lancer de rayons fait hors du moteur.
 
 **Écrit, pas encore vérifié dans Unreal**
 
-- Module de jeu : voiture conduisible, son, tableau de bord, ciel, profils graphiques, mesures automatiques.
-- Module d'éditeur et scripts qui importent le monde. Ils ont tourné contre un faux module bâti sur la documentation Python d'Epic, jamais dans l'éditeur.
+- Module de jeu : voiture conduisible, déformations, son, tableau de bord, éclairage, ciel, fumée, embruns, pluie, traces, profils graphiques, mesures automatiques.
+- Module d'éditeur et scripts qui importent le monde et les voitures. Ils ont tourné contre un faux module bâti sur la documentation Python d'Epic, jamais dans l'éditeur.
 - Installation en une commande : essayée avec un faux moteur.
 - Aucune image ni mesure de fluidité de ce contenu ne vient encore d'Unreal.
 
-**Pas commencé**
+**Reste à faire**
 
-- Modèles des voitures : la voiture est une boîte sur quatre cylindres.
-- Végétation, mer, horizon, bateaux.
-- Pluie, fumée et projections, lumières réelles des lampadaires, DLSS et Reflex.
+- Vraies lumières des lampadaires, écran de chargement, chute en mer, brouillard volumétrique.
+- Scène de référence : captures et mesures avant et après.
+- DLSS et Reflex, facultatifs : le projet doit s'ouvrir sans le module de NVIDIA.
 
 ## Installer et jouer
 
@@ -30,38 +31,55 @@ Il faut, sous Windows :
 - Unreal Engine 5.9, depuis l'Epic Games Launcher ;
 - Visual Studio avec le développement de jeux en C++ ;
 - [Python](https://www.python.org/downloads/) 3.11 ou plus récent ;
+- [Blender](https://www.blender.org/download/) 5.0 ou plus récent, pour les voitures : sans lui, des formes simples les remplacent ;
 - 25 Go libres et une connexion : le monde n'est pas dans le dépôt, il se fabrique depuis les relevés publics.
 
-Double-cliquer sur `Setup.bat`. Il installe les bibliothèques, construit le monde, compile le jeu, importe tout dans Unreal et règle la carte de départ. Relancé après une mise à jour, il ne refait que ce qui a changé. S'il s'arrête, il dit pourquoi ; le détail est dans `Saved/Corniche/Setup/`.
+Double-cliquer sur `Setup.bat`. Il installe les bibliothèques, construit le monde et les voitures, compile le jeu, importe tout dans Unreal et règle la carte de départ. Relancé après une mise à jour, il ne refait que ce qui a changé. S'il s'arrête, il dit pourquoi ; le détail est dans `Saved/Corniche/Setup/`.
 
 Ensuite, `Play.bat` lance le jeu et `Corniche.uproject` ouvre l'éditeur.
 
-| Touche | Action |
-| --- | --- |
-| ZQSD (WASD) ou flèches | conduire |
-| Espace | frein à main |
-| C | changer de vue |
-| V | changer de voiture |
-| M | mode de conduite |
-| X, puis E et A (E et Q) | boîte manuelle, rapport supérieur et inférieur |
-| Retour arrière | replacer la voiture |
-| P | conduite automatique |
-| G | profil graphique suivant |
-| H | mesures |
+| Touche | Manette | Action |
+| --- | --- | --- |
+| ZQSD (WASD) ou flèches | gâchettes, manche gauche | conduire |
+| Espace | X | frein à main |
+| C ou Tab | Y | changer de vue |
+| B | clic du manche droit | regarder derrière |
+| V | | changer de voiture |
+| M | B | mode de conduite |
+| X, puis E et A (E et Q) | RB et LB | boîte manuelle, rapport supérieur et inférieur |
+| O | croix bas | contrôle de stabilité |
+| J | croix haut | pleins phares |
+| 1, 2, 3 | croix gauche, croix droite | clignotant gauche, feux de détresse, clignotant droit |
+| Retour arrière | Retour | replacer et réparer la voiture |
+| P | | conduite automatique |
+| G | | profil graphique suivant |
+| H | | mesures |
 
-Dans la console : `Corniche.Rain 6 1` pour la pluie, `Corniche.Time 21` pour l'heure.
+Dans la console :
+
+| Commande | Effet |
+| --- | --- |
+| `Corniche.Rain 6 1` | pluie en millimètres par heure ; 1 : tout de suite |
+| `Corniche.Clouds 0.4 5 1` | part du ciel couverte, vent en m/s |
+| `Corniche.Time 19.5 60` | heure, puis vitesse du temps |
+| `Corniche.Date 10 26` | mois et jour : soleil, étoiles et phase de la lune suivent |
+| `Corniche.Go 4600 90` | mètres le long de la route, puis km/h |
+| `Corniche.Lamps high` | `high`, `left`, `right`, `hazard` |
+| `Corniche.Profile` | `UltraCinematic`, `UltraRealtime`, `HighPerformance` |
+| `Corniche.Run Straight Lap` | essais mesurés, résultats dans `Saved/Corniche/` |
 
 ## Une étape à la fois
 
 | Commande | Effet |
 | --- | --- |
-| `Setup.bat world` | relevés, route, bâtiments, textures, dans `Import/` |
+| `Setup.bat world` | relevés, route, bâtiments, végétation, mer, ciel, textures, dans `Import/` |
+| `Setup.bat cars` | les deux voitures, avec Blender |
 | `Setup.bat compile` | code C++ |
 | `Setup.bat import` | textures, matériaux, maillages et carte `/Game/Generated/Maps/Corniche` |
 | `Setup.bat measure` | essais mesurés des deux voitures : images par seconde, 1 % bas, p99, à-coups. Environ 25 minutes |
 | `Setup.bat --force` | tout refaire |
 
-Si le moteur n'est pas trouvé : `Setup.bat --engine "D:\Epic Games\UE_5.9"`.
+Si un programme n'est pas trouvé : `Setup.bat --engine "D:\Epic Games\UE_5.9"` ou `Setup.bat --blender "D:\Blender 5.3"`.
 
 ## Tests
 
@@ -86,6 +104,10 @@ python unreal/Tests/setup_test.py
 ```
 
 ```bash
+python unreal/Tests/cars_test.py
+```
+
+```bash
 python unreal/Tests/pipeline_test.py
 ```
 
@@ -93,13 +115,25 @@ python unreal/Tests/pipeline_test.py
 python unreal/Tests/shader_test.py
 ```
 
-`pipeline_test.py` demande le monde construit. `shader_test.py` compile les matériaux si la variable `DXC` donne le chemin de `dxc`.
+`pipeline_test.py` et `cars_test.py` contrôlent aussi ce que les deux chaînes ont fabriqué, si `Import/` est là. `shader_test.py` compile les matériaux si la variable `DXC` donne le chemin de `dxc`.
+
+L'aperçu hors d'Unreal (`Pipeline/corniche_preview`) dessine le monde avec les mêmes textes de matériaux, sans carte graphique : `python -m corniche_preview --help`.
 
 ## Sources et licences
 
-- Relief, hauteur des bâtiments, tracé précis de la route et photographies aériennes : IGN, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/), par la [Géoplateforme](https://data.geopf.fr/).
-- Textures : [Poly Haven](https://polyhaven.com/license), CC0.
-- Contours des bâtiments et route de départ : données du jeu web, `assets/world`.
-- Enregistrements et modèles du jeu web : voir [docs/ASSETS.md](../docs/ASSETS.md) et [docs/CONDUITE.md](../docs/CONDUITE.md).
+**Voitures.** Modèles 3D de Sketchfab, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), découpés, réparés, remis aux cotes et rhabillés : Audi RS 6 par AWMehmet52. Habitacle et jante RS7 par PisanoIndustries. Aventador SVJ et jantes par Lambo_SC04 (SDC). Habitacle, moteur et aérodynamique SVJ par blackcube4. Jantes Vossen par jonver87. BBS LM par Lexyc16. Projet non commercial, sans lien avec Audi ni Lamborghini ; noms et logos appartiennent à leurs propriétaires.
+
+**Monde.**
+
+- Relief, hauteur des bâtiments et des arbres, bord de la route, photographies aériennes : IGN, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/), par la [Géoplateforme](https://data.geopf.fr/). Contours des bâtiments : BD TOPO de l'IGN, par les données du jeu web.
+- Tracé de départ de la route : © les contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL.
+- Relief au-delà de la carte : Copernicus DEM GLO-30. © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni sous COPERNICUS par l'Union européenne et l'ESA ; tous droits réservés.
+- Couleurs au-delà de la carte : EOxCloudless, https://cloudless.eox.at, par EOX IT Services GmbH (contient des données Copernicus Sentinel modifiées de 2016), CC BY 4.0.
+
+**Ciel.** Étoiles : Yale Bright Star Catalogue, 5e édition, Hoffleit et Warren, par la [HEASARC](https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html) de la NASA. Lune : [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/), NASA's Scientific Visualization Studio, sonde Lunar Reconnaissance Orbiter.
+
+**Matières.** [Poly Haven](https://polyhaven.com/license), CC0 : auteurs dans `Pipeline/corniche_world/textures.json`. Police Barlow, licence SIL OFL 1.1.
+
+**Son.** Aucun enregistrement : moteurs, échappements, pneus, vent et boîte sont calculés en direct.
 
 À ne jamais versionner, le dépôt est public : code source d'Unreal, module DLSS de NVIDIA, `Config/DefaultInput.ini` et la section `AndroidFileServer` que l'éditeur ajoute seul (elle contient un jeton).
