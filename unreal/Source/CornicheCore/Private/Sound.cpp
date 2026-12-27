@@ -23,6 +23,8 @@ SoundInput SoundInput::capture(Real time, const Telemetry& car, const Controls& 
 	s.torque = f(clampReal(car.shaftTorque / std::max(1.0, spec.engine.fullTorque.maximum() * std::max(1.0, gear)), -1.0, 1.0));
 	s.speed = f(car.speed);
 	s.airSpeed = f(std::abs(car.speed));
+	s.starter = f(car.starter);
+	s.splash = f(std::sqrt(saturate(car.splashPower / 4.0e5)));
 	for (std::size_t i = 0; i < s.wheels.size(); ++i)
 	{
 		const WheelTelemetry& t = car.wheels[i];
@@ -49,6 +51,7 @@ SoundInput blend(const SoundInput& a, const SoundInput& b, float t)
 	r.torque = m(a.torque, b.torque);
 	r.speed = m(a.speed, b.speed);
 	r.airSpeed = m(a.airSpeed, b.airSpeed);
+	r.splash = m(a.splash, b.splash);
 	for (std::size_t i = 0; i < r.wheels.size(); ++i)
 	{
 		const SoundWheel &x = a.wheels[i], &y = b.wheels[i];

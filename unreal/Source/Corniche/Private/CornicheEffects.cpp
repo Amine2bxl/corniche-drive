@@ -4,6 +4,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "CornicheCar.h"
 #include "CornicheChassisComponent.h"
@@ -11,6 +12,7 @@
 #include "CornicheRouteAsset.h"
 #include "CornicheSky.h"
 #include "CornicheVehicleComponent.h"
+#include "Engine/Scene.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -180,7 +182,9 @@ void ACornicheEffects::Tick(float DeltaSeconds)
 			const FVector& Mouth = Mouths[FMath::RandHelper(Mouths.Num())];
 			Effects->flash(CornicheConvert::Point(Body.TransformPosition(Mouth)), CornicheConvert::Direction(-Body.GetUnitAxis(EAxis::X)), Shown.velocity, (Crack - 0.25) / 0.75);
 		}
-		Effects->update(Car->GetVehicle()->Specification(), Shown, Sky ? Sky->Weather().wind : corniche::Vec3(), Step);
+		const corniche::Vec3 Wind = Sky ? Sky->Weather().wind : corniche::Vec3();
+		Effects->update(Car->GetVehicle()->Specification(), Shown, Wind, Step);
+		if (Road) Effects->splash(Car->GetVehicle()->Specification(), Shown, 0.0, Wind, Step);
 	}
 
 	// Positions are sent from a place near the eye that seldom changes: single precision is enough from there.

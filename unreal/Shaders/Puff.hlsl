@@ -1,6 +1,6 @@
-// Smoke, spray or dust: a ball on a rectangle that faces the eye. Tint: colour of the matter, and how much of it lies on the way through the middle. Tint2: chance, age from 0 to 1, kind (0 smoke, 1 spray, 2 dust), metres across.
+// Smoke, spray or dust: a ball on a rectangle that faces the eye. Tint: colour of the matter, and how much of it lies on the way through the middle. Tint2: chance, age from 0 to 1, kind (0 smoke, 1 spray, 2 dust, 3 water thrown up by a car in the sea), metres across.
 float2 P = UV0 * 2.0 - 1.0;
-float Far = dot(P, P), Ball = saturate(1.0 - Far), Size = max(Tint2.w, 0.1), Spray = saturate(1.0 - abs(Tint2.z - 1.0));
+float Far = dot(P, P), Ball = saturate(1.0 - Far), Size = max(Tint2.w, 0.1), Spray = saturate(1.0 - abs(abs(Tint2.z - 2.0) - 1.0));
 
 // Wisps: two sizes of cloud that slide over each other while the ball grows older. None looks like the next one.
 float2 Seat = float2(37.0, 91.0) * Tint2.x, Drift = float2(0.05, -0.03) * Tint2.y;

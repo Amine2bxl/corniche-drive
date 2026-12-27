@@ -4,6 +4,8 @@
 #include "CornicheChassisComponent.h"
 #include "CornicheGround.h"
 #include "CornicheRouteAsset.h"
+#include "Engine/EngineBaseTypes.h"
+#include "Engine/EngineTypes.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 #include "PBDRigidsSolver.h"
@@ -210,6 +212,7 @@ void UCornicheVehicleComponent::AsyncPhysicsTickComponent(float DeltaTime, float
 	Controls.mode = Now.Mode;
 	Controls.stability = Now.Stability;
 	Controls.launchControl = Now.bLaunchControl;
+	Controls.ignition = Now.bIgnition;
 	if (Now.RoadTest != 0)
 	{
 		Sim.RoadTest.drive(Car, Sim.Vehicle.telemetry(), DeltaTime, Controls);

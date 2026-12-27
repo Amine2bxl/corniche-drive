@@ -38,6 +38,20 @@ private:
 	std::array<float, 3> position{}, velocity{}, omega{};
 };
 
+/** The sea that a car beats into: a deep blow, then the water that falls back. */
+class CORNICHECORE_API SplashSound
+{
+public:
+	void setup(float sampleRate);
+	/** Adds pascals at one metre. Costs nothing while the sea is calm. */
+	void render(float strength, float* out, int samples);
+
+private:
+	float rate = 48000.0f, blow = 0.0f, fall = 0.0f, soft = 0.0f, softer = 0.0f, blowPole = 0.02f;
+	Noise noise;
+	Biquad hiss;
+};
+
 /** Travel from the car to the listener: the delay that makes the pitch rise and fall as a car goes by, the echo of the road surface, the loss with distance, and what air and obstacles take away. */
 class CORNICHECORE_API SoundPath
 {
@@ -91,6 +105,7 @@ private:
 	SoundFeed feed;
 	EngineSound engine;
 	std::array<TyreSound, kWheels> tyres;
+	SplashSound sea;
 	SoundPath path;
 	Noise noise;
 	std::atomic<float> listenerMetres{5.0f}, listenerMuffled{0.0f}, wantedVolume{1.0f};

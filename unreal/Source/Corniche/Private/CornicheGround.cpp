@@ -1,7 +1,9 @@
 #include "CornicheGround.h"
 
+#include "CollisionShape.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 
 namespace

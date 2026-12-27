@@ -73,6 +73,7 @@ void UCornicheInput::Build()
 	Bind(IndicateRight, EKeys::Three);
 	Bind(NextProfile, EKeys::G);
 	Bind(Data, EKeys::H);
+	Bind(Quit, EKeys::Escape);
 	Bind(MouseX, EKeys::MouseX);
 	Bind(MouseY, EKeys::MouseY);
 	Bind(Zoom, EKeys::MouseScrollUp, true);

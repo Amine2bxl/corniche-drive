@@ -33,6 +33,12 @@ if "-CornicheQuit" in sys.argv:
     times = dict.fromkeys(["average_fps", "low_1_percent_fps", "low_01_percent_fps", "median_ms", "p95_ms", "p99_ms", "gpu_median_ms", "game_median_ms", "hitches"], 60.0)
     (saved / f"Straight-{{car}}.json").write_text(json.dumps({{"run": "Straight", "car": car, "profile": "UltraRealtime", "frame_times": times}}))
     sys.exit(0)
+if "-game" in sys.argv:
+    log = project / "Saved/Logs/Corniche.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    trouble = os.environ.get("BROKEN_GAME")
+    log.write_text("LogCorniche: Display: Car ready\\n" + ("LogWindows: Error: Assertion failed: Index < Num [File:C:/Users/somebody/Array.h]\\n[Callstack] Corniche.dll\\n" if trouble else ""))
+    sys.exit(3 if trouble == "crash" else 0)
 if os.environ.get("CRASH"):
     print("LogWindows: Error: Fatal error!")
     sys.exit(3)
@@ -69,8 +75,8 @@ class Installer(unittest.TestCase):
             program.write_text(BLENDER.replace("blender $*", f"blender {version} $*"))
             program.chmod(0o755)
         self.engine = self.home / "Epic Games/UE_5.9"
-        for place, text in (("Engine/Build/BatchFiles/Build.bat", BUILD), ("Engine/Binaries/Win64/UnrealEditor-Cmd.exe", EDITOR)):
-            (self.engine / place).parent.mkdir(parents=True)
+        for place, text in (("Engine/Build/BatchFiles/Build.bat", BUILD), ("Engine/Binaries/Win64/UnrealEditor-Cmd.exe", EDITOR), ("Engine/Binaries/Win64/UnrealEditor.exe", EDITOR), ("Engine/Build/Build.version", '{"MajorVersion": 5, "MinorVersion": 9, "PatchVersion": 0}')):
+            (self.engine / place).parent.mkdir(parents=True, exist_ok=True)
             (self.engine / place).write_text(text)
             (self.engine / place).chmod(0o755)
         launcher = self.home / "ProgramData/Epic/UnrealEngineLauncher"
@@ -80,7 +86,7 @@ class Installer(unittest.TestCase):
     def run_it(self, *words, **variables):
         self.calls.write_text("")
         done = subprocess.run([sys.executable, str(self.project / "Pipeline/setup.py"), *words], capture_output=True, encoding="utf-8",
-                              env={**os.environ, "ProgramData": str(self.home / "ProgramData"), "CALLS": str(self.calls), "PYTHONIOENCODING": "utf-8", "UE_ROOT": "", "ProgramFiles": str(self.home / "Program Files"), "MADE": str(self.home / "made"), **variables})
+                              env={**os.environ, "ProgramData": str(self.home / "ProgramData"), "CALLS": str(self.calls), "PYTHONIOENCODING": "utf-8", "UE_ROOT": "", "HOME": str(self.home), "ProgramFiles": str(self.home / "Program Files"), "MADE": str(self.home / "made"), **variables})
         self.assertEqual(done.stderr, "")
         return done.returncode, done.stdout, [line.split()[0] for line in self.calls.read_text().splitlines()]
 
@@ -110,6 +116,13 @@ class Installer(unittest.TestCase):
         self.assertEqual((code, calls), (1, ["world", "pictures", "blender", "build"]))
         self.assertIn("ne compile pas", text)
         self.assertIn("error C2065: 'x': undeclared identifier", text)
+        # One file to send, with what broke, on which machine, and not whose machine it is.
+        report = self.project / "Saved/Corniche/Rapport.txt"
+        self.assertIn(str(report), text)
+        told = report.read_text(encoding="utf-8")
+        for words in ("étape compile", "error C2065: 'x': undeclared identifier", "Result: Failed", "Unreal : 5.9.0", "Go libres", "fin de "):
+            self.assertIn(words, told)
+        self.assertNotIn(str(self.home), told)
         code, text, _ = self.run_it(BROKEN_IMPORT="1")
         self.assertEqual(code, 1)
         self.assertIn("RuntimeError: SM_Road_001 did not come out", text)
@@ -131,6 +144,22 @@ class Installer(unittest.TestCase):
         self.assertIn("Tout est prêt", text)
         code, text, calls = self.run_it("cars", "--blender", str(self.home / "Program Files/Blender Foundation/Blender 4.5"), **nowhere)
         self.assertEqual((code, calls), (0, ["pictures", "blender"]), text)
+
+    def test_the_game_starts_and_says_why_it_stopped(self):
+        code, text, calls = self.run_it("play")
+        self.assertEqual((code, calls), (1, []))
+        self.assertIn("lancez d'abord Setup.bat", text)
+        self.assertNotIn("Rapport.txt", text)
+        self.assertEqual(self.run_it()[0], 0)
+        code, text, calls = self.run_it("play", "-CornicheCar=rs6")
+        self.assertEqual((code, calls), (0, ["editor"]), text)
+        self.assertIn("/Game/Generated/Maps/Corniche -game -CornicheCar=rs6", self.calls.read_text())
+        self.assertIn("Le jeu est fermé.", text)
+        for trouble in ("crash", "assertion"):
+            code, text, _ = self.run_it("play", BROKEN_GAME=trouble)
+            self.assertEqual(code, 1)
+            self.assertIn("Assertion failed: Index < Num", text)
+            self.assertIn("[Callstack] Corniche.dll", (self.project / "Saved/Corniche/Rapport.txt").read_text(encoding="utf-8"))
 
     def test_a_file_of_the_user_is_left_alone(self):
         own = self.project / "Config/UserEngine.ini"

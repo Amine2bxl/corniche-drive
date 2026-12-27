@@ -2,10 +2,20 @@
 
 #include "CornicheVehicleComponent.h"
 #include "Fonts/FontMeasure.h"
+#include "Fonts/SlateFontInfo.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformTime.h"
+#include "Layout/Geometry.h"
+#include "Layout/SlateRect.h"
+#include "Layout/Visibility.h"
 #include "Rendering/DrawElements.h"
+#include "Rendering/DrawElementTypes.h"
+#include "Rendering/RenderingCommon.h"
+#include "Rendering/SlateLayoutTransform.h"
 #include "Styling/CoreStyle.h"
+#include "Styling/WidgetStyle.h"
+#include "Types/PaintArgs.h"
+#include "Widgets/InvalidateWidgetReason.h"
 
 namespace
 {

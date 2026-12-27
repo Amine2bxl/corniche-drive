@@ -3,20 +3,27 @@
 #include "CornicheCar.h"
 #include "CornicheCarAsset.h"
 #include "CornicheChassisComponent.h"
+#include "CornicheCurtain.h"
 #include "CornicheEffects.h"
 #include "CornicheGraphics.h"
 #include "CornicheLamps.h"
 #include "CornicheRun.h"
 #include "CornicheSky.h"
+#include "CornicheVehicleComponent.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Controller.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "ShaderPipelineCache.h"
 
 ACornicheGame::ACornicheGame()
 {
@@ -40,6 +47,17 @@ ACornicheEffects* ACornicheGame::Effects(const UWorld* World)
 
 void ACornicheGame::StartPlay()
 {
+	// Before anything else: whoever plays must not see the world being put together.
+	Loading.close();
+	Begun = FPlatformTime::Seconds();
+	if (GEngine && GEngine->GameViewport)
+	{
+		SAssignNew(Curtain, SCornicheCurtain);
+		GEngine->GameViewport->AddViewportWidgetContent(Curtain.ToSharedRef(), 100);
+	}
+	FShaderPipelineCache::SetBatchMode(FShaderPipelineCache::BatchMode::Fast);
+	if (UCornicheGraphics* Graphics = GetGameInstance()->GetSubsystem<UCornicheGraphics>()) Graphics->HoldLevel(true);
+
 	FString Wanted;
 	if (FParse::Value(FCommandLine::Get(), TEXT("CornicheCar="), Wanted)) Model = Wanted.Equals(TEXT("rs6"), ESearchCase::IgnoreCase) ? ECornicheModel::RS6 : ECornicheModel::SVJ;
 	// Both cars stay in memory: changing from one to the other must not stop the picture.
@@ -72,6 +90,9 @@ APawn* ACornicheGame::SpawnDefaultPawnAtTransform_Implementation(AController* Ne
 	ACornicheCar* Car = GetWorld()->SpawnActor<ACornicheCar>(ACornicheCar::StaticClass(), SpawnTransform, How);
 	if (!Car) return nullptr;
 	Car->Model = Model;
+	Car->bStartHere = bOnTheSpot;
+	Car->StartDistance = StartAt;
+	Car->Hold(!Loading.isOpen());
 	Car->FinishSpawning(SpawnTransform);
 	return Car;
 }
@@ -84,17 +105,51 @@ ACornicheCar* ACornicheGame::UseCar(ECornicheModel Wanted)
 	Model = Wanted;
 	const FTransform Where = Old ? FTransform(FRotator(0.0, Old->GetActorRotation().Yaw, 0.0), Old->GetActorLocation()) : FTransform::Identity;
 	const corniche::CameraView View = Old ? Old->GetView() : corniche::CameraView::Chase;
+	bOnTheSpot = Old && !Old->IsAtSea();
+	StartAt = Old ? Old->LastGoodDistance() : 0.0;
 	Player->UnPossess();
 	if (Old) Old->Destroy();
 	RestartPlayerAtTransform(Player, Where);
+	bOnTheSpot = false;
 	ACornicheCar* New = PlayerCar(GetWorld());
 	if (New) New->UseView(View);
 	return New;
 }
 
+void ACornicheGame::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (Curtain.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Curtain.ToSharedRef());
+	Curtain.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void ACornicheGame::Load(float DeltaSeconds)
+{
+	const ACornicheCar* Car = PlayerCar(GetWorld());
+	const bool bStanding = Car && Car->GetVehicle()->IsRunning();
+	if (!Loading.isOpen())
+	{
+		const FCornicheWork Work = FCornicheWork::Left(*GetWorld());
+		Doing = Work.Words;
+		Loading.update(bStanding, Work.Number, DeltaSeconds);
+		if (Loading.isOpen())
+		{
+			UE_LOG(LogCorniche, Display, TEXT("Ready after %.1f s"), FPlatformTime::Seconds() - Begun);
+			if (Loading.gaveUp()) UE_LOG(LogCorniche, Warning, TEXT("Not everything was ready: %d left, ground under the car: %d"), Work.Number, bStanding ? 1 : 0);
+			// From now on whatever is left to prepare must not disturb the pictures.
+			FShaderPipelineCache::SetBatchMode(FShaderPipelineCache::BatchMode::Background);
+			if (UCornicheGraphics* Graphics = GetGameInstance()->GetSubsystem<UCornicheGraphics>()) Graphics->HoldLevel(false);
+			for (TActorIterator<ACornicheCar> It(GetWorld()); It; ++It) It->Hold(false);
+		}
+	}
+	else Loading.update(bStanding, 0.0, DeltaSeconds);
+	if (Curtain.IsValid()) Curtain->Show(Loading.shade(), Car ? Car->Darkness() : 0.0, Doing);
+}
+
 void ACornicheGame::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	Load(DeltaSeconds);
 	// The same weather for the light, the materials and the tyres.
 	if (const ACornicheSky* Over = Sky(GetWorld()))
 	{

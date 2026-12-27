@@ -120,6 +120,22 @@ struct AssistSpec
 	Real launchSlip = 0.10;
 };
 
+/** A box in the axes of the car, metres from the point of the road between the axles. */
+struct Block
+{
+	Vec3 low{}, high{};
+};
+
+/** What matters once the car lies in the sea. */
+struct WaterSpec
+{
+	Real solids = 0.70;              // m³ of metal, plastics, glass and fuel: the mass of each divided by its density
+	Block hold;                      // cabin and boot: the part of the body that keeps its air for a while
+	Real air = 2.5;                  // m³ of it
+	Real gaps = 0.015;               // m² through which the water runs in with everything shut: seals of the doors, vents
+	Vec3 intake{};                   // where the engine takes its air
+};
+
 struct VehicleSpec
 {
 	const char* name = "";
@@ -138,6 +154,8 @@ struct VehicleSpec
 	AeroSpec aero;
 	AssistSpec assists;
 	std::array<Real, kModes> damperScale{0.75, 1.0, 1.3};
+	std::array<Block, 3> hull;       // what hits walls and lies in the water: flanks, nose and tail, roof
+	WaterSpec water;
 
 	/** Angle of the rear wheels for a full turn of the steering, rad, positive in the same direction as the front. */
 	Real rearSteerAt(Real speed) const { return mix(-rearSteerLow, rearSteerHigh, smoothStep(17.0, 31.0, std::abs(speed))); }

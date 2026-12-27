@@ -7,6 +7,7 @@
 
 #include "Corniche/Assists.h"
 #include "Corniche/Powertrain.h"
+#include "Corniche/Water.h"
 
 namespace corniche
 {
@@ -23,6 +24,8 @@ struct Environment
 	Real airTemperature = 28.0, roadTemperature = 38.0; // degrees C
 	Real airDensity = 1.17;          // kg/m³
 	Vec3 wind{};                     // m/s
+	/** Height of the surface of the sea, metres. Far below everything means that there is none. */
+	Real seaLevel = -1.0e6;
 };
 
 struct Controls
@@ -34,6 +37,7 @@ struct Controls
 	DriveMode mode = DriveMode::Sport;
 	StabilityMode stability = StabilityMode::On;
 	bool launchControl = false;
+	bool ignition = true;            // the driver wants the engine to run: when it stands still the starter turns it
 };
 
 struct WheelTelemetry
@@ -77,6 +81,12 @@ struct Telemetry
 	Real activeAero = 0.0;           // 0 closed, 1 open
 	Real downforce = 0.0, drag = 0.0; // N
 	Real powerAtWheels = 0.0;        // W
+	bool engineRunning = true;
+	Real starter = 0.0;              // 1 while the starter turns the engine
+	Real underWater = 0.0;           // share of the body below the surface of the sea
+	Real flooded = 0.0;              // share of the cabin that is full of water
+	Real splashPower = 0.0;          // W that the sea takes from the car, average over the tick
+	bool drowned = false;            // the engine has swallowed water
 	int substeps = 0;
 };
 
@@ -112,6 +122,7 @@ public:
 	const VehicleSpec& specification() const { return spec; }
 	const PowertrainState& powertrain() const { return drive.state(); }
 	const Assists& assists() const { return help; }
+	const Flotation& flotation() const { return sea; }
 	/** Wheel centre in the car's axes for a travel of zero. */
 	Vec3 hubPosition(int wheel) const;
 	/** World torque for a change of angular velocity, with the inertia of this car. */
@@ -133,12 +144,13 @@ private:
 		bool hubKnown = false;
 	};
 
-	void substep(ChassisState& body, const Controls& controls, const std::array<GroundSample, kWheels>& ground, const Environment& environment, Real dt);
+	void substep(ChassisState& body, const Controls& controls, const std::array<GroundSample, kWheels>& ground, const Environment& environment, bool wet, Real dt);
 	void updateSteering(const Controls& controls, Real speed, Real dt);
 
 	VehicleSpec spec;
 	Powertrain drive;
 	Assists help;
+	Flotation sea;
 	std::array<WheelInternal, kWheels> wheels;
 	Telemetry out;
 	Real rack = 0.0;                 // -1 to 1

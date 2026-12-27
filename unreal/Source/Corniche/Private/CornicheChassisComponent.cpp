@@ -2,6 +2,7 @@
 
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "PhysicsEngine/BoxElem.h"
 
 UCornicheChassisComponent::UCornicheChassisComponent()
 {

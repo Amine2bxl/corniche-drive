@@ -66,6 +66,8 @@ bool PoseHistory::sample(Real time, VisualState& out, Real maxAhead)
 	out.speed = mix(a.speed, b.speed, inside);
 	out.steeringWheel = mix(a.steeringWheel, b.steeringWheel, inside);
 	out.acceleration = a.acceleration + (b.acceleration - a.acceleration) * inside;
+	out.underWater = mix(a.underWater, b.underWater, inside);
+	out.splashPower = mix(a.splashPower, b.splashPower, inside);
 	return true;
 }
 
@@ -90,6 +92,8 @@ VisualState PoseHistory::capture(Real time, const ChassisState& body, const Tele
 	s.speed = car.speed;
 	s.acceleration = car.acceleration;
 	s.steeringWheel = front * spec.steeringRatio;
+	s.underWater = car.underWater;
+	s.splashPower = car.splashPower;
 	return s;
 }
 

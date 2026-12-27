@@ -42,6 +42,7 @@ void Vehicle::setup(const VehicleSpec& inSpec)
 	spec = inSpec;
 	drive.setup(spec);
 	help.setup(spec);
+	sea.setup(spec);
 	reset(0.0);
 }
 
@@ -56,6 +57,7 @@ void Vehicle::reset(Real speed)
 {
 	drive.reset(speed);
 	help.reset();
+	sea.reset();
 	out = Telemetry{};
 	rack = rearRack = aero = 0.0;
 	launchLatched = false;
@@ -139,6 +141,14 @@ Vehicle::Wrench Vehicle::tick(const ChassisState& chassis, const Controls& contr
 		if (std::abs(travel - w.travel) < 0.02) w.travel = travel;
 	}
 
+	// In the sea. A road under water is as wet as a road can be.
+	const Vec3 level{0.0, 0.0, environment.seaLevel};
+	const bool wet = sea.update(body.position - level, body.rotation, dt);
+	std::array<GroundSample, kWheels> under = ground;
+	if (wet)
+		for (GroundSample& g : under) g.waterMm = std::max(g.waterMm, clampReal(1000.0 * (environment.seaLevel - g.point.z), 0.0, 20.0));
+	out.splashPower = 0.0;
+
 	const int count = std::clamp(static_cast<int>(std::ceil(dt * kInnerRate - 1e-6)), 1, 64);
 	const Real h = dt / count;
 	for (int k = 0; k < count; ++k)
@@ -146,9 +156,13 @@ Vehicle::Wrench Vehicle::tick(const ChassisState& chassis, const Controls& contr
 		Controls c = controls;
 		// A request is an edge: it must reach the gearbox once.
 		if (k > 0) c.shiftUp = c.shiftDown = false;
-		substep(body, c, ground, environment, h);
+		substep(body, c, under, environment, wet, h);
 	}
 	out.substeps = count;
+	out.splashPower /= count;
+	out.underWater = sea.under();
+	out.flooded = sea.inside();
+	out.drowned = sea.drowned();
 
 	for (int i = 0; i < kWheels; ++i)
 	{
@@ -165,7 +179,7 @@ Vehicle::Wrench Vehicle::tick(const ChassisState& chassis, const Controls& contr
 	return wrench;
 }
 
-void Vehicle::substep(ChassisState& body, const Controls& controls, const std::array<GroundSample, kWheels>& ground, const Environment& environment, Real dt)
+void Vehicle::substep(ChassisState& body, const Controls& controls, const std::array<GroundSample, kWheels>& ground, const Environment& environment, bool wet, Real dt)
 {
 	const Vec3 forward = body.rotation.rotate({1, 0, 0}), left = body.rotation.rotate({0, 1, 0}), up = body.rotation.rotate({0, 0, 1});
 	const Real speed = dot(body.velocity, forward), sideSpeed = dot(body.velocity, left);
@@ -175,7 +189,7 @@ void Vehicle::substep(ChassisState& body, const Controls& controls, const std::a
 	struct Contact
 	{
 		Vec3 axle, forward, left, normal, point, hubVelocity;
-		Real load = 0.0, deflection = 0.0, camber = 0.0, vx = 0.0, vy = 0.0, rollingRadius = 0.35, steer = 0.0;
+		Real load = 0.0, deflection = 0.0, camber = 0.0, vx = 0.0, vy = 0.0, rollingRadius = 0.35, steer = 0.0, soaked = 0.0;
 		bool grounded = false;
 	};
 	std::array<Contact, kWheels> contacts;
@@ -215,6 +229,7 @@ void Vehicle::substep(ChassisState& body, const Controls& controls, const std::a
 		c.point = hub - up * axle.tyre.radius;
 		c.forward = forward;
 		c.left = left;
+		if (wet) c.soaked = saturate(0.5 + 0.5 * (environment.seaLevel - hub.z) / axle.tyre.radius);
 
 		const GroundSample& g = ground[index(i)];
 		if (!g.hit) { w.roughness = 0.0; continue; }
@@ -307,6 +322,7 @@ void Vehicle::substep(ChassisState& body, const Controls& controls, const std::a
 	p.declutch = assist.declutch;
 	p.couplingShare = assist.couplingShare;
 	p.vectoring = assist.vectoring;
+	p.ignition = controls.ignition && !sea.drowned();
 	for (int i = 0; i < kWheels; ++i)
 	{
 		const AxleSpec& axle = spec.axleOf(i);
@@ -319,6 +335,8 @@ void Vehicle::substep(ChassisState& body, const Controls& controls, const std::a
 		if (!isFront(i)) p.brakeTorque[index(i)] = std::max(p.brakeTorque[index(i)], 2600.0 * controls.handbrake);
 		const Real drag = surfaceProperties(ground[index(i)].surface).drag + 0.0016 * std::min(4.0, ground[index(i)].waterMm);
 		p.rollingTorque[index(i)] = (axle.tyre.rollingResistance * (1.0 + square(c.vx / 95.0)) + drag) * c.load * c.rollingRadius + 1.5;
+		// A wheel that turns in the water stirs it: density times speed squared times radius to the fifth, and a factor for a rough disc.
+		if (c.soaked > 0.0) p.rollingTorque[index(i)] += c.soaked * 0.5 * kSeaDensity * 0.05 * square(train.wheelSpeed[index(i)] * square(axle.tyre.radius)) * axle.tyre.radius;
 		p.tyreTorque[index(i)] = -w.tyre.fx * (axle.tyre.radius - c.deflection);
 	}
 	drive.step(p, dt);
@@ -396,12 +414,24 @@ void Vehicle::substep(ChassisState& body, const Controls& controls, const std::a
 	if (f.vectoring > 0.0) moment += forward * (-downRear * f.vectoring * clampReal(rack * 4.0, -1.0, 1.0) * (1.0 - aero) * 0.5 * spec.axles[1].track);
 
 	// 6. Integration. The sprung mass carries what comes along the suspension, the whole mass the rest.
-	const Vec3 specific = sideForce / spec.mass + up * (verticalForce / spec.sprungMass());
-	const Vec3 acceleration = specific + Vec3{0.0, 0.0, -kGravity};
+	const Vec3 weight{0.0, 0.0, -kGravity};
+	Vec3 specific = sideForce / spec.mass + up * (verticalForce / spec.sprungMass());
+	Vec3 turnTimes{1.0, 1.0, 1.0};
+	if (wet)
+	{
+		// The sea carries, slows down, and moves along: the car is heavier with it.
+		const Flotation::Load water = sea.load(body.position - Vec3{0.0, 0.0, environment.seaLevel}, body.rotation, body.velocity, body.angularVelocity);
+		moment += water.moment;
+		out.splashPower += water.power;
+		const Vec3 pull = body.rotation.unrotate(specific + water.force / spec.mass + weight), &times = sea.heavier();
+		specific = body.rotation.rotate({pull.x / times.x, pull.y / times.y, pull.z / times.z}) - weight;
+		turnTimes = sea.stiffer();
+	}
+	const Vec3 acceleration = specific + weight;
 	const Vec3 localOmega = body.rotation.unrotate(body.angularVelocity);
 	const Vec3 localMomentum{localOmega.x * spec.inertia.x, localOmega.y * spec.inertia.y, localOmega.z * spec.inertia.z};
 	const Vec3 localMoment = body.rotation.unrotate(moment) - cross(localOmega, localMomentum);
-	const Vec3 localAlpha{localMoment.x / spec.inertia.x, localMoment.y / spec.inertia.y, localMoment.z / spec.inertia.z};
+	const Vec3 localAlpha{localMoment.x / (spec.inertia.x * turnTimes.x), localMoment.y / (spec.inertia.y * turnTimes.y), localMoment.z / (spec.inertia.z * turnTimes.z)};
 	const Vec3 alpha = body.rotation.rotate(localAlpha);
 
 	for (int i = 0; i < kWheels; ++i)
@@ -437,12 +467,12 @@ void Vehicle::substep(ChassisState& body, const Controls& controls, const std::a
 		const Contact& c = contacts[index(i)];
 		const Real spinSpeed = train.wheelSpeed[index(i)];
 		w.spin += spinSpeed * dt;
-		Tyre::stepTemperature(axle.tyre, w.tyre, c.vx, c.load, environment.airTemperature, environment.roadTemperature, ground[index(i)].waterMm, dt);
+		Tyre::stepTemperature(axle.tyre, w.tyre, c.vx, c.load, environment.airTemperature, environment.roadTemperature, std::max(ground[index(i)].waterMm, 2.0 * c.soaked), dt);
 
 		const Real heat = 0.92 * std::abs(train.brakeApplied[index(i)] * spinSpeed);
 		const Real kelvin = w.discTemperature + 273.15;
 		const Real capacity = axle.discMass * (axle.carbonCeramic ? 760.0 + 0.55 * w.discTemperature : 470.0 + 0.30 * w.discTemperature);
-		const Real cooling = axle.discArea * (9.0 + 3.4 * std::pow(std::abs(speed), 0.8)) * (1.0 + 0.8 * saturate(ground[index(i)].waterMm)) * (w.discTemperature - environment.airTemperature)
+		const Real cooling = axle.discArea * (9.0 + 3.4 * std::pow(std::abs(speed), 0.8)) * (1.0 + 0.8 * saturate(ground[index(i)].waterMm) + 60.0 * c.soaked) * (w.discTemperature - environment.airTemperature)
 		                   + 0.8 * 5.67e-8 * axle.discArea * (square(square(kelvin)) - square(square(environment.airTemperature + 273.15)));
 		w.discTemperature = clampReal(w.discTemperature + dt * (heat - cooling) / capacity, -40.0, 1500.0);
 
@@ -497,5 +527,7 @@ void Vehicle::substep(ChassisState& body, const Controls& controls, const std::a
 	out.downforce = downFront + downRear;
 	out.drag = pressure * dragArea;
 	out.powerAtWheels = power;
+	out.engineRunning = train.running;
+	out.starter = train.starter;
 }
 } // namespace corniche

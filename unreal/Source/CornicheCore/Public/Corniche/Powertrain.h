@@ -23,6 +23,7 @@ struct PowertrainInput
 	bool declutch = false;           // ABS at work: the engine must not hold the wheels back
 	Real couplingShare = 0.0;        // 0 to 1: how far the front coupling is closed
 	Real vectoring = 0.0;            // -1 to 1: positive pushes the left rear wheel
+	bool ignition = true;            // false: no spark, no fuel, no starter
 	std::array<Real, kWheels> brakeTorque{};   // Nm available at each wheel, already limited by ABS
 	std::array<Real, kWheels> rollingTorque{}; // Nm of rolling resistance and bearing drag, always against the rotation
 	std::array<Real, kWheels> tyreTorque{};    // Nm applied by the road on each wheel, positive speeds it up
@@ -41,6 +42,8 @@ struct PowertrainState
 	Real indicatedLoad = 0.0;        // 0 to 1, combustion share: what the sound follows
 	bool fuelCut = false;
 	bool limiter = false;
+	bool running = true;             // the cylinders fire: otherwise the engine stands still, or the starter turns it
+	Real starter = 0.0;              // 1 while the starter turns the engine
 
 	int gear = 0;                    // engaged: -1 reverse, 0 neutral
 	int targetGear = 0;
@@ -107,6 +110,8 @@ private:
 	int gearA = 0, gearB = 0;
 	Real limiterClock = 0.0;
 	Real idleIntegral = 0.0;
+	Real starterClock = 0.0;         // seconds that the starter has been turning
+	Real sinceStart = 60.0;          // seconds since the first combustion
 	Real clutchFeed = 0.0;           // Nm the launch clutch can carry right now
 	bool clutchLocked = false;
 	bool downshift = false;

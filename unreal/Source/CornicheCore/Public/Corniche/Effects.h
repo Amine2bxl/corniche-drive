@@ -15,9 +15,9 @@ struct Sprite
 	std::array<float, 4> more{};             // chance from 0 to 1, then: puffs: age from 0 to 1, kind, metres across; glow: age, 1 for a flame; marks: nothing, length, metres since the mark began
 };
 
-enum class PuffKind : unsigned char { Smoke, Spray, Dust, Count };
+enum class PuffKind : unsigned char { Smoke, Spray, Dust, Water, Count };
 
-/** Smoke, water or dust that hangs in the air: soft balls that slow down, spread and thin out. */
+/** Smoke, spray or dust that hangs in the air, and water that is thrown up and falls back: soft balls that slow down, spread and thin out. */
 class CORNICHECORE_API Puffs
 {
 public:
@@ -135,6 +135,8 @@ public:
 	void setDetail(Real share) { detail = clampReal(share, 0.2, 1.0); }
 	/** Once per picture, with the car as the picture shows it. */
 	void update(const VehicleSpec& spec, const VisualState& shown, const Vec3& wind, Real dt);
+	/** After `update`: a car that beats into the sea throws it up. `surface`: height of the sea, metres. */
+	void splash(const VehicleSpec& spec, const VisualState& shown, Real surface, const Vec3& wind, Real dt);
 	/** Metal that rubs against something hard. `sliding`: speed of the car along the surface, m/s; `impulse` in N s; `normal` points away from the obstacle. */
 	void scrape(const Vec3& point, const Vec3& normal, const Vec3& sliding, Real impulse);
 	/** Fuel that burns at the end of the exhaust. `way`: unit, out of the pipe; `strength` 0 to 1. */
@@ -165,6 +167,7 @@ private:
 	TyreMarks marks;
 	Glow glow;
 	std::array<Source, kWheels> sources;
+	Real owedWater = 0.0;            // puffs of the sea not yet born
 	Real detail = 1.0;
 	unsigned dice = 0x9E3779B9u;
 };
