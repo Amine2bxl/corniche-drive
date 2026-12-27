@@ -3,12 +3,13 @@
  "inputs": {
   "UV0": 2, "UV0X": 2, "UV0Y": 2, "UV1": 2, "Paint": 4, "Tint": 4, "Tint2": 4, "Position": 3, "PositionX": 3, "PositionY": 3, "VertexNormal": 3, "ToEye": 3, "Depth": 1, "Behind": 1, "Time": 1, "Weather": 4,
   "Eye": 3, "Air": 3, "Around": 3, "Disk": 3, "SunWay": 4, "MoonWay": 4, "MoonUp": 4, "Pole": 4, "Spring": 4, "SunHigh": 4, "SunLow": 4, "Drift": 4, "Cover": 4,
-  "Local": 3, "AxisX": 3, "AxisY": 3, "AxisZ": 3, "Facing": 1, "Signals": 4, "Signals2": 4, "Signals3": 4, "Signals4": 4, "Places": 4, "Pushes": 4, "Wind": 4
+  "Local": 3, "AxisX": 3, "AxisY": 3, "AxisZ": 3, "Facing": 1, "Signals": 4, "Signals2": 4, "Signals3": 4, "Signals4": 4, "Places": 4, "Pushes": 4, "Wind": 4,
+  "Picture": 3, "Matter": 3, "Bent": 3, "Rough": 1, "Metal": 1, "Gloss": 1, "Hollow": 1, "Lamps": 4, "Rest": 3
  },
  "arrays": {"Places": 12, "Pushes": 12},
  "offsets": {"Dents.hlsl": ["Local", "AxisX", "AxisY", "AxisZ", "Signals2", "Places", "Pushes"], "Wind.hlsl": ["UV1", "Tint", "Position", "Time", "Wind"], "Afloat.hlsl": ["UV0", "Tint", "Position", "Time", "Wind"],
-             "Rain.hlsl": ["UV0", "UV1", "Local", "Signals", "Signals2", "Signals3", "Signals4"]},
- "farthest": {"Dents.hlsl": 45.0, "Wind.hlsl": 60.0, "Afloat.hlsl": 60.0, "Rain.hlsl": 0.0},
+             "Rain.hlsl": ["UV0", "UV1", "Local", "Signals", "Signals2", "Signals3", "Signals4"], "Spread.hlsl": ["UV0", "Position", "Eye", "Signals"], "Column.hlsl": ["UV0", "Position", "Eye", "Wind"]},
+ "farthest": {"Dents.hlsl": 45.0, "Wind.hlsl": 60.0, "Afloat.hlsl": 60.0, "Rain.hlsl": 0.0, "Spread.hlsl": 0.0, "Column.hlsl": 0.0},
  "surfaces": {"Asphalt": 0, "WornAsphalt": 1, "Concrete": 2, "RoadPaint": 3, "Paving": 4, "Kerb": 5, "Metal": 6, "Gravel": 7, "Grass": 8},
  "outputs": {"Normal": 3, "Roughness": 1, "Metallic": 1, "Specular": 1, "Occlusion": 1, "Emissive": 3, "Coat": 1, "CoatRough": 1, "Under": 3, "Transmit": 3, "Opacity": 1, "Through": 3},
  "masters": {
@@ -77,7 +78,7 @@
    "textures": {"Noise": "T_Noise", "ColourMap": "T_pine_bark_colour", "NormalMap": "T_pine_bark_normal", "ArmMap": "T_pine_bark_arm"}
   },
   "M_Sea": {
-   "code": "Sea.hlsl", "world_normal": true,
+   "code": "Sea.hlsl", "helpers": "Waves.hlsl", "world_normal": true,
    "inputs": ["Paint", "Position", "PositionX", "PositionY", "VertexNormal", "ToEye", "Time", "Weather", "Wind"],
    "outputs": ["Normal", "Roughness", "Specular"],
    "vectors": {"Deep": [0.0016, 0.0105, 0.0270, 1.0]},
@@ -165,6 +166,24 @@
    "outputs": [],
    "textures": {"Noise": "T_Noise", "Billows": "T_Billows", "Stars": "T_Stars", "MoonMap": "T_Moon"}
   },
+  "M_Lamps": {
+   "code": "Lamps.hlsl", "helpers": "Street.hlsl", "kind": "pass",
+   "inputs": ["Picture", "Matter", "Bent", "Rough", "Metal", "Gloss", "Hollow", "Position", "Eye", "Lamps"],
+   "outputs": [],
+   "textures": {"Lists": "T_Lamps", "Land": "T_LampLand"}
+  },
+  "M_Halo": {
+   "code": "Halo.hlsl", "helpers": "Street.hlsl", "offset": "Spread.hlsl", "two_sided": true, "kind": "glow",
+   "inputs": ["UV0", "UV1", "Position", "Eye", "Signals", "Weather"],
+   "outputs": [],
+   "textures": {}
+  },
+  "M_Glitter": {
+   "code": "Glitter.hlsl", "helpers": ["Street.hlsl", "Waves.hlsl"], "offset": "Column.hlsl", "two_sided": true, "kind": "glow",
+   "inputs": ["UV0", "UV1", "Paint", "Position", "PositionX", "PositionY", "Rest", "Eye", "Time", "Weather", "Wind", "Lamps"],
+   "outputs": [],
+   "textures": {"Waves": "T_SeaWaves", "Noise": "T_Noise"}
+  },
   "M_Shade": {
    "code": "Shade.hlsl", "helpers": "Clouds.hlsl", "kind": "shade",
    "inputs": ["Position", "SunWay", "MoonWay", "MoonUp", "SunLow", "Drift", "Cover"],
@@ -235,6 +254,6 @@
   "RS6_Paint": "MI_RS6_Paint", "SVJ_Paint": "MI_SVJ_Paint", "Car_Lacquer": "MI_Car_Lacquer", "RS6_Carbon": "MI_RS6_Carbon", "SVJ_Carbon": "MI_SVJ_Carbon", "Car_Part": "M_CarPart",
   "Car_Leather": "MI_Car_Leather", "RS6_Seat": "MI_RS6_Seat", "SVJ_Seat": "MI_SVJ_Seat", "Car_Fabric": "MI_Car_Fabric", "Car_Plastic": "MI_Car_Plastic", "Car_Rubber": "MI_Car_Rubber",
   "SVJ_Interior": "MI_SVJ_Interior", "SVJ_Engine": "MI_SVJ_Engine", "RS6_Screen": "MI_RS6_Screen", "SVJ_Screen": "MI_SVJ_Screen", "Car_Glass": "M_CarGlass",
-  "Puff": "M_Puff", "Mark": "M_Mark", "Glow": "M_Glow", "Rain": "M_Rain", "Sky": "M_Sky"
+  "Puff": "M_Puff", "Mark": "M_Mark", "Glow": "M_Glow", "Rain": "M_Rain", "Sky": "M_Sky", "Halo": "M_Halo", "Glitter": "M_Glitter"
  }
 }

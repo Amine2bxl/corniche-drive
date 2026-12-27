@@ -87,7 +87,7 @@ def work():
         yield "plants", path, KINDS.get(path.stem[3:].rsplit("_", 1)[0], TREE), 8
     for path in sorted((assets.IMPORT / "world/boats").glob("SM_*.glb")):
         yield "boats", path, AFLOAT, 14
-    for group in ("effects", "sky"):                                                # put in their places by the game
+    for group in ("effects", "sky", "lamps"):                                       # put in their places by the game
         for path in sorted((assets.IMPORT / "world" / group).glob("SM_*.glb")):
             yield group, path, {"nanite": False}, 8
     for path in sorted((assets.IMPORT / "cars").glob("SM_*.glb")):
@@ -140,6 +140,8 @@ def build_level(memory, report):
         raise RuntimeError("the level has no World Partition")
     if not library.import_route(str(assets.PROJECT / "Data/route.bin"), f"{MESHES}/Route"):
         raise RuntimeError("the centre line of the road could not be imported")
+    if not library.import_lamps(str(assets.IMPORT / "world/lamps/lamps.bin"), f"{MESHES}/StreetLamps"):
+        raise RuntimeError("the lamps of the streets could not be imported")
     for group in GROUPS:
         meshes = [mesh for g, path, _, _ in work() if g == group for mesh in memory.known[f"{group}/{path.stem}"]["made"]]
         for touched, title in ((False, "World"), (True, "Touch")):
@@ -167,7 +169,7 @@ def build_level(memory, report):
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     there = actors.get_all_level_actors()
     at, yaw = start()
-    for kind, label, where in ((unreal.CornicheSky, "Sky", unreal.Vector(0.0, 0.0, 0.0)), (unreal.PlayerStart, "Start", at)):
+    for kind, label, where in ((unreal.CornicheSky, "Sky", unreal.Vector(0.0, 0.0, 0.0)), (unreal.CornicheLamps, "Lamps", unreal.Vector(0.0, 0.0, 0.0)), (unreal.PlayerStart, "Start", at)):
         if any(isinstance(actor, kind) for actor in there):
             continue
         actor = actors.spawn_actor_from_class(kind, where, unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw if label == "Start" else 0.0))

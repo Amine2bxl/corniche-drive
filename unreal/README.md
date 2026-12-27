@@ -6,21 +6,21 @@ Version Unreal du jeu, construite en parallèle du jeu web. Tout tient dans ce d
 
 **Vérifié hors d'Unreal**
 
-- Physique, transmission, aides, caméras, météo, ciel, effets et son : noyau C++ sans dépendance au moteur, 83 essais, avec deux compilateurs et les contrôles de mémoire. Les 50 premiers sont aussi passés sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Les deux voitures font le tour complet de la route mesurée sans quitter l'asphalte.
-- Monde construit depuis les relevés publics : 23,6 km de route, collines, 11 447 bâtiments, 123 000 pièces de façade et de mobilier, 106 000 arbres placés là où le laser les a vus, mer, côte jusqu'à 65 km, quatre ports et 935 bateaux.
+- Physique, transmission, aides, caméras, météo, ciel, lampadaires, effets et son : noyau C++ sans dépendance au moteur, 88 essais, avec deux compilateurs et les contrôles de mémoire. Les 50 premiers sont aussi passés sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Les deux voitures font le tour complet de la route mesurée sans quitter l'asphalte.
+- Monde construit depuis les relevés publics : 23,6 km de route, collines, 11 447 bâtiments, 123 000 pièces de façade et de mobilier, 106 000 arbres placés là où le laser les a vus, mer, côte jusqu'à 65 km, quatre ports et 935 bateaux, 7 700 lampes le long des vraies rues.
 - RS6 et SVJ : carrosserie, habitacle, moteur, roues et pneus fabriqués avec Blender, aux cotes du constructeur.
-- Matières, ciel et effets : compilés avec le compilateur de Microsoft, puis vus de jour, au coucher du soleil, sous la pluie et de nuit dans un aperçu par lancer de rayons fait hors du moteur.
+- Matières, ciel, éclairage des rues et effets : compilés avec le compilateur de Microsoft, puis vus de jour, au coucher du soleil, sous la pluie et de nuit dans un aperçu par lancer de rayons fait hors du moteur.
 
 **Écrit, pas encore vérifié dans Unreal**
 
-- Module de jeu : voiture conduisible, déformations, son, tableau de bord, éclairage, ciel, fumée, embruns, pluie, traces, profils graphiques, mesures automatiques.
+- Module de jeu : voiture conduisible, déformations, son, tableau de bord, phares, lampadaires, ciel, fumée, embruns, pluie, traces, profils graphiques, mesures automatiques.
 - Module d'éditeur et scripts qui importent le monde et les voitures. Ils ont tourné contre un faux module bâti sur la documentation Python d'Epic, jamais dans l'éditeur.
 - Installation en une commande : essayée avec un faux moteur.
 - Aucune image ni mesure de fluidité de ce contenu ne vient encore d'Unreal.
 
 **Reste à faire**
 
-- Vraies lumières des lampadaires, écran de chargement, chute en mer, brouillard volumétrique.
+- Écran de chargement, chute en mer, brouillard volumétrique, coupure des feux de croisement.
 - Scène de référence : captures et mesures avant et après.
 - DLSS et Reflex, facultatifs : le projet doit s'ouvrir sans le module de NVIDIA.
 
@@ -125,7 +125,7 @@ L'aperçu hors d'Unreal (`Pipeline/corniche_preview`) dessine le monde avec les 
 
 **Monde.**
 
-- Relief, hauteur des bâtiments et des arbres, bord de la route, photographies aériennes : IGN, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/), par la [Géoplateforme](https://data.geopf.fr/). Contours des bâtiments : BD TOPO de l'IGN, par les données du jeu web.
+- Relief, hauteur des bâtiments et des arbres, bord de la route, photographies aériennes : IGN, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/), par la [Géoplateforme](https://data.geopf.fr/). Contours des bâtiments : BD TOPO de l'IGN, par les données du jeu web. Rues où se dressent les lampadaires : [BD TOPO](https://geoservices.ign.fr/bdtopo) également.
 - Tracé de départ de la route : © les contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL.
 - Relief au-delà de la carte : Copernicus DEM GLO-30. © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni sous COPERNICUS par l'Union européenne et l'ESA ; tous droits réservés.
 - Couleurs au-delà de la carte : EOxCloudless, https://cloudless.eox.at, par EOX IT Services GmbH (contient des données Copernicus Sentinel modifiées de 2016), CC BY 4.0.

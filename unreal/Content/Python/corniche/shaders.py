@@ -31,10 +31,15 @@ def spread(name):
     return [f"{name}{k}" for k in range(count)] if count else [name]
 
 
+def extras(master):
+    """The files of functions that a master names, one or several."""
+    names = table()["masters"][master].get("helpers", [])
+    return [names] if isinstance(names, str) else names
+
+
 def helpers(master):
     """The struct of functions in front of a node."""
-    extra = table()["masters"][master].get("helpers")
-    return "struct FCorniche\n{\n" + text("Common.hlsl") + (text(extra) if extra else "") + "};\n"
+    return "struct FCorniche\n{\n" + text("Common.hlsl") + "".join(text(name) for name in extras(master)) + "};\n"
 
 
 def gathered(inputs):

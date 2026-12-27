@@ -1,17 +1,19 @@
 """Checks on the world pipeline that need neither network nor Unreal: python Tests/pipeline_test.py. Those on the generated meshes run when Import/world is there."""
 import json
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
 
 import numpy as np
+from PIL import Image
 
 UNREAL = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(UNREAL / "Content/Python"))
 sys.path.insert(0, str(UNREAL / "Pipeline"))
 from corniche import shaders  # noqa: E402
-from corniche_world import boats, far, frame, glb, heaven, ign, modules, plants, route, sea, sources, sweep, textures  # noqa: E402
+from corniche_world import boats, canopy, far, frame, glb, heaven, ign, lamps, modules, plants, relief, route, sea, sources, sweep, textures  # noqa: E402
 
 
 def facing(mesh):
@@ -203,7 +205,7 @@ class Sea(unittest.TestCase):
             self.assertLess(np.abs(np.take(slopes, 0, axis) - np.take(slopes, -1, axis)).mean(), 1.3 * step, "a seam would show on every tile")
 
     def test_shader_and_pipeline_agree(self):
-        text = shaders.text("Sea.hlsl")
+        text = shaders.text("Sea.hlsl") + shaders.text("Waves.hlsl")
         for value in (f"float2({frame.X1 - frame.X0:.1f}, {frame.Z1 - frame.Z0:.1f})", f"{far.CELLS * far.NEAR:.1f}", f"* {sea.SLOPES:.1f};", f"{sea.SQUARES:.1f} * Texel.b", f"{sea.WASH:.1f} * Shallow.a"):
             self.assertIn(value, text)
         self.assertTrue(np.allclose(shaders.resolved("M_Sea")["vectors"]["Deep"][:3], far.DEEP))
@@ -434,6 +436,65 @@ class World(unittest.TestCase):
         self.assertGreater(len(gaps), 2000)
         self.assertGreater(np.mean(gaps > -0.01), 0.99)
         self.assertLess(np.median(ends), 0.15)
+
+
+class Lamps(unittest.TestCase):
+    """The lamps of the streets: the shaders, the core and the pipeline must speak of the same ones."""
+
+    def test_all_sides_agree(self):
+        street = shaders.text("Street.hlsl")
+        rows = lambda name: [[float(v) for v in one.split(",")] for one in re.findall(r"float[24]\(([^()]*)\)", re.search(rf"{name}\[4\] = \{{(.*?)\}};", street).group(1))]
+        for one, strength, shine, use in zip(lamps.KINDS.values(), rows("Strength"), rows("Shine"), rows("Use"), strict=True):
+            self.assertEqual(strength, [one.candelas, one.side, one.outer, one.inner])
+            self.assertEqual(shine, [*one.colour, one.reach])
+            self.assertEqual(use, [float(one.real), float(one.always)])
+        self.assertIn(f"Cell.x >= {lamps.COLUMNS} || Cell.y >= {lamps.ROWS}", street)
+        # A lamp is shared between a light of the engine and the pass: both sides must cut it at the same place.
+        fade = "0.72, 1.0"
+        self.assertIn(f"smoothstep({fade}, length(L.Place - Eye) / max(Reach, 0.01))", street)
+        self.assertIn(f"smoothStep({fade}, distance / std::max(reach, 0.01))", (UNREAL / "Source/CornicheCore/Public/Corniche/LampPool.h").read_text(encoding="utf-8"))
+        wide = "max(0.22, 1.6 * Signals.x * Away)"
+        self.assertTrue(wide in shaders.text("Halo.hlsl") and wide in shaders.text("Spread.hlsl"))
+
+    @unittest.skipUnless((lamps.FOLDER / "lamps.bin").exists(), "the world has not been generated")
+    def test_every_place_knows_its_lamps(self):
+        rows = np.fromfile(lamps.FOLDER / "lamps.bin", "<f4").reshape(-1, 11)
+        picture = np.array(Image.open(lamps.FOLDER / "T_Lamps.png")).astype(int)
+        self.assertEqual(picture.shape[1:], (lamps.COLUMNS, 4))
+        words = picture[lamps.ROWS:].reshape(-1, 4)
+        chance = np.random.default_rng(5)
+        for x, _, z in rows[chance.integers(0, len(rows), 300), :3] + chance.normal(0.0, 12.0, (300, 3)):
+            i, j = int((x - frame.X0) // lamps.CELL), int((z - frame.Z0) // lamps.CELL)
+            if not (0 <= i < lamps.COLUMNS and 0 <= j < lamps.ROWS):
+                continue
+            count, high, middle, low = picture[j, i]
+            start = high * 65536 + middle * 256 + low
+            a, b = words[2 * start:2 * (start + count):2], words[2 * start + 1:2 * (start + count):2]
+            corner = np.array([frame.X0 + (i + 0.5) * lamps.CELL, frame.Z0 + (j + 0.5) * lamps.CELL])
+            found = np.stack([corner[0] + (a[:, 0] + (a[:, 1] & 15) * 256 - 2048) / 32.0, (b[:, 0] * 256 + b[:, 1]) * 0.01 - 10.0, corner[1] + (a[:, 2] + (a[:, 1] >> 4) * 256 - 2048) / 32.0], 1)
+            wanted = rows[np.hypot(rows[:, 0] - x, rows[:, 2] - z) < rows[:, 9]]
+            for one in wanted:
+                k = np.abs(found - one[:3]).max(1).argmin()
+                self.assertLess(np.abs(found[k] - one[:3]).max(), 0.02)
+                self.assertEqual(list(lamps.KINDS.values())[a[k, 3]].candelas, one[3])
+
+    @unittest.skipUnless((lamps.FOLDER / "lamps.bin").exists(), "the world has not been generated")
+    def test_masts_stand_beside_the_streets(self):
+        from scipy import ndimage
+        # The face of a quay is built 0.8 m outside the edge that was measured, and lamps stand on its coping: one metre of tolerance.
+        built, wet, near = canopy.built(), ndimage.binary_erosion(np.asarray(relief.water()), np.ones((3, 3), bool)), canopy.from_road()
+        for name in ("town_lamp", "town_lantern", "quay_lamp"):
+            rows = np.fromfile(frame.IMPORT / f"world/instances/{name}.bin", "<f4").reshape(-1, 14)
+            self.assertGreater(len(rows), 100)
+            i, j = np.round(rows[:, 0] - frame.X0).astype(int), np.round(rows[:, 2] - frame.Z0).astype(int)
+            self.assertFalse(built[j, i].any(), f"{name}: a mast in a house")
+            self.assertFalse(wet[j, i].any(), f"{name}: a mast in the sea")
+            self.assertGreater(near[j, i].min(), 7.5, f"{name}: a mast on the road")
+        rows = np.fromfile(lamps.FOLDER / "lamps.bin", "<f4").reshape(-1, 11)
+        self.assertEqual(len(glb.read(lamps.FOLDER / "SM_Lights.glb")[0].positions), 4 * (rows[:, 10] != 3.0).sum())
+        columns = glb.read(lamps.FOLDER / "SM_Glitter.glb")[0]
+        self.assertTrue((columns.positions[:, 1] + columns.place[1] > 0.3).all())
+        self.assertTrue((columns.colours[:, :2].astype(int).sum(1) > 0).all(), "a lamp that no water mirrors")
 
 
 if __name__ == "__main__":

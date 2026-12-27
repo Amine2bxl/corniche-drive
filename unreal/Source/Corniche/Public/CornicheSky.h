@@ -62,6 +62,8 @@ public:
 	corniche::Environment Air() const;
 	/** 0 in full day, 1 when the lamps have to be on. */
 	double Night() const { return NightShare; }
+	/** The mist: share of the light that a metre of it takes at the level of the sea, and how fast it thins out with the height, per metre. */
+	FVector2D Mist() const { return Haze; }
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
@@ -104,6 +106,7 @@ private:
 
 	corniche::WeatherModel Model;
 	double NightShare = 0.0;
+	FVector2D Haze = FVector2D::ZeroVector;
 	/** Where the lights were pointed last. The shadows of a whole town are only drawn again when the sun has really moved. */
 	corniche::Vec3 SunShown{}, MoonShown{};
 	/** What the air and the light function were told last: each change builds them anew. */
