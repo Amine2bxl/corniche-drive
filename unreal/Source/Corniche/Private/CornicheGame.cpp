@@ -5,6 +5,7 @@
 #include "CornicheChassisComponent.h"
 #include "CornicheEffects.h"
 #include "CornicheGraphics.h"
+#include "CornicheLamps.h"
 #include "CornicheRun.h"
 #include "CornicheSky.h"
 #include "Engine/DirectionalLight.h"
@@ -50,6 +51,8 @@ void ACornicheGame::StartPlay()
 	if (!Sky(GetWorld()) && !TActorIterator<ADirectionalLight>(GetWorld())) GetWorld()->SpawnActor<ACornicheSky>();
 	// Of the world, not of the car: rubber stays on the road when the player takes the other one.
 	GetWorld()->SpawnActor<ACornicheEffects>();
+	// The lamps belong to the streets of this world.
+	if (GetWorld()->GetMapName().EndsWith(TEXT("Corniche")) && !TActorIterator<ACornicheLamps>(GetWorld())) GetWorld()->SpawnActor<ACornicheLamps>();
 	Super::StartPlay();
 }
 

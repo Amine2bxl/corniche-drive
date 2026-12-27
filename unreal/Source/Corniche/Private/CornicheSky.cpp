@@ -90,11 +90,11 @@ ACornicheSky::ACornicheSky()
 	Lens->SetupAttachment(RootComponent);
 	Lens->bUnbound = true;
 	FPostProcessSettings& Settings = Lens->Settings;
-	// The eye of the camera, in real light levels: full sun is about 15, a street with lamps about 3. It does not go lower: a night without lamps is dark, and lit windows keep their colour.
+	// The eye of the camera, in real light levels: full sun is about 15, a street with lamps about 2. It does not go lower: a night without lamps is dark, and lit windows keep their colour.
 	Settings.bOverride_AutoExposureMethod = true;
 	Settings.AutoExposureMethod = AEM_Histogram;
 	Settings.bOverride_AutoExposureMinBrightness = true;
-	Settings.AutoExposureMinBrightness = 3.0f;
+	Settings.AutoExposureMinBrightness = 2.0f;
 	Settings.bOverride_AutoExposureMaxBrightness = true;
 	Settings.AutoExposureMaxBrightness = 15.5f;
 	Settings.bOverride_AutoExposureBias = true;
@@ -106,6 +106,8 @@ ACornicheSky::ACornicheSky()
 	Settings.AutoExposureLowPercent = 55.0f;
 	Settings.bOverride_AutoExposureHighPercent = true;
 	Settings.AutoExposureHighPercent = 92.0f;
+	Settings.bOverride_LocalExposureHighlightContrastScale = true;
+	Settings.bOverride_LocalExposureShadowContrastScale = true;
 	Settings.bOverride_BloomIntensity = true;
 	Settings.BloomIntensity = 0.35f;
 	Settings.bOverride_VignetteIntensity = true;
@@ -226,8 +228,13 @@ void ACornicheSky::Show()
 	Fog->SetFogHeightFalloff(static_cast<float>(20.8 / Sky.base));
 	Fog->SetFogInscatteringColor(FLinearColor(static_cast<float>(Sky.grey.x * Sky.closed), static_cast<float>(Sky.grey.y * Sky.closed), static_cast<float>(Sky.grey.z * Sky.closed)));
 
+	Haze = FVector2D(0.001 * Sky.fog, 1.44 / Sky.base);
+
 	// Days are bright and nights are dark: left alone, the eye of the camera would even them out.
 	Lens->Settings.AutoExposureBias = static_cast<float>(FMath::Lerp(1.4, 0.1, NightShare));
+	// The eye also sees more than one picture can hold. By night that is most of it: lit windows beside a black hill.
+	Lens->Settings.LocalExposureHighlightContrastScale = static_cast<float>(FMath::Lerp(0.85, 0.70, NightShare));
+	Lens->Settings.LocalExposureShadowContrastScale = static_cast<float>(FMath::Lerp(0.85, 0.65, NightShare));
 
 	if (Shared)
 	{

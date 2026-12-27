@@ -1,10 +1,11 @@
-"""Open data of IGN, the French mapping agency: relief measured by laser every 50 cm, surface with trees and roofs, aerial photographs.
+"""Open data of IGN, the French mapping agency: relief measured by laser every 50 cm, surface with trees and roofs, aerial photographs, streets.
 
-LiDAR HD and BD ORTHO, Licence Ouverte 2.0 (Etalab): free use, with the source named. https://geoservices.ign.fr
+LiDAR HD, BD ORTHO and BD TOPO, Licence Ouverte 2.0 (Etalab): free use, with the source named. https://geoservices.ign.fr
 Everything is kept in Import/cache, so that a second run does not ask the server for anything.
 """
 import concurrent.futures
 import hashlib
+import json
 import time
 import urllib.error
 import urllib.parse
@@ -15,6 +16,8 @@ import numpy as np
 from . import frame
 
 SERVICE = "https://data.geopf.fr/wms-r/wms"
+SHAPES = "https://data.geopf.fr/wfs/ows"
+STREETS = "BDTOPO_V3:troncon_de_route"
 GROUND = "IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93"    # bare ground
 SURFACE = "IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93"   # with trees and buildings
 PHOTO = "HR.ORTHOIMAGERY.ORTHOPHOTOS"                                  # 20 cm
@@ -65,6 +68,29 @@ def _cached(*job):
         partial.write_bytes(body)
         partial.replace(path)
     return path
+
+
+def streets():
+    """Every street of the map: [(points of its middle [n, 2] in x and z, what the survey says of it)]."""
+    (west, east), (north, south) = frame.degrees(np.array([frame.X0, frame.X1]), np.array([frame.Z0, frame.Z1]))
+    wanted = "geometrie,nature,urbain,fictif,position_par_rapport_au_sol,largeur_de_chaussee,etat_de_l_objet"
+    path, out = frame.CACHE / "ign/streets.json", []
+    if not path.exists():
+        while True:
+            query = urllib.parse.urlencode({
+                "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": STREETS, "OUTPUTFORMAT": "application/json", "SRSNAME": DEGREES, "PROPERTYNAME": wanted, "SORTBY": "cleabs",
+                "BBOX": f"{south:.6f},{west:.6f},{north:.6f},{east:.6f},urn:ogc:def:crs:EPSG::4326", "COUNT": 2000, "STARTINDEX": len(out)})
+            with urllib.request.urlopen(urllib.request.Request(f"{SHAPES}?{query}", headers={"User-Agent": "terrain-pipeline/1.0"}), timeout=120) as answer:
+                some = json.load(answer)["features"]
+            out += some
+            if len(some) < 2000:
+                break
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".part")
+        partial.write_text(json.dumps(out), encoding="utf-8")
+        partial.replace(path)
+    out = json.loads(path.read_text(encoding="utf-8"))
+    return [(np.stack(frame.place(*np.array(one["geometry"]["coordinates"], float)[:, :2].T), 1), one["properties"]) for one in out if one["geometry"]["type"] == "LineString"]
 
 
 def many(jobs):

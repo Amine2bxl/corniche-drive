@@ -9,6 +9,8 @@ Metallic = UV1.y;
 Specular = 0.5;
 float Window = smoothstep(0.12, 0.2, Paint.a) * (1.0 - smoothstep(0.4, 0.48, Paint.a));
 float Home = smoothstep(0.35, 0.6, Weather.w + 0.25 * (Tint.a - 0.5)) * step(0.60, frac(Tint.a * 7.31));
-Emissive = Window * Home * float3(1.0, 0.70, 0.40) * lerp(2.5, 26.0, saturate((Paint.a - 0.2) / 0.2));
+// Smoked glass, and lamps here and there behind it.
+float Room = C.Look(Noise, NoiseSampler, C.Leaning(Position, PositionX, PositionY) / 11.0).g;
+Emissive = Window * Home * float3(1.0, 0.70, 0.40) * lerp(1.2, 13.0, saturate((Paint.a - 0.2) / 0.2)) * (0.25 + 1.5 * Room * Room);
 C.Soak(0.5 * Weather.x, 0.0, 0.0, Colour, Roughness, Specular);
 return Colour;

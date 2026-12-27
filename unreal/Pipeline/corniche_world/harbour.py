@@ -3,7 +3,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-from . import frame, glb, ign, moorings, relief, sources
+from . import canopy, frame, glb, ign, moorings, relief, sources
 from .boats import SIZES
 from .city import Instances
 from .sweep import Builder, unit
@@ -436,7 +436,8 @@ STERN = {"rib": 0.42, "pointu": 0.75, "launch": 0.70, "covered": 0.70, "cruiser"
 def run(out=frame.IMPORT / "world"):
     chance, pieces, boats = np.random.default_rng(1911), Instances(), Instances()
     ground = np.asarray(relief.ground())
-    edges, meshes = quays(), []
+    clear = (canopy.from_road() > 8.0) & (ndimage.distance_transform_edt(~canopy.built()) > 2.0)
+    edges, meshes, lit, other_chance = quays(), [], [], np.random.default_rng(1912)
     height = np.where(np.asarray(relief.water()), 0.0, ground[::2, ::2])                             # what one can step on, every metre
     for number, (points, sign) in enumerate(edges):
         m = Builder((float(np.round(points[:, 0].mean())), 0.0, float(np.round(points[:, 1].mean()))), uvs=2)
@@ -445,6 +446,13 @@ def run(out=frame.IMPORT / "world"):
         for s in np.arange(6.0, run_[-1] - 3.0, 11.0):
             k = int(np.argmin(np.abs(run_ - s)))
             pieces.add("bollard", (top[k, 0], level[k], top[k, 1]), across[k], (1.0, 1.0, 1.0), chance)
+        # Lamps a step behind the edge, that look inland; neither on the road nor against a house.
+        for s in np.arange(9.0, run_[-1] - 4.0, 27.0):
+            k = int(np.argmin(np.abs(run_ - s)))
+            foot = points[k] - 1.2 * across[k]
+            if _at(clear, *foot) and all(np.hypot(*(foot - other)) > 20.0 for other in lit):         # one row is enough on a narrow pier
+                lit.append(foot)
+                pieces.add("lamp", (foot[0], level[k], foot[1]), -across[k], (1.0, 1.0, 1.0), other_chance)
     decks = np.zeros_like(height, bool)
     for number, (kind, width, axis) in enumerate(moorings.PONTOONS):
         m = Builder((float(round(axis[0][0])), 0.0, float(round(axis[0][1]))), uvs=2)

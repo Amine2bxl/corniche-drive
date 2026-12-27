@@ -123,6 +123,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
 	static bool ImportRoute(const FString& File, const FString& Package);
 
+	/** The lamps of the streets, from Import/world/lamps/lamps.bin. */
+	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
+	static bool ImportLamps(const FString& File, const FString& Package);
+
 	/** Size of the squares of World Partition in the open level, and how far around the player they are loaded. */
 	UFUNCTION(BlueprintCallable, Category = "Corniche|Import")
 	static bool SetStreaming(float CellMetres, float RangeMetres);

@@ -6,7 +6,7 @@ from . import assets, shaders, textures
 FOLDER = f"{assets.ROOT}/Materials"
 WEATHER, SCALARS = f"{FOLDER}/MPC_Corniche", ("Rain", "Wetness", "Puddles", "Night", "Cloud")                            # what CornicheSky.cpp writes every frame
 SKY = ("SunWay", "MoonWay", "MoonUp", "Pole", "Spring", "SunHigh", "SunLow", "Drift", "Cover")                           # corniche::describe
-VECTORS = ("Wind", *SKY)
+VECTORS = ("Wind", *SKY, "Lamps")               # the last one: CornicheLamps.cpp
 DENTS = f"{FOLDER}/MPC_CarDents"                # what CornicheCar.cpp writes after an impact. A material can read two collections, not more
 FLOATS = {1: unreal.CustomMaterialOutputType.CMOT_FLOAT1, 2: unreal.CustomMaterialOutputType.CMOT_FLOAT2, 3: unreal.CustomMaterialOutputType.CMOT_FLOAT3, 4: unreal.CustomMaterialOutputType.CMOT_FLOAT4}
 PINS = {"Normal": unreal.MaterialProperty.MP_NORMAL, "Roughness": unreal.MaterialProperty.MP_ROUGHNESS, "Metallic": unreal.MaterialProperty.MP_METALLIC, "Specular": unreal.MaterialProperty.MP_SPECULAR,
@@ -38,8 +38,11 @@ KINDS = {
     "sky": {"used_with_nanite": False, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "is_sky": True, "used_with_instanced_static_meshes": False},
     # A mask in front of a light, not a surface.
     "shade": {"used_with_nanite": False, "material_domain": unreal.MaterialDomain.MD_LIGHT_FUNCTION, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "used_with_static_mesh": False, "used_with_instanced_static_meshes": False},
+    # Light added to the whole picture, while the engine still knows what each pixel is made of. It takes the exposure off the picture that the node gives, and puts it back on the result.
+    "pass": {"used_with_nanite": False, "material_domain": unreal.MaterialDomain.MD_POST_PROCESS, "blendable_location": unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF, "disable_pre_exposure_scale": False,
+             "shading_model": unreal.MaterialShadingModel.MSM_UNLIT, "used_with_static_mesh": False, "used_with_instanced_static_meshes": False},
 }
-UNLIT = ("glow", "stain", "sky", "shade")       # their first value is light, not a colour
+UNLIT = ("glow", "stain", "sky", "shade", "pass")                       # their first value is light, not a colour
 TILE_MASTER = "M_Ground"                        # one instance for each tile of the hills, with its own photograph
 
 
@@ -135,6 +138,8 @@ class Graph:
 
     def _position(self): return self.after("Divide", self.after("TruncateLWC", self.node("WorldPosition")), const_b=100.0)
 
+    def _rest(self): return self.after("Divide", self.after("TruncateLWC", self.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)), const_b=100.0)      # before the shader moved it
+
     def _near(self):
         # Seen from the camera, coordinates are small enough for their differences between two pixels to be exact.
         return self.after("Divide", self.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE), const_b=100.0)
@@ -152,6 +157,20 @@ class Graph:
     def _air(self): return self.node("SkyAtmosphereViewLuminance")
     def _around(self): return self.node("SkyAtmosphereDistantLightScatteredLuminance")
     def _disk(self): return self.node("SkyAtmosphereLightDiskLuminance", light_index=0)
+
+    def seen(self, what, channels="rgb"):
+        """What the engine has drawn at a pixel: the picture itself, or one of the pages where it notes what the surfaces are made of."""
+        out = self.node("ComponentMask", -600, **{channel: channel in channels for channel in "rgba"})
+        self.link(self.node("SceneTexture", scene_texture_id=getattr(unreal.SceneTextureId, f"PPI_{what}")), out, "", "Color")
+        return out
+
+    def _picture(self): return self.seen("POST_PROCESS_INPUT0")
+    def _matter(self): return self.seen("BASE_COLOR")
+    def _bent(self): return self.seen("WORLD_NORMAL")
+    def _rough(self): return self.seen("ROUGHNESS", "r")
+    def _metal(self): return self.seen("METALLIC", "r")
+    def _gloss(self): return self.seen("SPECULAR", "r")
+    def _hollow(self): return self.seen("MATERIAL_AO", "r")
 
     def _local(self):
         # Where a point of a mesh is while no dent moves it.

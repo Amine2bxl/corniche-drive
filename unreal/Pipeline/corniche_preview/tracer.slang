@@ -14,7 +14,7 @@ Texture2D<float4> airMap, domeMap, veilAdded, veilThrough;
 SamplerState skyTaps;
 RWTexture2D<float4> light, albedo, facing;
 
-struct View { float3 eye, right, up, ahead, sun, sunLight, sunDisk, around, grey; float2 size; float tangent, sunSize, open, fog, ceiling; uint frame, bounces, lampCount; float4 weather; float time; float4 wind; float3 centre; float4 dents[24], heavens[9]; };
+struct View { float3 eye, right, up, ahead, sun, sunLight, sunDisk, around, grey; float2 size; float tangent, sunSize, open, fog, ceiling; uint frame, bounces, lampCount, truth; float4 street; float4 weather; float time; float4 wind; float3 centre; float4 dents[24], heavens[9]; };
 static const uint SOLID = 1, GLASS = 2, AIR = 4;		// groups of placements: light passes through all but the first one
 static const uint HANGS = 0xffffffff;					// instead of the number of a photograph: a rectangle of smoke, spray, rubber or light
 ConstantBuffer<View> view;
@@ -134,6 +134,24 @@ float3 sunAt(float3 from, float3 toward)
 	return any(view.sunLight > 0.0) && open(from, toward, 60000.0) ? view.sunLight * clear(from) : 0.0;
 }
 
+/** One light of the streets out of those that reach a place: the way to it, how far it is, and what all of them together give. In the picture of the game only those near the eye are real, and Lamps.hlsl adds the others. */
+bool lampBy(float3 from, inout Chance dice, out float3 l, out float d, out float3 gives)
+{
+	FCorniche C;
+	const float3 here = (from + view.centre).xzy;
+	const int2 list = C.LampsAt(maps[LISTS], here.xy);
+	l = 0.0; d = 0.0; gives = 0.0;
+	if (list.x == 0) return false;
+	const FCorniche::FLamp one = C.Lamp(maps[LISTS], here.xy, list.y + min(int(dice.next() * list.x), list.x - 1));
+	const float3 way = one.Place - here;
+	const float square = max(dot(way, way), 0.25);
+	d = sqrt(square);
+	l = (way / d).xzy;
+	const float on = (one.Always > 0.5 ? 1.0 : view.street.y) * (view.truth > 0 ? 1.0 : C.LampReal(one, (view.eye + view.centre).xzy, view.street.x));
+	gives = one.Colour * (one.Candelas * C.LampCone(one, way.z / d) * C.LampEnd(one, square) * on * list.x / square);
+	return any(gives > 0.0);
+}
+
 float schlick(float cosine) { return pow(1.0 - saturate(cosine), 5.0); }
 
 /** Light from one direction on a surface with or without lacquer. */
@@ -167,6 +185,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 		query.Proceed();
 		const bool hit = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 		const float far = hit ? query.CommittedRayT() : 60000.0;
+		const float3 before = share;
 		if (!hit)
 		{
 			const float thin = misty(from.y, max(toward.y, 0.002), 1e6);
@@ -195,6 +214,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 		Out o = {};
 		o.Base = 0.5; o.Normal = float3(0, 0, 1); o.Roughness = 0.5; o.Specular = 0.5; o.Occlusion = 1.0;
 		float3 where, plain, n, under;
+		uint matter;
 		{
 			const Record r = records[query.CommittedInstanceID()];
 			const uint face = query.CommittedPrimitiveIndex(), first = r.firstIndex + 3 * face;
@@ -238,6 +258,8 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			input.UV0Y = ((ub - ua) * (d11 * py.x - d01 * py.y) + (uc - ua) * (d00 * py.y - d01 * py.x)) / whole;
 			// Unreal's axes: x east, y south, z up.
 			input.Position = (where + view.centre).xzy;
+			input.Eye = (view.eye + view.centre).xzy;
+			input.Lamps = view.street;
 			input.PositionX = wideX.xzy;
 			input.PositionY = wideY.xzy;
 			input.VertexNormal = n.xzy;
@@ -264,7 +286,9 @@ void Trace(uint3 id : SV_DispatchThreadID)
 				if (wall.CommittedStatus() == COMMITTED_TRIANGLE_HIT) input.Behind = wall.CommittedRayT() * (bounce == 0 ? dot(toward, view.ahead) : 1.0);
 			}
 			Dent(input);
-			Shade(faces[r.firstFace + face], r.photo, input, o);
+			matter = faces[r.firstFace + face];
+			if (matter == GLITTER) input.Rest = (mul(out34, float4(na, 1.0)) + view.centre).xzy;
+			Shade(matter, r.photo, input, o);
 			float3 bent = n;
 			if (o.world) bent = normalize(o.Normal.xzy);
 			else if (abs(o.Normal.x) + abs(o.Normal.y) > 1e-4)
@@ -287,7 +311,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 		if (o.kind >= 4 && !(o.kind == 4 && dice.next() < o.Opacity))
 		{
 			// Light that is added, light that is taken away, or a gap between drops: the ray goes on.
-			if (o.kind == 5) total += share * o.Base;
+			if (o.kind == 5 && !((matter == HALO || matter == GLITTER) && bounce > 0)) total += share * o.Base;
 			if (o.kind == 6) share *= o.Base;
 			from = where + toward * 1e-4;
 			travelled += far;
@@ -311,6 +335,9 @@ void Trace(uint3 id : SV_DispatchThreadID)
 				const float cone = lamp.spread > 0.0 ? smoothstep(lamp.spread, 1.0, l.y) : 1.0;
 				if (d < 90.0 && cone > 0.0 && open(where, l, d - 0.35)) total += share * base * each * max(0.25 + 0.5 * dot(n, l), 0.0) * lamp.colour * (lamp.power * cone / max(d2, 0.25)) * view.lampCount;
 			}
+			float3 beside, gives;
+			float off;
+			if (lampBy(where, dice, beside, off, gives) && open(where, beside, off - 0.35)) total += share * base * each * max(0.25 + 0.5 * dot(n, beside), 0.0) * gives;
 			const float z = 2.0 * dice.next() - 1.0, turn = 6.2831853 * dice.next(), ring = sqrt(max(0.0, 1.0 - z * z));
 			toward = dice.next() < 0.5 ? float3(ring * cos(turn), z, ring * sin(turn)) : onCosine(n, dice.pair());
 			share *= base;
@@ -350,8 +377,22 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			if (++crossed > 12) break;
 			continue;
 		}
-		if (!seen) { albedo[id.xy] += float4(saturate(o.Base + 0.04 * o.Specular), 1); facing[id.xy] += float4(n, 1); seen = true; }
-		total += share * o.Emissive;
+		if (!seen)
+		{
+			albedo[id.xy] += float4(saturate(o.Base + 0.04 * o.Specular), 1);
+			facing[id.xy] += float4(n, 1);
+			seen = true;
+			if (view.truth == 0)
+			{
+				// The pass over the finished picture. It takes the mist on the way into account itself.
+				Out pass = {};
+				input.Matter = base; input.Bent = n.xzy; input.Rough = o.Roughness; input.Metal = o.Metallic; input.Gloss = o.Specular; input.Hollow = o.Occlusion;
+				Shade(LAMPS, 0, input, pass);
+				total += before * pass.Base;
+			}
+		}
+		// The glass of the lamps only counts where it can be seen: what they light has been counted as light of lamps.
+		if (matter != LIGHT || wander < 0.1) total += share * o.Emissive;
 		const float3 f0 = lerp((0.08 * o.Specular).xxx, base, o.Metallic);
 		const float rough = max(o.Roughness, wander), alpha = max(rough * rough, 0.002);
 
@@ -363,6 +404,10 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			const float3 aside = where + plain * ((dot(plain, sun) > 0.0 ? 1.0 : -1.0) * 0.0008);
 			const float wrap = saturate((0.5 - dot(n, sun)) / 2.25), beyond = saturate(-dot(v, sun)), d = (beyond * 0.36 - beyond) * beyond + 1.0;
 			total += share * (respond(v, sun, n, base, 0.08 * o.Specular, max(alpha, 0.01), 0.0) + o.Through * wrap * 0.36 / (3.1415927 * d * d)) * sunAt(aside, sun);
+			float3 beside, gives;
+			float off;
+			if (lampBy(where, dice, beside, off, gives) && open(where + plain * ((dot(plain, beside) > 0.0 ? 1.0 : -1.0) * 0.0008), beside, off - 0.35))
+				total += share * gives * (respond(v, beside, n, base, 0.08 * o.Specular, max(alpha, 0.01), 0.0) + o.Through * saturate((0.5 - dot(n, beside)) / 2.25) * 0.2);
 			const float3 back = min(o.Through * 0.8, 0.9), front = base * o.Occlusion;
 			const float often = clamp(dot(back, float3(0.33)) / max(dot(back + front, float3(0.33)), 1e-4), 0.1, 0.9);
 			const float3 seenSide = dot(n, v) > 0.0 ? n : -n;
@@ -382,7 +427,7 @@ void Trace(uint3 id : SV_DispatchThreadID)
 		}
 		if (dot(n, sun) > 0.0 && dot(plain, sun) > 0.0) total += share * answer(o, v, sun, n, under, base, f0, alpha, 0.01) * sunAt(start, sun);
 
-		// One lamp out of all, near ones more often than not.
+		// One flame out of all.
 		if (view.lampCount > 0)
 		{
 			const uint pick = min(uint(dice.next() * view.lampCount), view.lampCount - 1);
@@ -392,6 +437,12 @@ void Trace(uint3 id : SV_DispatchThreadID)
 			const float3 l = way / d;
 			const float cone = lamp.spread > 0.0 ? smoothstep(lamp.spread, 1.0, l.y) : 1.0;
 			if (d < 90.0 && cone > 0.0 && dot(n, l) > 0.0 && open(start, l, d - 0.35)) total += share * answer(o, v, l, n, under, base, f0, alpha, 0.02) * lamp.colour * (lamp.power * cone / max(d2, 0.25)) * view.lampCount;
+		}
+
+		{
+			float3 l, gives;
+			float d;
+			if (lampBy(start, dice, l, d, gives) && dot(n, l) > 0.0 && open(start, l, d - 0.35)) total += share * answer(o, v, l, n, under, base, f0, alpha, 0.02) * gives;
 		}
 
 		// Where the light goes next: off the lacquer, or off what lies below it.
@@ -461,9 +512,9 @@ void Dome(uint3 id : SV_DispatchThreadID)
 	dome[id.xy] = float4(sum / 16.0, 1.0);
 }
 
-/** The shader that moves the points of a material, run on the points of a mesh: Move() stands in front of this file. */
+/** The shaders that move the points of a material, run on the points of a mesh: Move() stands in front of this file. */
 RWStructuredBuffer<float3, ScalarDataLayout> shifts;
-struct Mover { uint count; float4 signals[4]; };
+struct Mover { uint count, which; float3 place, eye; float4 wind, signals[4]; };
 ConstantBuffer<Mover> mover;
 
 [shader("compute")]
@@ -476,9 +527,12 @@ void Shift(uint3 id : SV_DispatchThreadID)
 	input.UV0 = float2(p.u0, p.v0);
 	input.UV1 = float2(p.u1, p.v1);
 	input.Local = unpackPoint(p).xzy;
+	input.Position = (unpackPoint(p) + mover.place).xzy;
+	input.Eye = mover.eye.xzy;
+	input.Wind = mover.wind;
 	input.Signals = mover.signals[0];
 	input.Signals2 = mover.signals[1];
 	input.Signals3 = mover.signals[2];
 	input.Signals4 = mover.signals[3];
-	shifts[id.x] = Move(input).xzy * 0.01;
+	shifts[id.x] = Move(mover.which, input).xzy * 0.01;
 }

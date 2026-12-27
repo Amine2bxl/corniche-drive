@@ -36,3 +36,8 @@ def kept(name, make):
 def degrees(x, z):
     """Longitude and latitude (WGS 84) of a point of the map."""
     return LONGITUDE + np.asarray(x) / METRES_PER_DEGREE_EAST, LATITUDE - np.asarray(z) / METRES_PER_DEGREE_NORTH
+
+
+def place(longitude, latitude):
+    """The point of the map at a longitude and a latitude: `degrees` the other way round."""
+    return (np.asarray(longitude) - LONGITUDE) * METRES_PER_DEGREE_EAST, (LATITUDE - np.asarray(latitude)) * METRES_PER_DEGREE_NORTH

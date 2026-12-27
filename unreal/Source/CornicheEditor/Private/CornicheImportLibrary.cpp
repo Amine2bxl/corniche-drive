@@ -6,6 +6,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Corniche/Surface.h"
+#include "CornicheLampsAsset.h"
 #include "CornicheRouteAsset.h"
 #include "Editor.h"
 #include "Engine/StaticMesh.h"
@@ -420,18 +421,37 @@ bool UCornicheImportLibrary::ConnectCoat(UMaterialExpression* Node, const FStrin
 	return Node && UMaterialEditingLibrary::ConnectMaterialProperty(Node, Strength, MP_CustomData0) && UMaterialEditingLibrary::ConnectMaterialProperty(Node, Roughness, MP_CustomData1);
 }
 
-bool UCornicheImportLibrary::ImportRoute(const FString& File, const FString& Package)
+/** A file that holds nothing but rows of `Stride` numbers. */
+static bool ReadRows(const FString& File, int32 Stride, TArray<float>& Out)
 {
 	TArray<uint8> Bytes;
-	const int32 Stride = corniche::kRoadStride * static_cast<int32>(sizeof(float));
-	if (!FFileHelper::LoadFileToArray(Bytes, *File) || Bytes.IsEmpty() || Bytes.Num() % Stride != 0)
+	const int32 Row = Stride * static_cast<int32>(sizeof(float));
+	if (!FFileHelper::LoadFileToArray(Bytes, *File) || Bytes.IsEmpty() || Bytes.Num() % Row != 0)
 	{
-		UE_LOG(LogCornicheImport, Error, TEXT("%s is not a road"), *File);
+		UE_LOG(LogCornicheImport, Error, TEXT("%s does not hold rows of %d numbers"), *File, Stride);
 		return false;
 	}
+	Out.SetNumUninitialized(Bytes.Num() / static_cast<int32>(sizeof(float)));
+	FMemory::Memcpy(Out.GetData(), Bytes.GetData(), Bytes.Num());
+	return true;
+}
+
+bool UCornicheImportLibrary::ImportLamps(const FString& File, const FString& Package)
+{
+	TArray<float> Rows;
+	if (!ReadRows(File, corniche::kLampStride, Rows)) return false;
+	UCornicheLampsAsset* Lamps = Obtain<UCornicheLampsAsset>(Package);
+	Lamps->Rows = MoveTemp(Rows);
+	Lamps->MarkPackageDirty();
+	return UEditorLoadingAndSavingUtils::SavePackages({Lamps->GetPackage()}, false);
+}
+
+bool UCornicheImportLibrary::ImportRoute(const FString& File, const FString& Package)
+{
+	TArray<float> Samples;
+	if (!ReadRows(File, corniche::kRoadStride, Samples)) return false;
 	UCornicheRouteAsset* Road = Obtain<UCornicheRouteAsset>(Package);
-	Road->Samples.SetNumUninitialized(Bytes.Num() / static_cast<int32>(sizeof(float)));
-	FMemory::Memcpy(Road->Samples.GetData(), Bytes.GetData(), Bytes.Num());
+	Road->Samples = MoveTemp(Samples);
 	Road->bClosed = true;
 	Road->MarkPackageDirty();
 	return UEditorLoadingAndSavingUtils::SavePackages({Road->GetPackage()}, false);

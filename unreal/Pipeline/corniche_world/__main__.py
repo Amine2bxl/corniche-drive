@@ -6,7 +6,7 @@ import pathlib
 import sys
 import time
 
-from . import boats, city, effects, far, harbour, heaven, layout, modules, noise, photo, plants, record, relief, road, route, sea, sources, street, terrain, textures, woods
+from . import boats, city, effects, far, harbour, heaven, lamps, layout, modules, noise, photo, plants, record, relief, road, route, sea, sources, street, terrain, textures, woods
 
 HERE = pathlib.Path(__file__).parent
 
@@ -23,6 +23,7 @@ STEPS = {
     "street": street.run,        # guard rails, balustrades, lamps
     "boats": boats.run,          # eleven kinds of boats: drawn once
     "harbour": harbour.run,      # quays, pontoons, and the boats that the photograph shows
+    "lamps": lamps.run,          # street lamps of the towns, and where every light of the night reaches
     "plants": plants.run,        # trees, shrubs and grasses: drawn once
     "woods": woods.run,          # the trees that the laser has seen, scrub, grass beside the road
     "effects": effects.run,      # rectangles for smoke, spray, sparks and rubber, drops of rain
