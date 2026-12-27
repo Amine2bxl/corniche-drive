@@ -6,8 +6,9 @@ Vertex colours: red = built-up area, green = tunnel, blue = tightness of the ben
 import concurrent.futures
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
-from . import frame, glb, layout, terrain
+from . import frame, glb, layout, relief, terrain
 from .layout import BALUSTRADE, DROP, OPEN, PARAPET, PIECE, RAIL, TUBE, TUNNEL, WALL
 from .sweep import Builder
 
@@ -51,6 +52,25 @@ class Piece:
 def _between(mask):
     """Intervals whose two ends both hold."""
     return mask[1:-2] & mask[2:-1]
+
+
+def _ends(mask):
+    """Stations of the piece where a stretch starts, and where one stops."""
+    whole = mask[:-1] & mask[1:]
+    return np.where(whole[1:] & ~whole[:-1])[0], np.where(whole[:-1] & ~whole[1:])[0]
+
+
+def _cap(p, builder, material, mask, side, lateral, height):
+    """Closes both ends of what has been pulled along the road: a flat face with the outline of the profile, drawn as in `sweep`."""
+    points = p.points(side.sign * lateral, height)[1:-1]
+    for stations, ahead in zip(_ends(mask), (-1.0, 1.0)):
+        for i in stations:
+            corners = points[i]
+            normal = np.array([p.road.tx[p.w[i + 1]], 0.0, p.road.tz[p.w[i + 1]]]) * ahead
+            faces = np.array([[0, k, k + 1] for k in range(1, len(corners) - 1)])
+            if np.cross(corners[1] - corners[0], corners[2] - corners[0]) @ normal < 0:
+                faces = faces[:, ::-1]
+            builder.add(material, corners, np.repeat(normal[None], len(corners), 0), [np.stack([lateral[i + 1], height[i + 1] - height[i + 1, 0]], 1)], faces, p.colour[i])
 
 
 def _column(*values):
@@ -112,7 +132,7 @@ def _border(p, side, show, hit):
     room = np.where(s * road.curve[w] > 1e-4, 0.85 / np.maximum(np.abs(road.curve[w]), 1e-4) - edge, 99.0)
     lateral = edge[:, None] + reach * np.clip(room / reach[-1], 0.05, 1.0)[:, None]
     x, z = road.place(w[:, None], s * lateral)
-    height = terrain.relief.at(ground, x, z)
+    height = relief.at(ground, x, z)
     height[:, 0] = level
     lines, present = p.points(s * lateral, height), ~_between(~free)
     hit.sweep("Gravel", lines[:, :4], [p.uv(lateral[:, :4])], present, flip, smooth=True)
@@ -135,6 +155,7 @@ def _wall(p, side, show, hit):
     lateral = _column(back - 0.02, 0.5 * (back + edge + 1.7), edge + 1.7)
     show.sweep("Verge", p.points(s * lateral, _column(top - 0.05, top - 0.04, top - 0.25)), [p.uv(s * lateral)], present, flip, smooth=True, colours=p.colour)
     hit.sweep("Concrete", p.points(s * _column(edge - 0.02, edge + lean), _column(level - 0.3, level + tall)), [p.upright(_column(0.0, tall))], present, flip)
+    _cap(p, show, "Wall", side.kind[w] == WALL, side, _column(edge - 0.02, front, back, back), _column(level - 0.3, top, top, level - 0.3))
 
 
 def _drop(p, side, show, hit):
@@ -153,6 +174,9 @@ def _drop(p, side, show, hit):
     height = _column(high - COPING, high - COPING, high - 0.02, high, high, high - 0.02, high - COPING, high - COPING)
     show.sweep("Coping", p.points(s * lateral, height), [p.upright(_column(0.0, 0.05, 0.15, 0.17, 0.5, 0.52, 0.62, 0.67))], stone, flip, colours=p.colour)
     show.sweep("Wall", p.points(s * _column(out, out), _column(level + PARAPET_HEIGHT - COPING, level)), [p.upright(_column(PARAPET_HEIGHT - COPING, 0.0))], stone, flip, colours=p.colour)
+
+    _cap(p, show, "Wall", drop & (guard == PARAPET), side, _column(edge - OVERHANG, edge - OVERHANG, out + OVERHANG, out + OVERHANG), _column(level - 0.05, high, high, level - 0.05))
+    _cap(p, show, "Wall", drop, side, _column(edge - 0.3, out, out + 0.04 * np.abs(foot), edge - 0.3), _column(level, level, level + foot, level + foot))
 
     # Without a parapet the road ends with a concrete edge.
     plain = present & ~_between(guard == PARAPET)
@@ -195,8 +219,8 @@ def _tube(p, side, show, hit):
 
 
 def portals():
-    """Stone front of each tunnel mouth, in one mesh each."""
-    road, out = layout.get(), []
+    """Stone front of each tunnel mouth, in one mesh each. It is as high and as wide as the hill that it holds back."""
+    road, (ground, _), out = layout.get(), terrain.shaped(), []
     for first, last in terrain._runs(road.tunnel):
         for q, ahead in ((first, -1.0), (last, 1.0)):
             origin = np.array([road.x[q], road.y[q], road.z[q]])
@@ -206,13 +230,28 @@ def portals():
             wide = float(road.sides[0].edge[q]) + 0.02
             builder = Builder(origin)
             at = lambda u, v, d: origin + right * u + up * v + forward * d
+            deep, frame_high = 0.9, TUBE + 1.0
             arch = [(-wide, -0.3)] + [(-wide + i, h) for i, h in VAULT[1:]] + [(0.0, TUBE)] + [(wide - i, h) for i, h in reversed(VAULT[1:])] + [(wide, -0.3)]
-            side, high, deep = wide + 9.0, 9.0, 0.9
-            outline = [(-side, -0.3), (-side, 3.4), (-side, high), (-side * 0.5, high), (0.0, high), (side * 0.5, high), (side, high), (side, 3.4), (side, -0.3)]
-            for (a, b), (c, d) in zip(zip(arch, arch[1:]), zip(outline, outline[1:])):
-                builder.quad("Wall", [at(*b, deep), at(*a, deep), at(*c, deep), at(*d, deep)], [b, a, c, d])                     # front
-                builder.quad("Coping", [at(*a, deep), at(*b, deep), at(*b, -0.4), at(*a, -0.4)], [[0, 0], [1, 0], [1, 1.3], [0, 1.3]])    # inside of the arch
-                builder.quad("Coping", [at(*d, deep), at(*c, deep), at(*c, -1.5), at(*d, -1.5)], [[0, 0], [1, 0], [1, 2.4], [0, 2.4]])    # outer rim
+            for (a, b), (c, d) in zip(arch, arch[1:]):
+                builder.quad("Coping", [at(a, b, deep), at(c, d, deep), at(c, d, -0.4), at(a, b, -0.4)], [[0, 0], [1, 0], [1, 1.3], [0, 1.3]])      # inside of the arch
+
+            # Top of the front: over the ground just behind it, and never lower than the arch needs.
+            u = np.unique(np.concatenate([np.arange(-wide - 9.0, wide + 9.01, 0.75), [-wide - 0.6, -wide, 0.0, wide, wide + 0.6], [a for a, _ in arch]]))
+            behind = np.max([relief.at(ground, *(origin + np.outer(u, right) - forward * d)[:, [0, 2]].T) for d in (0.5, 1.5, 2.5)], 0) - origin[1]
+            top = np.clip(gaussian_filter1d(behind, 1.5) + 0.6, 0.0, 10.0)
+            held = np.abs(u) <= wide + 0.6 + 1e-6
+            top[held] = np.maximum(top[held], frame_high)
+            ends = [next((k for k in (range(len(u) // 2, -1, -1) if s < 0 else range(len(u) // 2, len(u))) if not held[k] and top[k] < 1.2), 0 if s < 0 else len(u) - 1) for s in (-1, 1)]
+            vault = lambda x, inside: np.interp(x, [a for a, _ in arch[1:-1]], [h for _, h in arch[1:-1]]) if inside else -0.6
+            for k in range(ends[0], ends[1]):
+                (u0, u1), (t0, t1) = u[k:k + 2], top[k:k + 2]
+                inside = abs(0.5 * (u0 + u1)) < wide
+                b0, b1 = vault(u0, inside), vault(u1, inside)
+                builder.quad("Wall", [at(u1, b1, deep), at(u0, b0, deep), at(u0, t0, deep), at(u1, t1, deep)], [[u1, b1], [u0, b0], [u0, t0], [u1, t1]])
+                builder.quad("Coping", [at(u1, t1, deep + 0.06), at(u0, t0, deep + 0.06), at(u0, t0, -1.6), at(u1, t1, -1.6)], [[u1, 0], [u0, 0], [u0, 1.6], [u1, 1.6]])
+            for k, face in ((ends[0], -1.0), (ends[1], 1.0)):
+                corners = [at(u[k], -0.6, deep), at(u[k], -0.6, -1.6), at(u[k], top[k], -1.6), at(u[k], top[k], deep)]
+                builder.quad("Wall", corners if np.cross(corners[1] - corners[0], corners[2] - corners[0]) @ right * face > 0 else corners[::-1], [[0, 0], [2.5, 0], [2.5, top[k]], [0, top[k]]])
             out.append(builder.mesh(f"SM_Portal_{len(out):02d}"))
     return out
 

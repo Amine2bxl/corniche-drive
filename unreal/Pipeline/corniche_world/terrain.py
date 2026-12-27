@@ -93,17 +93,16 @@ def _shape():
                 np.minimum.at(ceiling, (np.round(row).astype(int), np.round(column).astype(int)), height.astype(np.float32))
     ground = np.minimum(ground, ceiling)
 
-    # At the mouth of a tunnel the ground jumps from under the road to over the vault: that curtain is taken out, the portal hides the edges.
+    # Where the ground jumps from under the road to over the vault, at the mouths and where the hill is thin: that curtain is taken out, portals and vault hide the edges.
     for first, last in _runs(road.tunnel):
-        for station in (first, last):
-            q = np.arange(station - 8, station + 9) % road.count
-            for lateral in np.arange(-9.0, 9.01, 0.25):
-                px, pz = road.place(q, lateral)
-                inside = np.abs(lateral) < road.half[q] + 0.95
-                ci, cj = ((px - frame.X0) / STEP).astype(int)[inside], ((pz - frame.Z0) / STEP).astype(int)[inside]
-                corners = np.stack([ground[cj, ci], ground[cj, ci + 1], ground[cj + 1, ci], ground[cj + 1, ci + 1]])
-                floor = road.y[q][inside]
-                hole[cj, ci] |= (corners.max(0) > floor + 0.4) & (corners.min(0) < floor + layout.TUBE)
+        q = np.arange(first - 8, last + 9) % road.count
+        for lateral in np.arange(-6.5, 6.51, 0.25):
+            px, pz = road.place(q, lateral)
+            inside = np.abs(lateral) < road.half[q] + 0.95
+            ci, cj = ((px - frame.X0) / STEP).astype(int)[inside], ((pz - frame.Z0) / STEP).astype(int)[inside]
+            corners = np.stack([ground[cj, ci], ground[cj, ci + 1], ground[cj + 1, ci], ground[cj + 1, ci + 1]])
+            floor = road.y[q][inside]
+            hole[cj, ci] |= (corners.max(0) > floor + 0.1) & (corners.min(0) < floor + layout.TUBE)
     return ground, hole
 
 

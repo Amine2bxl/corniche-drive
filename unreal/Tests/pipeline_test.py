@@ -8,7 +8,7 @@ import numpy as np
 
 UNREAL = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(UNREAL / "Pipeline"))
-from corniche_world import frame, glb, ign, route, sources, sweep  # noqa: E402
+from corniche_world import frame, glb, ign, modules, route, sources, sweep, textures  # noqa: E402
 
 
 def facing(mesh):
@@ -78,6 +78,23 @@ class Files(unittest.TestCase):
         self.assertTrue(((mesh.positions * mesh.normals).sum(1) > 0.99).all())
 
 
+class Pieces(unittest.TestCase):
+    def test_modules(self):
+        """Every piece faces outwards, stands on y = 0 or hangs from it, and has all that its material reads."""
+        for mesh in modules.build():
+            self.assertLess(max(facing(mesh).values()), 1e-3, mesh.name)
+            self.assertTrue(set(mesh.parts) <= {"Module", "Glass", "Light"}, mesh.name)
+            self.assertTrue(np.isfinite(mesh.positions).all() and len(mesh.uvs) == 2 and mesh.colours is not None, mesh.name)
+            self.assertLess(mesh.triangles, 1600, mesh.name)
+
+    def test_textures_are_pinned(self):
+        for texture in textures.LIST:
+            self.assertEqual(set(texture["files"]), {"colour", "normal", "arm"}, texture["name"])
+            self.assertTrue(0.5 <= texture["metres"] <= 25.0 and texture["authors"] and texture["use"])
+            for file in texture["files"].values():
+                self.assertTrue(file["url"].startswith("https://dl.polyhaven.org/") and len(file["md5"]) == 32)
+
+
 @unittest.skipUnless((frame.IMPORT / "world/road").exists() and (frame.IMPORT / "world/terrain").exists(), "the world has not been built here")
 class World(unittest.TestCase):
     @classmethod
@@ -124,6 +141,45 @@ class World(unittest.TestCase):
                 _, first = np.unique(points[:, 2 - axis], return_index=True)              # the upper of the two, not the foot of the apron
                 rim.append(points[first][:, [1, 2 - axis]])
             self.assertTrue(np.array_equal(rim[0], rim[1]), f"{a} {b}")
+
+    def passage(self, points, margin):
+        """Those of some points [n, 3] that stand where cars pass: over the asphalt, between ankle height and that of a van."""
+        from scipy.spatial import cKDTree
+        from corniche_world import layout
+        road = layout.get()
+        tree = cKDTree(np.stack([road.x, road.z], 1))
+        far, near = tree.query(points[:, [0, 2]], distance_upper_bound=12.0, workers=-1)
+        some = np.where(np.isfinite(far))[0]
+        q = near[some]
+        lateral = (points[some, 0] - road.x[q]) * road.rx[q] + (points[some, 2] - road.z[q]) * road.rz[q]
+        height = points[some, 1] - road.surface(q, lateral)
+        return points[some[(np.abs(lateral) < road.half[q] + margin) & (height > 0.15) & (height < 3.8)]]
+
+    def test_no_building_stands_in_the_road(self):
+        for path in sorted((frame.IMPORT / "world/city").glob("*.glb")):
+            show = glb.read(path)[0]
+            # Along the edges too: a wall can cross the road without a corner on it.
+            points = show.positions.astype(float) + show.place
+            for name, faces in show.parts.items():
+                a, b = points[faces].reshape(-1, 3), points[np.roll(faces, -1, 1)].reshape(-1, 3)
+                long = np.linalg.norm(b - a, axis=1) > 2.0
+                line = (a[long, None] + (b - a)[long, None] * np.linspace(0, 1, 12)[None, :, None]).reshape(-1, 3)
+                stuck = self.passage(np.concatenate([a, line]), -0.05)
+                self.assertEqual(len(stuck), 0, f"{path.name} {name} {stuck[:3]}")
+            self.assertLess(max(facing(show).values()), 1e-3, path.name)
+
+    def test_instances(self):
+        """Every row can be placed, on a module that exists, and none of them in the way of the cars."""
+        known = {path.stem[3:] for path in (frame.IMPORT / "world/modules").glob("SM_*.glb")}
+        for path in sorted((frame.IMPORT / "world/instances").glob("*.bin")):
+            rows = np.fromfile(path, np.float32).reshape(-1, 14).astype(float)
+            self.assertIn(path.stem.split("_", 1)[1], known)
+            self.assertTrue(np.isfinite(rows).all() and len(rows), path.name)
+            self.assertLess(np.abs(np.linalg.norm(rows[:, 3:7], axis=1) - 1).max(), 1e-5, path.name)
+            self.assertTrue((rows[:, 7:10] > 0.05).all() and (rows[:, 7:10] < 20).all(), path.name)
+            self.assertTrue((rows[:, 10:] >= 0).all() and (rows[:, 10:] <= 1).all(), path.name)
+            if path.stem != "street_tunnel_light":
+                self.assertEqual(len(self.passage(rows[:, :3], 0.0)), 0, path.name)
 
 
 if __name__ == "__main__":

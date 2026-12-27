@@ -5,7 +5,12 @@ from . import glb
 
 
 def unit(v):
-    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
+    return v / np.maximum(np.sqrt((v * v).sum(-1, keepdims=True)), 1e-12)
+
+
+def cross(a, b):
+    """np.cross for single vectors, which is called too often for its generality."""
+    return np.array([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
 
 
 class Builder:
@@ -57,7 +62,7 @@ class Builder:
     def quad(self, material, corners, uvs=None, colours=None):
         """Flat face through four corners, counter-clockwise."""
         corners = np.asarray(corners, float)
-        normal = unit(np.cross(corners[1] - corners[0], corners[2] - corners[0]))
+        normal = unit(cross(corners[1] - corners[0], corners[2] - corners[0]))
         self.add(material, corners, np.repeat(normal[None], 4, 0), [np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float) if uvs is None else np.asarray(uvs, float)], [[0, 1, 2], [0, 2, 3]], colours)
 
     def box(self, material, low, high, skip=""):
