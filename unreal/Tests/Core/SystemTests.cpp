@@ -254,6 +254,19 @@ TEST("quality governor: holds the target on a slow, a fair and a fast card, with
 	EXPECT(strong.levelChanges == 0 && strong.lowestScale > 0.66);
 }
 
+TEST("pace: every picture stays the same number of refreshes on the screen")
+{
+	const auto is = [](Real hertz, Real wanted, int refreshes, Real fps) { const Pacing p = paceFor(hertz, wanted); return p.refreshes == refreshes && std::abs(p.fps - fps) < 1e-6; };
+	EXPECT(is(144.0, 60.0, 2, 72.0));
+	EXPECT(is(60.0, 60.0, 1, 60.0));
+	EXPECT(is(59.94, 60.0, 1, 59.94));
+	EXPECT(is(120.0, 60.0, 2, 60.0));
+	EXPECT(is(165.0, 60.0, 2, 82.5));
+	EXPECT(is(240.0, 60.0, 4, 60.0));
+	EXPECT(is(50.0, 60.0, 1, 50.0));
+	EXPECT(is(144.0, 30.0, 4, 36.0));
+}
+
 TEST("quality governor: gives up detail before the video memory runs out")
 {
 	const Drive d = simulateCard(1.6, 1000.0 / 60, 120, 0.99, true);

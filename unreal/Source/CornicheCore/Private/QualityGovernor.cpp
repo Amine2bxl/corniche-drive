@@ -2,6 +2,14 @@
 
 namespace corniche
 {
+Pacing paceFor(Real screenHertz, Real wantedFps)
+{
+	if (screenHertz < 1.0 || wantedFps < 1.0) return {1, std::max(wantedFps, 1.0)};
+	// Screens announce 59.94 as well as 60: two per cent less than wanted is still what was wanted.
+	const int refreshes = std::max(1, static_cast<int>(std::floor(1.02 * screenHertz / wantedFps)));
+	return {refreshes, screenHertz / refreshes};
+}
+
 void QualityGovernor::setup(const GovernorSettings& inSettings, int startLevel)
 {
 	*this = QualityGovernor{};

@@ -6,6 +6,15 @@
 
 namespace corniche
 {
+/** Pictures that follow the screen: every one stays the same number of refreshes. */
+struct Pacing
+{
+	int refreshes = 1;               // of the screen for one picture
+	Real fps = 60.0;
+};
+/** The slowest regular pace that still gives the wanted number of pictures: 72 per second for 60 wanted on a 144 Hz screen, because 60 would last sometimes two refreshes and sometimes three. */
+CORNICHECORE_API Pacing paceFor(Real screenHertz, Real wantedFps);
+
 struct GovernorSettings
 {
 	Real targetMs = 16.667;

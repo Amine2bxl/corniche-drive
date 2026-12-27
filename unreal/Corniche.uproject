@@ -2,9 +2,12 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "Corniche Drive: the coast road between Nice and Monaco, with two cars.",
+	"Description": "Corniche Drive: the roads above Monaco, Èze and La Turbie, with two cars.",
 	"Modules": [
 		{ "Name": "CornicheCore", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "Corniche", "Type": "Runtime", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "EnhancedInput", "Enabled": true }
 	]
 }
