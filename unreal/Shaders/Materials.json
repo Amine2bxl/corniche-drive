@@ -1,0 +1,88 @@
+{
+ "about": "All materials of the generated world. Content/Python/corniche/materials.py builds them in Unreal; Pipeline/corniche_preview traces rays through the same code without the engine.",
+ "inputs": {
+  "UV0": 2, "UV0X": 2, "UV0Y": 2, "UV1": 2, "Paint": 4, "Tint": 4, "Position": 3, "PositionX": 3, "PositionY": 3, "VertexNormal": 3, "ToEye": 3, "Depth": 1, "Time": 1, "Weather": 4
+ },
+ "surfaces": {"Asphalt": 0, "WornAsphalt": 1, "Concrete": 2, "RoadPaint": 3, "Paving": 4, "Kerb": 5, "Metal": 6, "Gravel": 7, "Grass": 8},
+ "outputs": {"Normal": 3, "Roughness": 1, "Metallic": 1, "Specular": 1, "Occlusion": 1, "Emissive": 3},
+ "masters": {
+  "M_Road": {
+   "code": "Road.hlsl", "world_normal": true,
+   "inputs": ["UV0", "UV0X", "UV0Y", "UV1", "Paint", "Position", "PositionX", "PositionY", "VertexNormal", "Depth", "Time", "Weather"],
+   "outputs": ["Normal", "Roughness", "Specular", "Occlusion"],
+   "textures": {"Noise": "T_Noise", "WornColour": "T_asphalt_04_colour", "WornNormal": "T_asphalt_04_normal", "WornArm": "T_asphalt_04_arm",
+                "CrackedColour": "T_asphalt_02_colour", "CrackedNormal": "T_asphalt_02_normal", "CrackedArm": "T_asphalt_02_arm"}
+  },
+  "M_Ground": {
+   "code": "Ground.hlsl", "world_normal": true,
+   "inputs": ["UV0", "UV0X", "UV0Y", "Position", "PositionX", "PositionY", "VertexNormal", "Depth", "Weather"],
+   "outputs": ["Normal", "Roughness", "Specular", "Occlusion"],
+   "scalars": {"Exposure": 0.55},
+   "textures": {"Photo": "T_Terrain_17_10", "Noise": "T_Noise",
+                "GrassColour": "T_forrest_ground_01_colour", "GrassNormal": "T_forrest_ground_01_normal", "GrassArm": "T_forrest_ground_01_arm",
+                "StonesColour": "T_rocks_ground_08_colour", "StonesNormal": "T_rocks_ground_08_normal", "StonesArm": "T_rocks_ground_08_arm",
+                "CliffColour": "T_marble_cliff_05_colour", "CliffNormal": "T_marble_cliff_05_normal"}
+  },
+  "M_Stone": {
+   "code": "Stone.hlsl",
+   "inputs": ["UV0", "UV0X", "UV0Y", "Paint", "Position", "PositionX", "PositionY", "VertexNormal", "Time", "Weather"],
+   "outputs": ["Normal", "Roughness", "Specular", "Occlusion"],
+   "scalars": {"Metres": 2.0, "Painted": 0.0, "Contrast": 1.0, "Variation": 0.30, "Dirt": 0.35, "Stripes": 0.0, "Shelter": 0.0, "Bumps": 1.0, "RoughScale": 1.0},
+   "vectors": {"Tone": [0.35, 0.33, 0.29, 1.0]},
+   "textures": {"Noise": "T_Noise", "ColourMap": "T_concrete_wall_008_colour", "NormalMap": "T_concrete_wall_008_normal", "ArmMap": "T_concrete_wall_008_arm"}
+  },
+  "M_Metal": {
+   "code": "Metal.hlsl",
+   "inputs": ["UV0", "UV0X", "UV0Y", "Paint", "Position", "PositionX", "PositionY", "Weather"],
+   "outputs": ["Normal", "Roughness", "Metallic", "Specular", "Occlusion"],
+   "scalars": {"Metal": 1.0, "Rough": 0.42, "Rust": 1.0},
+   "vectors": {"Tone": [0.52, 0.53, 0.54, 1.0]},
+   "textures": {"Noise": "T_Noise"}
+  },
+  "M_Facade": {
+   "code": "Facade.hlsl",
+   "inputs": ["UV0", "UV0X", "UV0Y", "UV1", "Paint", "Position", "PositionX", "PositionY", "Depth", "Weather"],
+   "outputs": ["Normal", "Roughness", "Specular", "Occlusion", "Emissive"],
+   "textures": {"Noise": "T_Noise", "ColourMap": "T_white_rough_plaster_colour", "NormalMap": "T_white_rough_plaster_normal", "ArmMap": "T_white_rough_plaster_arm"}
+  },
+  "M_Piece": {
+   "code": "Piece.hlsl",
+   "inputs": ["UV1", "Paint", "Tint", "Position", "PositionX", "PositionY", "Weather"],
+   "outputs": ["Roughness", "Metallic", "Specular"],
+   "textures": {"Noise": "T_Noise"}
+  },
+  "M_Glass": {
+   "code": "Glass.hlsl",
+   "inputs": ["UV0", "UV1", "Tint", "VertexNormal", "ToEye", "Weather"],
+   "outputs": ["Roughness", "Metallic", "Specular", "Emissive"],
+   "textures": {}
+  },
+  "M_Light": {
+   "code": "Light.hlsl",
+   "inputs": ["UV1", "Paint", "Tint", "Weather"],
+   "outputs": ["Roughness", "Emissive"],
+   "textures": {}
+  }
+ },
+ "instances": {
+  "MI_Wall": {"parent": "M_Stone", "scalars": {"Metres": 1.91, "Contrast": 0.95, "Dirt": 0.45, "Variation": 0.35}, "vectors": {"Tone": [0.40, 0.355, 0.285, 1.0]}, "textures": "T_rock_wall_11"},
+  "MI_Coping": {"parent": "M_Stone", "scalars": {"Metres": 2.71, "Contrast": 0.55, "Dirt": 0.50}, "vectors": {"Tone": [0.42, 0.385, 0.32, 1.0]}, "textures": "T_concrete_wall_008"},
+  "MI_Concrete": {"parent": "M_Stone", "scalars": {"Metres": 2.71, "Contrast": 0.75, "Dirt": 0.45}, "vectors": {"Tone": [0.30, 0.285, 0.255, 1.0]}, "textures": "T_concrete_wall_008"},
+  "MI_Tunnel": {"parent": "M_Stone", "scalars": {"Metres": 2.71, "Contrast": 0.85, "Dirt": 0.75, "Variation": 0.45, "Shelter": 1.0}, "vectors": {"Tone": [0.17, 0.155, 0.135, 1.0]}, "textures": "T_concrete_wall_008"},
+  "MI_Kerb": {"parent": "M_Stone", "scalars": {"Metres": 2.71, "Contrast": 0.55, "Dirt": 0.35, "Stripes": 1.0, "Shelter": 1.0}, "vectors": {"Tone": [0.33, 0.32, 0.295, 1.0]}, "textures": "T_concrete_wall_008"},
+  "MI_Pavement": {"parent": "M_Stone", "scalars": {"Metres": 2.0, "Contrast": 0.85, "Dirt": 0.30, "Shelter": 1.0}, "vectors": {"Tone": [0.27, 0.225, 0.175, 1.0]}, "textures": "T_concrete_pavers_02"},
+  "MI_Verge": {"parent": "M_Stone", "scalars": {"Metres": 3.0, "Contrast": 1.0, "Dirt": 0.20, "Variation": 0.45}, "vectors": {"Tone": [0.225, 0.185, 0.130, 1.0]}, "textures": "T_gravel_ground_01"},
+  "MI_Plaster": {"parent": "M_Stone", "scalars": {"Metres": 1.7, "Painted": 1.0, "Contrast": 0.14, "Dirt": 0.14, "Variation": 0.08, "Bumps": 0.7}, "vectors": {"Tone": [0.80, 0.80, 0.80, 1.0]}, "textures": "T_white_rough_plaster"},
+  "MI_Trim": {"parent": "M_Stone", "scalars": {"Metres": 2.71, "Painted": 1.0, "Contrast": 0.35, "Dirt": 0.45, "Variation": 0.18, "Bumps": 0.5}, "vectors": {"Tone": [0.72, 0.71, 0.69, 1.0]}, "textures": "T_concrete_wall_008"},
+  "MI_RoofTile": {"parent": "M_Stone", "scalars": {"Metres": 2.5, "Painted": 1.0, "Contrast": 0.85, "Dirt": 0.45, "Variation": 0.45}, "vectors": {"Tone": [0.95, 0.95, 0.95, 1.0]}, "textures": "T_clay_roof_tiles_02"},
+  "MI_RoofFlat": {"parent": "M_Stone", "scalars": {"Metres": 3.0, "Painted": 1.0, "Contrast": 0.55, "Dirt": 0.35, "Variation": 0.40, "Bumps": 0.6}, "vectors": {"Tone": [0.62, 0.61, 0.59, 1.0]}, "textures": "T_gravel_ground_01"},
+  "MI_Opening": {"parent": "M_Stone", "scalars": {"Contrast": 0.0, "Dirt": 0.0, "Variation": 0.0, "Bumps": 0.0, "RoughScale": 0.12}, "vectors": {"Tone": [0.030, 0.033, 0.037, 1.0]}, "textures": "T_concrete_wall_008"},
+  "MI_Rail": {"parent": "M_Metal", "scalars": {"Metal": 1.0, "Rough": 0.40, "Rust": 1.0}, "vectors": {"Tone": [0.50, 0.51, 0.52, 1.0]}},
+  "MI_Railing": {"parent": "M_Metal", "scalars": {"Metal": 0.0, "Rough": 0.38, "Rust": 0.6}, "vectors": {"Tone": [0.56, 0.59, 0.56, 1.0]}}
+ },
+ "slots": {
+  "Road": "M_Road", "Kerb": "MI_Kerb", "Pavement": "MI_Pavement", "Wall": "MI_Wall", "Coping": "MI_Coping", "Verge": "MI_Verge", "Concrete": "MI_Concrete", "Rail": "MI_Rail", "Railing": "MI_Railing", "Tunnel": "MI_Tunnel",
+  "Plaster": "MI_Plaster", "Trim": "MI_Trim", "Facade": "M_Facade", "RoofTile": "MI_RoofTile", "RoofFlat": "MI_RoofFlat", "Opening": "MI_Opening",
+  "Module": "M_Piece", "Glass": "M_Glass", "Light": "M_Light", "Terrain": "M_Ground"
+ }
+}

@@ -1,0 +1,307 @@
+{
+ "licence": "CC0, https://polyhaven.com/license",
+ "textures": [
+  {
+   "name": "asphalt_04",
+   "use": "worn road",
+   "metres": 4.04,
+   "authors": [
+    "Jenelle van Heerden",
+    "Sergej Majboroda"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_diff_2k.jpg",
+     "bytes": 3999385,
+     "md5": "a9c6f84cfd568368607898351fce9b51"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_nor_dx_2k.jpg",
+     "bytes": 4577649,
+     "md5": "25cb8c968ac127b059073bf5bc624a29"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_arm_2k.jpg",
+     "bytes": 2548131,
+     "md5": "86aa0c868aa1a4c3a0bc0e96732b506a"
+    }
+   }
+  },
+  {
+   "name": "asphalt_02",
+   "use": "cracked road",
+   "metres": 3.0,
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_diff_2k.jpg",
+     "bytes": 3075676,
+     "md5": "336af399fd98a39ab986d8b3bf73b4ff"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_nor_dx_2k.jpg",
+     "bytes": 5052243,
+     "md5": "801b454d4070a499e48c448d299fcf1f"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_arm_2k.jpg",
+     "bytes": 1299186,
+     "md5": "152c0fb79ad6f33040b79779fea98664"
+    }
+   }
+  },
+  {
+   "name": "rock_wall_11",
+   "use": "limestone masonry of walls and parapets",
+   "metres": 1.91,
+   "authors": [
+    "Dimitrios Savva"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_wall_11/rock_wall_11_diff_2k.jpg",
+     "bytes": 2969184,
+     "md5": "163e8a59295daa439291abaf8ee883b7"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_wall_11/rock_wall_11_nor_dx_2k.jpg",
+     "bytes": 4466369,
+     "md5": "26608aca2ad058b023c82bb2d9ac4492"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_wall_11/rock_wall_11_arm_2k.jpg",
+     "bytes": 2675552,
+     "md5": "f0c427a030b6984b0ed7ec9d233e5987"
+    }
+   }
+  },
+  {
+   "name": "marble_cliff_05",
+   "use": "grey limestone of the cliffs",
+   "metres": 20.0,
+   "authors": [
+    "Amal Kumar"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_cliff_05/marble_cliff_05_diff_2k.jpg",
+     "bytes": 3540217,
+     "md5": "7722d6e63a0d779dc7238792e4eb29e0"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_cliff_05/marble_cliff_05_nor_dx_2k.jpg",
+     "bytes": 3602867,
+     "md5": "085864d9a758f08babe06ff30ec98a5a"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_cliff_05/marble_cliff_05_arm_2k.jpg",
+     "bytes": 2330430,
+     "md5": "a2a444023f9907b620eb7d1341c38932"
+    }
+   }
+  },
+  {
+   "name": "rocks_ground_08",
+   "use": "stony ground",
+   "metres": 3.0,
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rocks_ground_08/rocks_ground_08_diff_2k.jpg",
+     "bytes": 3862387,
+     "md5": "2b95c7d5f5cdbf1d353c081f86aa491e"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rocks_ground_08/rocks_ground_08_nor_dx_2k.jpg",
+     "bytes": 5779044,
+     "md5": "21e4be7a9f07b422ba137ddab0c904b4"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rocks_ground_08/rocks_ground_08_arm_2k.jpg",
+     "bytes": 1152535,
+     "md5": "def57d5fe602e955196d767e4d9e2dfb"
+    }
+   }
+  },
+  {
+   "name": "forrest_ground_01",
+   "use": "grass",
+   "metres": 2.0,
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forrest_ground_01/forrest_ground_01_diff_2k.jpg",
+     "bytes": 3077552,
+     "md5": "18fa30c294be21805159ca6e73a5e5fa"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forrest_ground_01/forrest_ground_01_nor_dx_2k.jpg",
+     "bytes": 5664401,
+     "md5": "e1b78b45dde854401d82cfc7d4dcf6e5"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forrest_ground_01/forrest_ground_01_arm_2k.jpg",
+     "bytes": 1160819,
+     "md5": "bb5d791e2697b0b4b8703963c42a70d4"
+    }
+   }
+  },
+  {
+   "name": "white_rough_plaster",
+   "use": "plaster",
+   "metres": 1.0,
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_rough_plaster/white_rough_plaster_diff_2k.jpg",
+     "bytes": 2828405,
+     "md5": "e58c989d3b5452588a31b1d249d4e7e9"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_rough_plaster/white_rough_plaster_nor_dx_2k.jpg",
+     "bytes": 2489225,
+     "md5": "d5525f3c97fa32b444af070d271ff960"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_rough_plaster/white_rough_plaster_arm_2k.jpg",
+     "bytes": 630658,
+     "md5": "f180614f7e23365e1ccceac2845cd085"
+    }
+   }
+  },
+  {
+   "name": "clay_roof_tiles_02",
+   "use": "roofs",
+   "metres": 2.5,
+   "authors": [
+    "Amal Kumar"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clay_roof_tiles_02/clay_roof_tiles_02_diff_2k.jpg",
+     "bytes": 3459427,
+     "md5": "0a1350644116c58a19908b22f569bf8e"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clay_roof_tiles_02/clay_roof_tiles_02_nor_dx_2k.jpg",
+     "bytes": 3509214,
+     "md5": "4cc566cb986d7c6ead6dad18d3efd3b1"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clay_roof_tiles_02/clay_roof_tiles_02_arm_2k.jpg",
+     "bytes": 2014906,
+     "md5": "0b690f55feebb1a697fc0fbe5a73a36b"
+    }
+   }
+  },
+  {
+   "name": "concrete_wall_008",
+   "use": "concrete",
+   "metres": 2.71,
+   "authors": [
+    "Charlotte Baglioni",
+    "Dario Barresi"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+     "bytes": 2666189,
+     "md5": "9e834dad5c07a3ba452a2ad0f1454c9f"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_008/concrete_wall_008_nor_dx_2k.jpg",
+     "bytes": 2347487,
+     "md5": "4bdf1fd48f53d0ed6d57747b0ee36b7d"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+     "bytes": 2585631,
+     "md5": "b2f992f83c82627c5e4a05ac0caff50d"
+    }
+   }
+  },
+  {
+   "name": "concrete_pavers_02",
+   "use": "pavements",
+   "metres": 2.0,
+   "authors": [
+    "Amal Kumar"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavers_02/concrete_pavers_02_diff_2k.jpg",
+     "bytes": 3187581,
+     "md5": "6d09ccc09effb4ca561bb37324c49b15"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavers_02/concrete_pavers_02_nor_dx_2k.jpg",
+     "bytes": 3358075,
+     "md5": "74db74f0e9fa7a10d0fb05c1a4945ba5"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavers_02/concrete_pavers_02_arm_2k.jpg",
+     "bytes": 1889981,
+     "md5": "99e36a044c5e0e26626e2fecbd1444c1"
+    }
+   }
+  },
+  {
+   "name": "bark_willow_02",
+   "use": "trunks",
+   "metres": 2.15,
+   "authors": [
+    "Charlotte Baglioni"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_willow_02/bark_willow_02_diff_2k.jpg",
+     "bytes": 4010319,
+     "md5": "c6bc363160c1e91d7af4b579dd0345f4"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_willow_02/bark_willow_02_nor_dx_2k.jpg",
+     "bytes": 5202335,
+     "md5": "d1a05457043ab1a0318ace56474f8ce6"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/bark_willow_02/bark_willow_02_arm_2k.jpg",
+     "bytes": 3670146,
+     "md5": "2c23c6b3b10690690346da6b5b50176d"
+    }
+   }
+  },
+  {
+   "name": "gravel_ground_01",
+   "use": "shoulders",
+   "metres": 3.0,
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "files": {
+    "colour": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_ground_01/gravel_ground_01_diff_2k.jpg",
+     "bytes": 3823037,
+     "md5": "3157af7d0cb76c72efaab07061a46876"
+    },
+    "normal": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_ground_01/gravel_ground_01_nor_dx_2k.jpg",
+     "bytes": 5580903,
+     "md5": "89eab500989288931697dbd92da13846"
+    },
+    "arm": {
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_ground_01/gravel_ground_01_arm_2k.jpg",
+     "bytes": 704196,
+     "md5": "b2018a84dd54d3207f0496c55083120a"
+    }
+   }
+  }
+ ]
+}

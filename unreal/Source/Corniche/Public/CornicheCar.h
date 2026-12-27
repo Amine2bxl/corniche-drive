@@ -1,0 +1,99 @@
+// The car the player drives: rigid body, wheels, voices, cameras and commands around the simulation.
+#pragma once
+
+#include "Corniche/Camera.h"
+#include "Corniche/Damage.h"
+#include "CornicheTypes.h"
+#include "CornicheVehicleComponent.h"
+#include "GameFramework/Pawn.h"
+#include "CornicheCar.generated.h"
+
+class SCornicheDash;
+class UCornicheChassisComponent;
+class UCornicheInput;
+class UCornicheVoiceComponent;
+class UStaticMeshComponent;
+enum class ECornicheAction : uint8;
+struct FHitResult;
+
+UCLASS()
+class CORNICHE_API ACornicheCar : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	ACornicheCar();
+
+	/** Which car this is. Read once, when the car enters the world. */
+	UPROPERTY(EditAnywhere, Category = Car)
+	ECornicheModel Model = ECornicheModel::SVJ;
+
+	/** Where the car starts along the road, metres, when the world has a road. */
+	UPROPERTY(EditAnywhere, Category = Car)
+	double StartDistance = 0.0;
+
+	UCornicheVehicleComponent* GetVehicle() const { return Vehicle; }
+	UCornicheChassisComponent* GetChassis() const { return Chassis; }
+	corniche::CameraView GetView() const { return Cameras.view(); }
+	void UseView(corniche::CameraView View) { Cameras.use(View); }
+	const corniche::DamageModel& GetDamage() const { return Damage; }
+
+	void SetAutopilot(bool bOn) { Orders.bAutopilot = bOn; }
+	bool IsAutopilotOn() const { return Orders.bAutopilot; }
+	/** Water on the road, millimetres, and the air around the car. */
+	void SetWeather(double Water, const corniche::Environment& Air) { Orders.Water = Water; Orders.Air = Air; }
+
+	/** Drives the car by numbers instead of the player's hands, for the measured runs. Null gives the wheel back. */
+	void SetScript(TFunction<void(FCornicheOrders&)> InScript) { Script = MoveTemp(InScript); }
+
+	/** Puts the car on the road at a distance along it. False when there is no ground there yet. */
+	bool PlaceOnRoad(double Distance, double Speed);
+	/** Puts the car on the ground below a point. `Yaw` in degrees. */
+	bool PlaceBelow(const FVector& Point, double Yaw, double Speed);
+
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void PawnClientRestart() override;
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+
+private:
+	void ReadHands(float DeltaSeconds);
+	void Press(ECornicheAction Which);
+	void OnShown(float DeltaSeconds);
+	void PlaceVoices(const FVector& Listener, bool bInside);
+	bool TryStart();
+
+	UFUNCTION()
+	void OnHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit);
+
+	UPROPERTY(VisibleAnywhere, Category = Car)
+	TObjectPtr<UCornicheChassisComponent> Chassis;
+
+	UPROPERTY(VisibleAnywhere, Category = Car)
+	TObjectPtr<UCornicheVehicleComponent> Vehicle;
+
+	UPROPERTY(VisibleAnywhere, Category = Car)
+	TObjectPtr<UStaticMeshComponent> Body;
+
+	UPROPERTY(VisibleAnywhere, Category = Car)
+	TArray<TObjectPtr<UStaticMeshComponent>> Wheels;
+
+	/** In the order of corniche::VoicePlace. */
+	UPROPERTY(VisibleAnywhere, Category = Car)
+	TArray<TObjectPtr<UCornicheVoiceComponent>> Voices;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCornicheInput> Commands;
+
+	corniche::CameraRig Cameras;
+	corniche::CameraInput Look;
+	corniche::DamageModel Damage;
+	FCornicheOrders Orders;
+	TFunction<void(FCornicheOrders&)> Script;
+	TSharedPtr<SCornicheDash> Dash;
+	/** Turns the engine's cylinder, which stands upright, into a wheel. Not used once the real wheels are there. */
+	FQuat WheelTurn = FQuat::Identity;
+	double Aspect = 16.0 / 9.0;
+};

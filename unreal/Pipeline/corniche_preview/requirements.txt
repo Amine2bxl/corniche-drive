@@ -1,0 +1,4 @@
+slangpy==0.43.1
+pyoidn==2.5.1.0
+pillow>=11,<13
+numpy>=2.3,<3
