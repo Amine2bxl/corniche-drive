@@ -1,14 +1,25 @@
-"""Builds the materials of Shaders/Materials.json: each master is one Custom node with the nodes that feed it."""
+"""Builds the materials of Shaders/Materials.json: each master is one Custom node with the nodes that feed it; what can be dented has a second one that moves its points."""
 import unreal
 
 from . import assets, shaders, textures
 
 FOLDER = f"{assets.ROOT}/Materials"
-COLLECTION = f"{FOLDER}/MPC_Corniche"
-SCALARS, VECTORS = ("Rain", "Wetness", "Puddles", "Night", "Cloud"), ("Wind",)         # what CornicheSky.cpp writes every frame
+WEATHER, SCALARS, VECTORS = f"{FOLDER}/MPC_Corniche", ("Rain", "Wetness", "Puddles", "Night", "Cloud"), ("Wind",)         # what CornicheSky.cpp writes every frame
+DENTS = f"{FOLDER}/MPC_CarDents"                # what CornicheCar.cpp writes after an impact. A material can read two collections, not more
 FLOATS = {1: unreal.CustomMaterialOutputType.CMOT_FLOAT1, 2: unreal.CustomMaterialOutputType.CMOT_FLOAT2, 3: unreal.CustomMaterialOutputType.CMOT_FLOAT3, 4: unreal.CustomMaterialOutputType.CMOT_FLOAT4}
 PINS = {"Normal": unreal.MaterialProperty.MP_NORMAL, "Roughness": unreal.MaterialProperty.MP_ROUGHNESS, "Metallic": unreal.MaterialProperty.MP_METALLIC, "Specular": unreal.MaterialProperty.MP_SPECULAR,
-        "Occlusion": unreal.MaterialProperty.MP_AMBIENT_OCCLUSION, "Emissive": unreal.MaterialProperty.MP_EMISSIVE_COLOR}
+        "Occlusion": unreal.MaterialProperty.MP_AMBIENT_OCCLUSION, "Emissive": unreal.MaterialProperty.MP_EMISSIVE_COLOR, "Opacity": unreal.MaterialProperty.MP_OPACITY}
+SPECIAL = {"Under": "ClearCoatNormalCustomOutput", "Transmit": "ThinTranslucentMaterialOutput"}        # outputs that go through a node of their own
+COAT = ("Coat", "CoatRough")                    # these two pins are hidden from scripts: our editor module connects them
+# What the engine has to know about each kind of material.
+KINDS = {
+    None: {"used_with_nanite": True},
+    "coat": {"used_with_nanite": True, "shading_model": unreal.MaterialShadingModel.MSM_CLEAR_COAT},
+    # Both sides of a pane reflect, what lies behind takes its colour. Nanite only knows opaque surfaces.
+    "glass": {"used_with_nanite": False, "blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "shading_model": unreal.MaterialShadingModel.MSM_THIN_TRANSLUCENT,
+              "translucency_lighting_mode": unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING, "allow_front_layer_translucency": True},
+}
+DEEPEST = 45.0                                  # centimetres: no dent moves a point further, see DamageModel::displacement
 TILE_MASTER = "M_Ground"                        # one instance for each tile of the hills, with its own photograph
 
 
@@ -16,21 +27,28 @@ def path(name):
     return f"{FOLDER}/{name}"
 
 
-def collection():
-    """Numbers of the weather that all materials read. Left alone once it is complete: a change makes every material compile again."""
-    out = assets.make(COLLECTION, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
-    if {str(n) for n in out.get_scalar_parameter_names()} != set(SCALARS) or {str(n) for n in out.get_vector_parameter_names()} != set(VECTORS):
-        out.set_editor_property("scalar_parameters", [assets.filled(unreal.CollectionScalarParameter, parameter_name=name, default_value=0.0) for name in SCALARS])
-        out.set_editor_property("vector_parameters", [assets.filled(unreal.CollectionVectorParameter, parameter_name=name, default_value=unreal.LinearColor(0.0, 0.0, 0.0, 0.0)) for name in VECTORS])
+def collection(where, scalars, vectors):
+    """Numbers that many materials read and the game writes. Left alone once it is complete: a change makes every material compile again."""
+    out = assets.make(where, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    if {str(n) for n in out.get_scalar_parameter_names()} != set(scalars) or {str(n) for n in out.get_vector_parameter_names()} != set(vectors):
+        out.set_editor_property("scalar_parameters", [assets.filled(unreal.CollectionScalarParameter, parameter_name=name, default_value=0.0) for name in scalars])
+        out.set_editor_property("vector_parameters", [assets.filled(unreal.CollectionVectorParameter, parameter_name=name, default_value=unreal.LinearColor(0.0, 0.0, 0.0, 0.0)) for name in vectors])
         assets.save(out)
     return out
+
+
+def collections():
+    """(the weather, the dents)."""
+    return collection(WEATHER, SCALARS, VECTORS), collection(DENTS, (), [pin for name in shaders.table()["arrays"] for pin in shaders.spread(name)])
 
 
 class Graph:
     """The nodes of one material, made when something asks for them."""
 
-    def __init__(self, material, weather):
+    def __init__(self, material, weather, dents):
         self.material, self.weather, self.made, self.row = material, weather, {}, 0
+        # Each value of the arrays has a pin and a number of its own.
+        self.dents = {pin: dents for name in shaders.table()["arrays"] for pin in shaders.spread(name)}
 
     def node(self, kind, column=-900, **settings):
         out = unreal.MaterialEditingLibrary.create_material_expression(self.material, getattr(unreal, f"MaterialExpression{kind}"), column, self.row)
@@ -58,8 +76,24 @@ class Graph:
     def give(self, name):
         """The node behind an input of the table."""
         if name not in self.made:
-            self.made[name] = getattr(self, f"_{name.lower()}")()
+            self.made[name] = self.node("CollectionParameter", collection=self.dents[name], parameter_name=name) if name in self.dents else getattr(self, f"_{name.lower()}")()
         return self.made[name]
+
+    def custom(self, name, inputs, code, others=(), outputs=(), column=-200):
+        """A node with code of our own. `inputs` of the table are connected here, `others` are left to the caller."""
+        widths, pins = shaders.table()["outputs"], [pin for pin, _ in shaders.pins(inputs)]
+        out = self.node("Custom", column, description=name, output_type=FLOATS[3], inputs=[assets.filled(unreal.CustomInput, input_name=pin) for pin in (*pins, *others)],
+                        additional_outputs=[assets.filled(unreal.CustomOutput, output_name=output, output_type=FLOATS[widths[output]]) for output in outputs], code=code)
+        for pin in pins:
+            self.link(self.give(pin), out, pin)
+        names = [str(n) for n in unreal.MaterialEditingLibrary.get_material_expression_output_names(out)]
+        if len(names) != 1 + len(outputs) or names[1:] != list(outputs):
+            raise RuntimeError(f"{name}: the Custom node offers {names} instead of its first value and {list(outputs)}")
+        return out
+
+    def end(self, source, output, pin):
+        if not unreal.MaterialEditingLibrary.connect_material_property(source, output, pin):
+            raise RuntimeError(f"{self.material.get_name()}: {output or 'the first value'} does not connect to the material")
 
     def _uv0(self): return self.node("TextureCoordinate", coordinate_index=0)
     def _uv1(self): return self.node("TextureCoordinate", coordinate_index=1)
@@ -87,6 +121,28 @@ class Graph:
     def _depth(self): return self.after("Divide", self.node("PixelDepth"), const_b=100.0)
     def _time(self): return self.node("Time")
 
+    def _local(self):
+        # Where a point of a mesh is while no dent moves it.
+        return self.after("Divide", self.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS, local_origin=unreal.LocalPositionOrigin.PRIMITIVE), const_b=100.0)
+
+    def axis(self, x, y, z):
+        """A direction of the mesh as the world sees it."""
+        return self.after("Transform", self.node("Constant3Vector", constant=unreal.LinearColor(x, y, z, 0.0)),
+                          transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+
+    def _axisx(self): return self.axis(1.0, 0.0, 0.0)
+    def _axisy(self): return self.axis(0.0, 1.0, 0.0)
+    def _axisz(self): return self.axis(0.0, 0.0, 1.0)
+    def _facing(self): return self.node("TwoSidedSign")
+
+    def own(self, name, first):
+        """Four numbers that each component keeps for itself: lamps, speed, heat. CornicheCar.cpp writes them."""
+        numbers = self.node("VectorParameter", parameter_name=name, default_value=unreal.LinearColor(0.0, 0.0, 0.0, 0.0), use_custom_primitive_data=True, primitive_data_index=first)
+        return self.after("AppendVector", numbers, (numbers, "A"))
+
+    def _signals(self): return self.own("Signals", 0)
+    def _signals2(self): return self.own("Signals2", 4)
+
     def _weather(self):
         out = self.weather_number("Wetness")
         for name in ("Puddles", "Rain", "Night"):
@@ -94,16 +150,14 @@ class Graph:
         return out
 
 
-def master(name, weather):
-    table, one, edit = shaders.table(), shaders.table()["masters"][name], unreal.MaterialEditingLibrary
-    material = assets.make(path(name), unreal.Material, unreal.MaterialFactoryNew())
+def master(name, weather, dents):
+    one, edit = shaders.table()["masters"][name], unreal.MaterialEditingLibrary
+    material, moves = assets.make(path(name), unreal.Material, unreal.MaterialFactoryNew()), shaders.offset(name)
     edit.delete_all_material_expressions(material)
-    material.set_editor_properties({"tangent_space_normal": not one.get("world_normal", False), "used_with_nanite": True, "used_with_static_mesh": True, "used_with_instanced_static_meshes": True})
-    graph = Graph(material, weather)
-    custom = graph.node("Custom", -200, description=name, output_type=FLOATS[3], inputs=[assets.filled(unreal.CustomInput, input_name=parameter) for parameter, _ in shaders.parameters(name)],
-                        additional_outputs=[assets.filled(unreal.CustomOutput, output_name=output, output_type=FLOATS[table["outputs"][output]]) for output in one["outputs"]], code=shaders.code(name))
-    for parameter in one["inputs"]:
-        graph.link(graph.give(parameter), custom, parameter)
+    material.set_editor_properties({**KINDS[one.get("kind")], "tangent_space_normal": not one.get("world_normal", False), "two_sided": one.get("two_sided", False), "used_with_static_mesh": True, "used_with_instanced_static_meshes": True,
+                                    "max_world_position_offset_displacement": DEEPEST if moves else 0.0})
+    graph = Graph(material, weather, dents)
+    custom = graph.custom(name, one["inputs"], shaders.code(name), [*one.get("scalars", {}), *one.get("vectors", {}), *one["textures"]], one["outputs"])
     for parameter, value in one.get("scalars", {}).items():
         graph.link(graph.node("ScalarParameter", parameter_name=parameter, default_value=value), custom, parameter)
     for parameter, value in one.get("vectors", {}).items():
@@ -111,13 +165,17 @@ def master(name, weather):
     for parameter, texture in one["textures"].items():
         graph.link(graph.node("TextureObjectParameter", parameter_name=parameter, texture=assets.load(textures.path(texture)), sampler_type=textures.kind(texture)[3]), custom, parameter)
 
-    names = [str(n) for n in edit.get_material_expression_output_names(custom)]
-    if len(names) != 1 + len(one["outputs"]) or names[1:] != one["outputs"]:
-        raise RuntimeError(f"{name}: the Custom node offers {names} instead of its colour and {one['outputs']}")
-    pins = [("", unreal.MaterialProperty.MP_BASE_COLOR)] + [(output, PINS[output]) for output in one["outputs"]]
-    for output, pin in pins:
-        if not edit.connect_material_property(custom, output, pin):
-            raise RuntimeError(f"{name}: {output or 'the colour'} does not connect to the material")
+    graph.end(custom, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    for output in one["outputs"]:
+        if output in SPECIAL:
+            graph.link(custom, graph.node(SPECIAL[output], 200), "", output)
+        elif output not in COAT:
+            graph.end(custom, output, PINS[output])
+    if COAT[0] in one["outputs"] and not unreal.CornicheImportLibrary.connect_coat(custom, *COAT):
+        raise RuntimeError(f"{name}: the clear coat does not connect to the material")
+    if moves:
+        code, inputs = moves
+        graph.end(graph.custom(f"{name}, points", inputs, code), "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     problems = [str(problem) for problem in edit.recompile_material(material)]
     if problems:
         raise RuntimeError(f"{name} does not compile: " + " | ".join(problems[:8]))
@@ -147,12 +205,12 @@ def tiles():
 
 def build(memory, report):
     """Masters, instances, one material for each kind of ground that wheels touch, one for each tile of the hills."""
-    table, weather = shaders.table(), collection()
-    marks = {name: assets.Memory.mark(shaders.FOLDER / one["code"], (shaders.code(name), one, table["inputs"], table["outputs"], assets.Memory.mark(__file__))) for name, one in table["masters"].items()}
+    table, (weather, dents) = shaders.table(), collections()
+    marks = {name: assets.Memory.mark(shaders.FOLDER / one["code"], (shaders.code(name), shaders.offset(name), one, table["inputs"], table["arrays"], table["outputs"], assets.Memory.mark(__file__))) for name, one in table["masters"].items()}
     masters, compiled = {}, []
     for name, mark in marks.items():
         if memory.result(name, mark) is None:
-            masters[name] = master(name, weather)
+            masters[name] = master(name, weather, dents)
             memory.keep(name, mark, [path(name)])
             memory.write()
             compiled.append(name)

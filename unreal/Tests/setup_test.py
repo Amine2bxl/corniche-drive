@@ -17,6 +17,12 @@ echo "build $*" >> "$CALLS"
 if [ -n "$BROKEN_CODE" ]; then echo "Car.cpp(12): error C2065: 'x': undeclared identifier"; echo "Result: Failed"; exit 6; fi
 echo "[1/1] Compile Car.cpp"
 """
+BLENDER = """#!/bin/sh
+echo "blender $*" >> "$CALLS"
+echo "10:32:15 | INFO: Draco mesh compression is available"
+if [ -n "$BROKEN_CAR" ]; then echo "ValueError: the body has no wheels"; exit 1; fi
+if [ -e "$MADE" ]; then echo "RS6: up to date"; else echo "RS6: 109 s"; touch "$MADE"; fi
+"""
 EDITOR = f"""#!{sys.executable}
 import json, os, pathlib, sys
 project = pathlib.Path(sys.argv[1]).parent
@@ -46,7 +52,7 @@ class Installer(unittest.TestCase):
         self.home = pathlib.Path(tempfile.mkdtemp(prefix="two words "))
         self.addCleanup(shutil.rmtree, self.home)
         self.project, self.calls = self.home / "game/unreal", self.home / "calls.txt"
-        for name in ("Pipeline/corniche_world", "Content/Python", "Shaders", "Source/CornicheEditor", "Data", "Config"):
+        for name in ("Pipeline/corniche_world", "Pipeline/corniche_cars", "Content/Python", "Shaders", "Source/CornicheEditor", "Data", "Config"):
             (self.project / name).mkdir(parents=True)
         shutil.copy(UNREAL / "Pipeline/setup.py", self.project / "Pipeline/setup.py")
         shutil.copy(UNREAL / "Corniche.uproject", self.project / "Corniche.uproject")
@@ -54,7 +60,14 @@ class Installer(unittest.TestCase):
         (self.project / "Pipeline/corniche_world/__init__.py").write_text("")
         (self.project / "Pipeline/corniche_world/__main__.py").write_text(
             "import os, pathlib\nopen(os.environ['CALLS'], 'a').write('world\\n')\np = pathlib.Path('../Import/steps.json')\nprint('road: up to date' if p.exists() else 'road: 1 s')\np.write_text('{}')\n")
+        (self.project / "Pipeline/corniche_cars/__init__.py").write_text("")
+        (self.project / "Pipeline/corniche_cars/pictures.py").write_text("import os\nopen(os.environ['CALLS'], 'a').write('pictures\\n')\n")
         (self.project / "Shaders/Road.hlsl").write_text("return 1;")
+        for version in ("4.5", "5.3", "5.10"):
+            program = self.home / f"Program Files/Blender Foundation/Blender {version}/blender"
+            program.parent.mkdir(parents=True)
+            program.write_text(BLENDER.replace("blender $*", f"blender {version} $*"))
+            program.chmod(0o755)
         self.engine = self.home / "Epic Games/UE_5.9"
         for place, text in (("Engine/Build/BatchFiles/Build.bat", BUILD), ("Engine/Binaries/Win64/UnrealEditor-Cmd.exe", EDITOR)):
             (self.engine / place).parent.mkdir(parents=True)
@@ -67,31 +80,34 @@ class Installer(unittest.TestCase):
     def run_it(self, *words, **variables):
         self.calls.write_text("")
         done = subprocess.run([sys.executable, str(self.project / "Pipeline/setup.py"), *words], capture_output=True, encoding="utf-8",
-                              env={**os.environ, "ProgramData": str(self.home / "ProgramData"), "CALLS": str(self.calls), "PYTHONIOENCODING": "utf-8", "UE_ROOT": "", **variables})
+                              env={**os.environ, "ProgramData": str(self.home / "ProgramData"), "CALLS": str(self.calls), "PYTHONIOENCODING": "utf-8", "UE_ROOT": "", "ProgramFiles": str(self.home / "Program Files"), "MADE": str(self.home / "made"), **variables})
         self.assertEqual(done.stderr, "")
         return done.returncode, done.stdout, [line.split()[0] for line in self.calls.read_text().splitlines()]
 
     def test_from_nothing_to_the_game_then_only_what_has_changed(self):
         code, text, calls = self.run_it()
-        self.assertEqual((code, calls), (0, ["world", "build", "editor"]), text)
+        self.assertEqual((code, calls), (0, ["world", "pictures", "blender", "build", "editor"]), text)
         line = self.calls.read_text().splitlines()
-        self.assertIn(f"CornicheEditor Win64 Development -Project={self.project / 'Corniche.uproject'} -WaitMutex", line[1])
-        self.assertIn("/Engine/Maps/Entry -ExecutePythonScript=build_world.py -unattended", line[2])
+        self.assertTrue(line[2].startswith("blender 5.10 --background --factory-startup --python-exit-code 1 --python ") and line[2].endswith("corniche_cars/__main__.py --"), line[2])
+        self.assertIn("    RS6: 109 s", text)
+        self.assertNotIn("Draco", text)
+        self.assertIn(f"CornicheEditor Win64 Development -Project={self.project / 'Corniche.uproject'} -WaitMutex", line[3])
+        self.assertIn("/Engine/Maps/Entry -ExecutePythonScript=build_world.py -unattended", line[4])
         settings = (self.project / "Config/UserEngine.ini").read_text()
         self.assertIn("[/Script/EngineSettings.GameMapsSettings]\nEditorStartupMap=/Game/Generated/Maps/Corniche\n", settings)
 
         code, text, calls = self.run_it()
-        self.assertEqual((code, calls), (0, ["world", "build"]), text)
-        self.assertEqual(text.count("déjà"), 3, text)
+        self.assertEqual((code, calls), (0, ["world", "pictures", "blender", "build"]), text)
+        self.assertEqual(text.count("déjà"), 4, text)
 
         (self.project / "Shaders/Road.hlsl").write_text("return 2;")
-        self.assertEqual(self.run_it()[2], ["world", "build", "editor"])
-        self.assertEqual(self.run_it("--force")[2], ["world", "build", "editor"])
+        self.assertEqual(self.run_it()[2], ["world", "pictures", "blender", "build", "editor"])
+        self.assertEqual(self.run_it("--force")[2], ["world", "pictures", "blender", "build", "editor"])
         self.assertIn("build_world.py --force", self.calls.read_text())
 
     def test_what_goes_wrong_is_shown_and_stops_everything(self):
         code, text, calls = self.run_it(BROKEN_CODE="1")
-        self.assertEqual((code, calls), (1, ["world", "build"]))
+        self.assertEqual((code, calls), (1, ["world", "pictures", "blender", "build"]))
         self.assertIn("ne compile pas", text)
         self.assertIn("error C2065: 'x': undeclared identifier", text)
         code, text, _ = self.run_it(BROKEN_IMPORT="1")
@@ -101,6 +117,20 @@ class Installer(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertRegex(text, r"sans finir \(code 3\)[^\0]*Fatal error!")
         self.assertEqual(self.run_it()[0], 0, "and once repaired it goes to the end")
+
+    def test_cars_need_a_recent_blender_and_the_rest_does_not(self):
+        code, text, calls = self.run_it(BROKEN_CAR="1")
+        self.assertEqual((code, calls), (1, ["world", "pictures", "blender"]))
+        self.assertIn("ValueError: the body has no wheels", text)
+        for version in ("5.3", "5.10"):
+            shutil.rmtree(self.home / f"Program Files/Blender Foundation/Blender {version}")
+        nowhere = {"PATH": "/usr/bin:/bin"}
+        code, text, calls = self.run_it(**nowhere)
+        self.assertEqual((code, calls), (0, ["world", "pictures", "build", "editor"]), text)
+        self.assertIn("À SAVOIR : Il manque Blender 5", text)
+        self.assertIn("Tout est prêt", text)
+        code, text, calls = self.run_it("cars", "--blender", str(self.home / "Program Files/Blender Foundation/Blender 4.5"), **nowhere)
+        self.assertEqual((code, calls), (0, ["pictures", "blender"]), text)
 
     def test_a_file_of_the_user_is_left_alone(self):
         own = self.project / "Config/UserEngine.ini"

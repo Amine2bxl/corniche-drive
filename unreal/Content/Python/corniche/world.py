@@ -1,4 +1,4 @@
-"""Meshes of the pipelines, and the level that holds them."""
+"""Meshes of the pipelines, and the level that holds those of the world."""
 import json
 import math
 import struct
@@ -27,6 +27,12 @@ MODULES = {
 THIN = {"bars", "post", "lamp"}                 # keep the surface that they cover when they become smaller than a pixel
 
 
+# Parts of the cars by the last word of their file. A body has 780,000 triangles: three files at a time. Lacquer shows every step in a surface.
+BODY = {"fallback_share": 0.06, "distance_field_scale": 1.0, "fine": True}
+PARTS = {"Shell": BODY, "Glass": {"nanite": False, "fine": True}}
+OTHERS = {"fallback_share": 0.08, "distance_field_scale": 0.0, "fine": True}
+
+
 def names_in(path):
     """Names of the meshes of a GLB file, without reading its triangles."""
     with open(path, "rb") as file:
@@ -35,11 +41,11 @@ def names_in(path):
 
 
 def folder(group):
-    return f"{MESHES}/{group.capitalize()}"
+    return f"{assets.ROOT}/Cars" if group == "cars" else f"{MESHES}/{group.capitalize()}"
 
 
 def options(**changes):
-    return assets.filled(unreal.CornicheMeshOptions, **{"nanite": True, "preserve_area": False, "fallback_share": 0.3, "distance_field_scale": 0.0, "precise_coordinates": False, **changes})
+    return assets.filled(unreal.CornicheMeshOptions, **{"nanite": True, "preserve_area": False, "fallback_share": 0.3, "distance_field_scale": 0.0, "precise_coordinates": False, "fine": False, **changes})
 
 
 def work():
@@ -51,6 +57,8 @@ def work():
         name = path.stem[3:]
         _, _, solid = MODULES.get(name, (900, True, False))
         yield "modules", path, {"fallback_share": 1.0 if solid else 0.5, "distance_field_scale": 1.0 if solid else 0.0, "preserve_area": name in THIN}, 32
+    for path in sorted((assets.IMPORT / "cars").glob("SM_*.glb")):
+        yield "cars", path, PARTS.get(path.stem.rsplit("_", 1)[1], OTHERS), 3
 
 
 def build_meshes(memory, report):

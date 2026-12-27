@@ -11,6 +11,7 @@ KINDS = {
     "_colour": (True, unreal.TextureCompressionSettings.TC_DEFAULT, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR),
     "_normal": (False, unreal.TextureCompressionSettings.TC_NORMALMAP, unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL),
     "_arm": (False, unreal.TextureCompressionSettings.TC_MASKS, unreal.TextureGroup.TEXTUREGROUP_WORLD_SPECULAR, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS),
+    "T_CarSigns": (False, unreal.TextureCompressionSettings.TC_BC7, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),
     "T_Noise": (False, unreal.TextureCompressionSettings.TC_BC7, unreal.TextureGroup.TEXTUREGROUP_WORLD, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR),
 }
 
@@ -41,6 +42,7 @@ def build(memory, report):
             texture.set_editor_properties({
                 "srgb": colour, "compression_settings": packing, "lod_group": group, "virtual_texture_streaming": False, "never_stream": False,
                 "flip_green_channel": False,                # already drawn for Direct3D
+                "power_of_two_mode": unreal.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO,          # some scans are not square; without this they would have no smaller versions
                 "compression_no_alpha": packing == unreal.TextureCompressionSettings.TC_DEFAULT,
             })
             made.append(texture)

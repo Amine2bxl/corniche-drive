@@ -6,9 +6,9 @@ import importlib
 import sys
 
 import corniche
-from corniche import assets, build, materials, shaders, textures, world
+from corniche import assets, build, cars, materials, shaders, textures, world
 
-for module in (corniche, shaders, assets, textures, materials, world, build):          # an editor that stays open keeps old versions
+for module in (corniche, shaders, assets, textures, materials, world, cars, build):          # an editor that stays open keeps old versions
     importlib.reload(module)
 
 build.main(sys.argv[1:])

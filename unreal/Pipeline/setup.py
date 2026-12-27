@@ -25,6 +25,7 @@ WINDOWS = os.name == "nt"
 VENV = UNREAL / "Import/venv"
 PYTHON = VENV / ("Scripts/python.exe" if WINDOWS else "bin/python")
 SPACE = 25                              # GB: downloads and meshes 4, imported content and shaders the rest
+BLENDER = (5, 0)                        # the oldest that opens the compressed models of the web version
 DEEPEST = 130                           # longest path the build adds to that of the project, out of the 260 that Windows allows
 OURS = "; Written by Pipeline/setup.py, not kept in the repository: the editor and the game start in the generated world."
 
@@ -91,6 +92,21 @@ def engine(given=None):
     raise Stop(f"Unreal Engine {version} introuvable{f' dans {given}' if given else ''}. Installez-le depuis l'Epic Games Launcher, ou indiquez son dossier : --engine \"C:\\Program Files\\Epic Games\\UE_{version}\"")
 
 
+def blender(given=None):
+    """The newest Blender of this machine, or None."""
+    name = "blender.exe" if WINDOWS else "blender"
+    if given:
+        path = pathlib.Path(given)
+        path = path / name if path.is_dir() else path
+        if not path.exists():
+            raise Stop(f"Pas de Blender ici : {path}")
+        return path
+    homes = {os.environ[variable] for variable in ("ProgramFiles", "ProgramW6432") if os.environ.get(variable)}
+    found = [(tuple(map(int, re.findall(r"\d+", path.parent.name))), path) for home in homes for path in pathlib.Path(home).glob(f"Blender Foundation/Blender */{name}")]
+    newest = max(found, default=((), None))
+    return newest[1] if newest[0] >= BLENDER else shutil.which("blender")
+
+
 # ---- running things --------------------------------------------------------------------------------------------------------------------------------------
 
 def call(name, command, show=None, cwd=None):
@@ -148,6 +164,26 @@ def world(options):
     return "déjà à jour" if done and len(done) == len(lines) else "construit"
 
 
+def cars(options):
+    """The two cars: pictures of their instruments with the Python of the pipelines, meshes with Blender."""
+    if not PYTHON.exists():
+        raise Stop("L'environnement Python manque : lancez d'abord l'étape python.")
+    force = ["--force"] if options.force else []
+    code, lines = call("cars-pictures", [PYTHON, "-m", "corniche_cars.pictures", *force], cwd=UNREAL / "Pipeline")
+    if code:
+        raise failure("cars-pictures", "Les images des voitures n'ont pas pu être faites.", lines[-12:])
+    program = blender(options.blender)
+    if not program:
+        REMINDERS.append(f"Il manque Blender {BLENDER[0]} ou plus récent (https://www.blender.org/download/) : sans lui, des formes simples remplacent les voitures. Installez-le puis relancez Setup.bat.")
+        return "Blender introuvable, voitures remplacées par des formes simples"
+    command = [program, "--background", "--factory-startup", "--python-exit-code", "1", "--python", UNREAL / "Pipeline/corniche_cars/__main__.py", "--", *force]
+    code, lines = call("cars", command, lambda line: re.match(r"\w+: (up to date|\d+ s)$", line))
+    done = [line for line in lines if re.match(r"\w+: (up to date|\d+ s)$", line)]
+    if code or not done:
+        raise failure("cars", "La fabrication des voitures s'est arrêtée.", lines[-12:])
+    return "déjà à jour" if all(line.endswith("up to date") for line in done) else "construites"
+
+
 def compile(options):
     """The C++ of the game and of its editor module. The build tool knows by itself what has changed."""
     if len(str(UNREAL)) > 260 - DEEPEST:
@@ -200,7 +236,8 @@ def start_map(options):
     return "carte de départ réglée"
 
 
-STEPS = {"python": (python, "Bibliothèques Python"), "world": (world, "Monde : relevés, route, bâtiments"), "compile": (compile, "Code C++"), "import": (bring_in, "Import dans Unreal"), "map": (start_map, "Carte de départ")}
+REMINDERS = []                          # what is missing without stopping anything, said once more at the end
+STEPS = {"python": (python, "Bibliothèques Python"), "world": (world, "Monde : relevés, route, bâtiments"), "cars": (cars, "Voitures : formes et matières"), "compile": (compile, "Code C++"), "import": (bring_in, "Import dans Unreal"), "map": (start_map, "Carte de départ")}
 
 
 # ---- once it is all there --------------------------------------------------------------------------------------------------------------------------------
@@ -242,6 +279,7 @@ def main(words):
     parser = argparse.ArgumentParser(description="Installe Corniche Drive sous Unreal : bibliothèques, monde, code, import. Sans étape, tout ce qui a changé.")
     parser.add_argument("steps", nargs="*", metavar="étape", help=f"{', '.join(STEPS)}, play (lancer le jeu) ou measure (essais mesurés)")
     parser.add_argument("--engine", help="dossier d'Unreal Engine, s'il n'est pas trouvé tout seul")
+    parser.add_argument("--blender", help="dossier de Blender, s'il n'est pas trouvé tout seul")
     parser.add_argument("--force", action="store_true", help="tout refaire")
     options, options.rest = parser.parse_known_args(words)
     unknown = [name for name in options.steps if name not in (*STEPS, "play", "measure")]
@@ -267,6 +305,8 @@ def main(words):
     except Stop as problem:
         say(f"\nARRÊT : {problem}")
         return 1
+    for reminder in REMINDERS:
+        say(f"\nÀ SAVOIR : {reminder}")
     if not options.steps:
         say("\nTout est prêt. Play.bat lance le jeu ; Corniche.uproject ouvre l'éditeur.")
     return 0

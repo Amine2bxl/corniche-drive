@@ -5,9 +5,9 @@ import traceback
 
 import unreal
 
-from . import assets, materials, textures, world
+from . import assets, cars, materials, textures, world
 
-STEPS = {"textures": textures.build, "materials": materials.build, "meshes": world.build_meshes, "level": world.build_level}
+STEPS = {"textures": textures.build, "materials": materials.build, "meshes": world.build_meshes, "cars": cars.build, "level": world.build_level}
 
 
 def main(words):
