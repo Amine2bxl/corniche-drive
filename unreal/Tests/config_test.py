@@ -42,11 +42,18 @@ class Profiles(unittest.TestCase):
     def setUp(self):
         self.all = profiles()
 
-    def test_the_three_profiles_exist_and_the_default_is_one_of_them(self):
+    def test_the_four_profiles_exist_and_the_default_is_one_of_them(self):
         names = [p["Id"] for p in self.all]
-        self.assertEqual(names, ["UltraCinematic", "UltraRealtime", "HighPerformance"])
+        self.assertEqual(names, ["Fluid144", "HighPerformance", "UltraRealtime", "UltraCinematic"])
         default = dict(sections(ROOT / "Config/DefaultGame.ini")["/Script/Corniche.CornicheGraphicsSettings"])["DefaultProfile"]
         self.assertIn(default, names)
+
+    def test_the_game_starts_in_the_profile_that_aims_at_144(self):
+        default = dict(sections(ROOT / "Config/DefaultGame.ini")["/Script/Corniche.CornicheGraphicsSettings"])["DefaultProfile"]
+        one = next(p for p in self.all if p["Id"] == default)
+        self.assertGreaterEqual(float(one["TargetFps"]), 144)
+        self.assertEqual(one["bFollowScreen"], "False", "following a slower screen would hold the pace back")
+        self.assertIn("sg.GlobalIlluminationQuality 0", one["Variables"], "Lumen lighting does not fit in 6.9 ms on the card aimed at")
 
     def test_every_entry_is_a_name_and_a_number(self):
         for p in self.all:

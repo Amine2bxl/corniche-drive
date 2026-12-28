@@ -76,8 +76,12 @@ Dans la console :
 | `Corniche.Date 10 26` | mois et jour : soleil, étoiles et phase de la lune suivent |
 | `Corniche.Go 4600 90` | mètres le long de la route, puis km/h |
 | `Corniche.Lamps high` | `high`, `left`, `right`, `hazard` |
-| `Corniche.Profile` | `UltraCinematic`, `UltraRealtime`, `HighPerformance` |
+| `Corniche.Profile` | `Fluid144` (au départ), `HighPerformance`, `UltraRealtime`, `UltraCinematic` |
 | `Corniche.Run Straight Lap` | essais mesurés, résultats dans `Saved/Corniche/` |
+
+### Images par seconde
+
+Le jeu démarre dans le profil `Fluid144`, qui vise 144 images par seconde sans images générées : pas d'éclairage Lumen, reflets de ce qui est à l'écran, pas de flou de mouvement, définition interne de 45 à 67 % reconstruite par Unreal. Il s'allège seul si la carte ne suit pas. La touche G passe aux profils plus beaux et plus lents, qui visent 90 et 60 images par seconde. 144 est un objectif : il n'a encore été mesuré sur aucune carte.
 
 ## Une étape à la fois
 
