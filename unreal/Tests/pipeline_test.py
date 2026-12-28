@@ -13,7 +13,7 @@ UNREAL = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(UNREAL / "Content/Python"))
 sys.path.insert(0, str(UNREAL / "Pipeline"))
 from corniche import shaders  # noqa: E402
-from corniche_world import boats, canopy, far, frame, glb, heaven, ign, lamps, modules, plants, relief, route, sea, sources, sweep, textures  # noqa: E402
+from corniche_world import boats, canopy, far, frame, glb, heaven, ign, lamps, modules, packed, plants, relief, route, sea, sources, sweep, textures, traffic  # noqa: E402
 
 
 def facing(mesh):
@@ -147,6 +147,34 @@ class Boats(unittest.TestCase):
                 self.assertLess(abs(high[0] + low[0]), 0.12, f"{name} is as wide on both sides")
             roll, rise = np.abs(mesh.uvs[0]).max(0)
             self.assertLess((roll * 1.45 * high[1] + rise) * 1.2 * 100.0, table["Afloat.hlsl"], name)
+
+
+class Traffic(unittest.TestCase):
+    def test_cars_of_the_web_version(self):
+        """They come out of its packed file whole: with the size that the core knows, nose along x, wheels on the ground, lamps where they belong."""
+        core = (UNREAL / "Source/CornicheCore/Private/Traffic.cpp").read_text(encoding="utf-8")
+        shapes = [[float(v) for v in row.split(",")] for row in re.findall(r"\{([\d., ]+)\}", re.search(r"shapes\[kKinds\] = \{(.*)\};", core)[1])]
+        cars = traffic.build()
+        self.assertEqual(len(cars), len(shapes))
+        for mesh, (half_length, half_width, height) in zip(cars, shapes):
+            low, high = mesh.positions.min(0), mesh.positions.max(0)
+            self.assertLess(np.abs(high - [half_length, height, half_width]).max(), 0.03, mesh.name)
+            self.assertLess(np.abs(low - [-half_length, 0.0, -half_width]).max(), 0.03, mesh.name)
+            self.assertLess(np.abs(np.linalg.norm(mesh.normals, axis=1) - 1).max(), 1e-6, mesh.name)
+            self.assertLess(facing(mesh)["Traffic"], 0.02, mesh.name)
+            kind = traffic.kind_of(mesh)
+            self.assertEqual(set(kind), {traffic.PLAIN, traffic.LACQUER, traffic.GLASS, traffic.HEAD, traffic.TAIL}, mesh.name)
+            faces = kind[mesh.parts["Traffic"]]
+            self.assertTrue((faces.min(1) == faces.max(1)).all(), f"{mesh.name}: a triangle between two kinds of surface")
+            self.assertGreater(mesh.positions[kind == traffic.HEAD, 0].min(), 0.0, mesh.name)
+            self.assertLess(mesh.positions[kind == traffic.TAIL, 0].max(), -1.5, mesh.name)
+            self.assertTrue(np.isfinite(mesh.uvs[1]).all() and mesh.uvs[1].min() >= 0.0 and mesh.uvs[1].max() <= 1.0, mesh.name)
+
+    def test_a_packed_file_that_has_changed_is_refused(self):
+        with self.assertRaises(ValueError):
+            packed.attributes(b"\xa1" + bytes(64), 16, 4)
+        with self.assertRaises(ValueError):
+            packed.triangles(b"\xd1" + bytes(64), 3)
 
 
 class Heaven(unittest.TestCase):

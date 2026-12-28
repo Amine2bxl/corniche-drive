@@ -17,6 +17,8 @@ public:
 
 	/** Before the component is registered. The origin is the point of the road between the axles. */
 	void SetModel(ECornicheModel Model);
+	/** The same for any other body: its boxes in centimetres, and the grip of its skin. A slippery skin decides alone how two bodies slide along each other. */
+	void SetBoxes(TConstArrayView<FBox> Boxes, float Grip, bool bSlippery);
 
 	virtual UBodySetup* GetBodySetup() override { return Shape; }
 	virtual FBoxSphereBounds CalcBounds(const FTransform& LocalToWorld) const override;

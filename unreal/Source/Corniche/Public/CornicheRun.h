@@ -21,6 +21,8 @@ class CORNICHE_API UCornicheRun : public UTickableWorldSubsystem
 public:
 	void Start(const TArray<FString>& Names, bool bQuitAfter);
 	bool IsRunning() const { return Phase != EPhase::Idle; }
+	/** Nobody else on the road while the car is timed: what stands in its way would decide the result. */
+	bool WantsEmptyRoad() const { return IsRunning() && !Current.Equals(TEXT("Stand"), ESearchCase::IgnoreCase); }
 
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Tick(float DeltaTime) override;

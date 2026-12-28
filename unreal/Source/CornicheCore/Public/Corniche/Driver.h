@@ -62,6 +62,8 @@ public:
 
 	void begin(const Route& inRoute, const LinePoint* inLine, const AutopilotStyle& inStyle);
 	void drive(const VehicleSpec& spec, const ChassisState& body, const Telemetry& car, Real dt, Controls& controls);
+	/** Never faster than that, whatever the road allows: there is somebody in front. */
+	void limit(Real speed) { allowed = std::max(0.0, speed); }
 
 	const Route::Projection& where() const { return place; }
 	Real wantedSpeed() const { return target; }
@@ -80,5 +82,6 @@ private:
 	int hint = -1;
 	Real covered = 0.0, target = 0.0, offLine = 0.0, speedIntegral = 0.0;
 	Real lastPedal = 0.0, wheel = 0.0;
+	Real allowed = 1.0e3;
 };
 } // namespace corniche

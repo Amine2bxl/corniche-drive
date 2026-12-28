@@ -37,6 +37,8 @@ struct FCornicheOrders
 	corniche::Environment Air;
 	/** Water on the road, millimetres. */
 	double Water = 0.0;
+	/** The autopilot never drives faster than that, m/s: there is somebody in front. */
+	double SpeedLimit = 1000.0;
 };
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnCornicheShown, float);

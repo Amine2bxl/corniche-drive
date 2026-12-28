@@ -125,6 +125,7 @@ void Autopilot::begin(const Route& inRoute, const LinePoint* inLine, const Autop
 	place = {};
 	hint = -1;
 	covered = target = offLine = speedIntegral = lastPedal = wheel = 0.0;
+	allowed = 1.0e3;
 }
 
 LinePoint Autopilot::lineAt(Real distance) const
@@ -171,11 +172,13 @@ void Autopilot::drive(const VehicleSpec& spec, const ChassisState& body, const T
 
 	// Speed: the plan a moment ahead, to make up for the lag of engine and brakes.
 	const LinePoint now = lineAt(place.distance + 0.25 * speed), later = lineAt(place.distance + 0.25 * speed + 6.0);
-	target = static_cast<Real>(now.speed);
-	const Real plan = (square(static_cast<Real>(later.speed)) - square(static_cast<Real>(now.speed))) / 12.0;
+	target = std::min(static_cast<Real>(now.speed), allowed);
+	const Real plan = (square(std::min(static_cast<Real>(later.speed), allowed)) - square(target)) / 12.0;
 	const Real error = target - car.speed;
 	speedIntegral = clampReal(speedIntegral + (0.30 * error - 0.25 * speedIntegral) * dt, -0.6, 0.6);
-	const Real wanted = clampReal(plan, -style.braking, style.accelerating) + 1.8 * error + speedIntegral + here.tangent.z * kGravity + 0.0006 * speed * speed;
+	Real wanted = clampReal(plan, -style.braking, style.accelerating) + 1.8 * error + speedIntegral + here.tangent.z * kGravity + 0.0006 * speed * speed;
+	// Behind somebody who stands, the foot stays on the brake: the gearbox creeps and the road slopes.
+	if (target < 0.3 && car.speed < 1.0) wanted = std::min(wanted, -3.0);
 
 	// One pedal at a time, with a dead band so that they do not fight each other.
 	Real pedal = 0.0;

@@ -52,6 +52,10 @@ public:
 	bool IsAutopilotOn() const { return Orders.bAutopilot; }
 	/** Water on the road, millimetres, and the air around the car. `Night` 0 to 1 and `Rain` in millimetres per hour switch its lamps on. */
 	void SetWeather(double Water, const corniche::Environment& Air, double Night, double Rain);
+	/** Speed at which the car can still stop behind the one in front, m/s. The autopilot keeps to it. */
+	void SetSpeedLimit(double Speed) { Orders.SpeedLimit = Speed; }
+	/** Where the car is along the road, from the last picture. False without a road, and as long as the car has just been put somewhere else. */
+	bool WhereOnRoad(corniche::Route::Projection& Out) const;
 	/** Lamps that the driver asks for, as with the keys. */
 	corniche::Lamps& GetLamps() { return Lighting; }
 	/** Strength of the last crack in the exhaust since this was asked before, 0 when there was none. */
@@ -130,6 +134,7 @@ private:
 	TArray<uint32> CracksHeard;
 	/** Sample of the road nearest to the car at the last picture, -1 to look for it everywhere. */
 	int32 RoadSample = -1;
+	corniche::Route::Projection OnRoad;
 	corniche::Rescue Saviour;
 	/** The view that the player had before the car fell into the sea. */
 	corniche::CameraView DryView = corniche::CameraView::Count;

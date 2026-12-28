@@ -25,38 +25,40 @@ UCornicheChassisComponent::UCornicheChassisComponent()
 void UCornicheChassisComponent::SetModel(ECornicheModel Model)
 {
 	// Length, width and height in centimetres, from the underbody up. The bumpers are narrower than the flanks, like rounded corners.
-	struct FBlock { FVector Low, High; };
-	const FBlock RS6[] = {
-		{{-225, -97, 15}, {215, 97, 92}},
-		{{-249, -80, 22}, {249, 80, 88}},
-		{{-225, -66, 92}, {75, 66, 143}},
+	const FBox RS6[] = {
+		FBox(FVector(-225.0, -97.0, 15.0), FVector(215.0, 97.0, 92.0)),
+		FBox(FVector(-249.0, -80.0, 22.0), FVector(249.0, 80.0, 88.0)),
+		FBox(FVector(-225.0, -66.0, 92.0), FVector(75.0, 66.0, 143.0)),
 	};
-	const FBlock SVJ[] = {
-		{{-222, -104, 11}, {205, 104, 74}},
-		{{-246, -84, 14}, {246, 84, 60}},
-		{{-150, -62, 74}, {85, 62, 111}},
+	const FBox SVJ[] = {
+		FBox(FVector(-222.0, -104.0, 11.0), FVector(205.0, 104.0, 74.0)),
+		FBox(FVector(-246.0, -84.0, 14.0), FVector(246.0, 84.0, 60.0)),
+		FBox(FVector(-150.0, -62.0, 74.0), FVector(85.0, 62.0, 111.0)),
 	};
-	const TConstArrayView<FBlock> Blocks = Model == ECornicheModel::SVJ ? TConstArrayView<FBlock>(SVJ) : TConstArrayView<FBlock>(RS6);
+	// Paint and steel on concrete: a car that touches a wall slides along it.
+	SetBoxes(Model == ECornicheModel::SVJ ? TConstArrayView<FBox>(SVJ) : TConstArrayView<FBox>(RS6), 0.35f, true);
+}
 
+void UCornicheChassisComponent::SetBoxes(TConstArrayView<FBox> Boxes, float Grip, bool bSlippery)
+{
 	Shape = NewObject<UBodySetup>(this, NAME_None, RF_Transient);
 	Shape->CollisionTraceFlag = CTF_UseSimpleAsComplex;
 	Shape->bNeverNeedsCookedCollisionData = true;
 	Extent = FBox(ForceInit);
-	for (const FBlock& Block : Blocks)
+	for (const FBox& Block : Boxes)
 	{
-		const FVector Size = Block.High - Block.Low;
+		const FVector Size = Block.GetSize();
 		FKBoxElem Box(static_cast<float>(Size.X), static_cast<float>(Size.Y), static_cast<float>(Size.Z));
-		Box.Center = 0.5 * (Block.Low + Block.High);
+		Box.Center = Block.GetCenter();
 		Shape->AggGeom.BoxElems.Add(Box);
-		Extent += FBox(Block.Low, Block.High);
+		Extent += Block;
 	}
 
-	// Paint and steel on concrete: a car that touches a wall slides along it.
 	UPhysicalMaterial* Skin = NewObject<UPhysicalMaterial>(this, NAME_None, RF_Transient);
-	Skin->Friction = 0.35f;
-	Skin->StaticFriction = 0.35f;
+	Skin->Friction = Grip;
+	Skin->StaticFriction = Grip;
 	Skin->Restitution = 0.12f;
-	Skin->bOverrideFrictionCombineMode = true;
+	Skin->bOverrideFrictionCombineMode = bSlippery;
 	Skin->FrictionCombineMode = EFrictionCombineMode::Min;
 	Shape->PhysMaterial = Skin;
 
