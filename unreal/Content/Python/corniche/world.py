@@ -42,6 +42,7 @@ SCATTERED = {
     "woods": (0.0, True, 70.0, 1024.0, True), "scrub": (260.0, True, 45.0, PIECES, False), "grass": (75.0, False, 45.0, PIECES, False), "meadow": (40.0, False, 40.0, PIECES, False),
     "boats": (0.0, True, 120.0, 1024.0, True),
 }
+TRAFFIC = {"fallback_share": 0.3, "distance_field_scale": 0.5, "fine": True}                                     # placed by the game
 AFLOAT = {"fallback_share": 0.3, "distance_field_scale": 0.5, "preserve_area": True}                            # rails, ropes and aerials keep the surface that they cover
 
 
@@ -87,6 +88,8 @@ def work():
         yield "plants", path, KINDS.get(path.stem[3:].rsplit("_", 1)[0], TREE), 8
     for path in sorted((assets.IMPORT / "world/boats").glob("SM_*.glb")):
         yield "boats", path, AFLOAT, 14
+    for path in sorted((assets.IMPORT / "world/traffic").glob("SM_*.glb")):
+        yield "traffic", path, TRAFFIC, 3
     for group in ("effects", "sky", "lamps"):                                       # put in their places by the game
         for path in sorted((assets.IMPORT / "world" / group).glob("SM_*.glb")):
             yield group, path, {"nanite": False}, 8

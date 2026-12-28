@@ -9,6 +9,7 @@
 #include "CornicheLamps.h"
 #include "CornicheRun.h"
 #include "CornicheSky.h"
+#include "CornicheTraffic.h"
 #include "CornicheVehicleComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
@@ -71,6 +72,7 @@ void ACornicheGame::StartPlay()
 	GetWorld()->SpawnActor<ACornicheEffects>();
 	// The lamps belong to the streets of this world.
 	if (GetWorld()->GetMapName().EndsWith(TEXT("Corniche")) && !TActorIterator<ACornicheLamps>(GetWorld())) GetWorld()->SpawnActor<ACornicheLamps>();
+	if (GetWorld()->GetMapName().EndsWith(TEXT("Corniche"))) GetWorld()->SpawnActor<ACornicheTraffic>();
 	Super::StartPlay();
 }
 

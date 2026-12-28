@@ -6,7 +6,7 @@ import pathlib
 import sys
 import time
 
-from . import boats, city, effects, far, harbour, heaven, lamps, layout, modules, noise, photo, plants, record, relief, road, route, sea, sources, street, terrain, textures, woods
+from . import boats, city, effects, far, harbour, heaven, lamps, layout, modules, noise, photo, plants, record, relief, road, route, sea, sources, street, terrain, textures, traffic, woods
 
 HERE = pathlib.Path(__file__).parent
 
@@ -27,6 +27,7 @@ STEPS = {
     "plants": plants.run,        # trees, shrubs and grasses: drawn once
     "woods": woods.run,          # the trees that the laser has seen, scrub, grass beside the road
     "effects": effects.run,      # rectangles for smoke, spray, sparks and rubber, drops of rain
+    "traffic": traffic.run,      # the other cars
     "heaven": heaven.run,        # stars, moon, clouds, and the dome that shows them
     "photo": photo.run,          # aerial photographs, without the trees that stand there now
     "textures": textures.run,    # surfaces of Poly Haven
@@ -42,6 +43,8 @@ def mark(name):
     data = [sources.WORLD / file for file in sources.FILES] if "sources" in family else []
     if "route" in family and name != "route":
         data.append(route.PATH)
+    if name == "traffic":
+        data.append(traffic.SOURCE)
     return record.fingerprint(code, data)
 
 

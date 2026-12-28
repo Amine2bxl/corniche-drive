@@ -222,6 +222,7 @@ void UCornicheVehicleComponent::AsyncPhysicsTickComponent(float DeltaTime, float
 	{
 		if (!Sim.bDriven) { Sim.Autopilot.begin(Sim.Line->Route, Sim.Line->Line.GetData(), Sim.Line->Style); Sim.bDriven = true; }
 		Controls.selector = corniche::Selector::Drive;
+		Sim.Autopilot.limit(Now.SpeedLimit);
 		Sim.Autopilot.drive(Sim.Spec, Car, Sim.Vehicle.telemetry(), DeltaTime, Controls);
 	}
 	else

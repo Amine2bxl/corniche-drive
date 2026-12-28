@@ -176,6 +176,12 @@ void ACornicheCar::Recover()
 	PlaceBelow(Here, GetActorRotation().Yaw, 0.0);
 }
 
+bool ACornicheCar::WhereOnRoad(corniche::Route::Projection& Out) const
+{
+	Out = OnRoad;
+	return Road && RoadSample >= 0;
+}
+
 bool ACornicheCar::IsAtSea() const { return Vehicle->Readout().drowned || Vehicle->Shown().underWater > 0.30; }
 
 void ACornicheCar::Press(ECornicheAction Which)
@@ -291,6 +297,7 @@ void ACornicheCar::FollowRoad(double DeltaSeconds)
 	const corniche::Route Route = Road->Route();
 	const corniche::Route::Projection Near = Route.project(CornicheConvert::Point(Here), RoadSample);
 	RoadSample = Near.index;
+	OnRoad = Near;
 	bInTunnel = Route.sample(Near.index).tunnel && FMath::Abs(Near.lateral) < 12.0 && FMath::Abs(Near.height) < 6.0;
 
 	int32 Wheels = 0;

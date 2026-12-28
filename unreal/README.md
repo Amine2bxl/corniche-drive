@@ -12,24 +12,27 @@ Il faut un PC Windows avec les [quatre programmes](#installer-et-jouer) de la li
 
 Si l'un des deux s'arrête, il écrit un seul fichier à envoyer pour faire réparer : `unreal\Saved\Corniche\Rapport.txt`.
 
-## État au 27 décembre 2026
+## État au 28 décembre 2026
 
 **Vérifié hors d'Unreal**
 
-- Physique, transmission, aides, caméras, météo, ciel, lampadaires, effets et son : noyau C++ sans dépendance au moteur, 98 essais, avec deux compilateurs et les contrôles de mémoire. Les 50 premiers sont aussi passés sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Les deux voitures font le tour complet de la route mesurée sans quitter l'asphalte.
+- Physique, transmission, aides, caméras, météo, ciel, lampadaires, effets, son et circulation : noyau C++ sans dépendance au moteur, 105 essais, avec deux compilateurs et les contrôles de mémoire. Les 50 premiers sont aussi passés sous Windows, où ce noyau compile et se charge dans Unreal 5.9. Les deux voitures font le tour complet de la route mesurée sans quitter l'asphalte.
 - Monde construit depuis les relevés publics : 23,6 km de route, collines, 11 447 bâtiments, 123 000 pièces de façade et de mobilier, 106 000 arbres placés là où le laser les a vus, mer, côte jusqu'à 65 km, quatre ports et 935 bateaux, 7 700 lampes le long des vraies rues.
 - RS6 et SVJ : carrosserie, habitacle, moteur, roues et pneus fabriqués avec Blender, aux cotes du constructeur.
-- Matières, ciel, éclairage des rues et effets : compilés avec le compilateur de Microsoft, puis vus de jour, au coucher du soleil, sous la pluie et de nuit dans un aperçu par lancer de rayons fait hors du moteur.
+- Circulation : jusqu'à 24 voitures qui tiennent leur droite et leurs distances, freinent avant les virages et derrière le joueur, ralentissent en ville, s'arrêtent après un choc puis repartent. Les trois modèles du jeu web sont décodés octet pour octet.
+- Matières, ciel, éclairage des rues et effets : compilés avec le compilateur de Microsoft, puis vus de jour, au coucher du soleil, sous la pluie et de nuit dans un aperçu par lancer de rayons fait hors du moteur. Celle des autres voitures n'a passé que le compilateur de Khronos.
 
 **Écrit, pas encore vérifié dans Unreal**
 
-- Module de jeu : écran de chargement, voiture conduisible, déformations, son, tableau de bord, phares, lampadaires, ciel, fumée, embruns, pluie, traces, chute en mer et retour sur la route, profils graphiques, mesures automatiques. Chaque nom du moteur qu'il emploie a été comparé à la documentation d'Unreal 5.9.
+- Module de jeu : écran de chargement, voiture conduisible, déformations, son, tableau de bord, phares, lampadaires, ciel, fumée, embruns, pluie, traces, chute en mer et retour sur la route, profils graphiques, mesures automatiques. Chaque nom du moteur qu'il emploie a été comparé à la documentation d'Unreal 5.9 ; pour la circulation, à la documentation en ligne d'Epic.
+- Circulation : corps physiques de deux tonnes, matière, feux de nuit, feux stop. Jamais compilée avec Unreal.
 - Module d'éditeur et scripts qui importent le monde et les voitures. Ils ont tourné contre un faux module bâti sur la documentation Python d'Epic, jamais dans l'éditeur.
 - Installation en une commande : essayée avec un faux moteur.
 - Aucune image ni mesure de fluidité de ce contenu ne vient encore d'Unreal.
 
 **Reste à faire**
 
+- Bruit des autres voitures, que le jeu web fait entendre.
 - Brouillard volumétrique, coupure des feux de croisement, remous autour d'une voiture qui coule.
 - Scène de référence : captures et mesures avant et après.
 - DLSS et Reflex, facultatifs : le projet doit s'ouvrir sans le module de NVIDIA.
@@ -76,8 +79,13 @@ Dans la console :
 | `Corniche.Date 10 26` | mois et jour : soleil, étoiles et phase de la lune suivent |
 | `Corniche.Go 4600 90` | mètres le long de la route, puis km/h |
 | `Corniche.Lamps high` | `high`, `left`, `right`, `hazard` |
-| `Corniche.Profile` | `UltraCinematic`, `UltraRealtime`, `HighPerformance` |
+| `Corniche.Traffic 14` | nombre d'autres voitures, de 0 à 24 ; chaque profil graphique a le sien |
+| `Corniche.Profile` | `Fluid144` (au départ), `HighPerformance`, `UltraRealtime`, `UltraCinematic` |
 | `Corniche.Run Straight Lap` | essais mesurés, résultats dans `Saved/Corniche/` |
+
+### Images par seconde
+
+Le jeu démarre dans le profil `Fluid144`, qui vise 144 images par seconde sans images générées : pas d'éclairage Lumen, reflets de ce qui est à l'écran, pas de flou de mouvement, définition interne de 45 à 67 % reconstruite par Unreal. Il s'allège seul si la carte ne suit pas. La touche G passe aux profils plus beaux et plus lents, qui visent 90 et 60 images par seconde. 144 est un objectif : il n'a encore été mesuré sur aucune carte.
 
 ## Une étape à la fois
 
@@ -132,7 +140,7 @@ L'aperçu hors d'Unreal (`Pipeline/corniche_preview`) dessine le monde avec les 
 
 ## Sources et licences
 
-**Voitures.** Modèles 3D de Sketchfab, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), découpés, réparés, remis aux cotes et rhabillés : Audi RS 6 par AWMehmet52. Habitacle et jante RS7 par PisanoIndustries. Aventador SVJ et jantes par Lambo_SC04 (SDC). Habitacle, moteur et aérodynamique SVJ par blackcube4. Jantes Vossen par jonver87. BBS LM par Lexyc16. Projet non commercial, sans lien avec Audi ni Lamborghini ; noms et logos appartiennent à leurs propriétaires.
+**Voitures.** Modèles 3D de Sketchfab, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), découpés, réparés, remis aux cotes et rhabillés : Audi RS 6 par AWMehmet52. Habitacle et jante RS7 par PisanoIndustries. Aventador SVJ et jantes par Lambo_SC04 (SDC). Habitacle, moteur et aérodynamique SVJ par blackcube4. Jantes Vossen par jonver87. BBS LM par Lexyc16. Circulation par sipanbareyan, tosbin, lplp32 et ministephen, modèles allégés et réassemblés par le jeu web. Projet non commercial, sans lien avec Audi ni Lamborghini ; noms et logos appartiennent à leurs propriétaires.
 
 **Monde.**
 

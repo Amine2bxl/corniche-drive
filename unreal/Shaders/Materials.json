@@ -109,6 +109,12 @@
    "outputs": ["Roughness", "Emissive"],
    "textures": {}
   },
+  "M_Traffic": {
+   "code": "Traffic.hlsl", "kind": "coat",
+   "inputs": ["UV1", "Paint", "PositionX", "PositionY", "Weather", "Local", "Signals", "Signals2"],
+   "outputs": ["Roughness", "Metallic", "Specular", "Emissive", "Coat", "CoatRough"],
+   "textures": {"Noise": "T_Noise"}
+  },
   "M_CarPaint": {
    "code": "CarPaint.hlsl", "helpers": "Car.hlsl", "offset": "Dents.hlsl", "world_normal": true, "two_sided": true, "kind": "coat",
    "inputs": ["UV1", "Paint", "PositionX", "PositionY", "VertexNormal", "ToEye", "Time", "Weather", "Local", "AxisX", "AxisY", "AxisZ", "Facing", "Signals2", "Places", "Pushes"],
@@ -250,7 +256,7 @@
  "slots": {
   "Road": "M_Road", "Kerb": "MI_Kerb", "Pavement": "MI_Pavement", "Wall": "MI_Wall", "Coping": "MI_Coping", "Verge": "MI_Verge", "Concrete": "MI_Concrete", "Rail": "MI_Rail", "Railing": "MI_Railing", "Tunnel": "MI_Tunnel",
   "Plaster": "MI_Plaster", "Trim": "MI_Trim", "Facade": "M_Facade", "RoofTile": "MI_RoofTile", "RoofFlat": "MI_RoofFlat", "Opening": "MI_Opening",
-  "Module": "M_Piece", "Glass": "M_Glass", "Light": "M_Light", "Boat": "M_Boat", "BoatLight": "M_BoatLight", "Terrain": "M_Ground", "Leaf": "M_Leaf", "Bark": "M_Bark", "Sea": "M_Sea", "FarNear": "M_Far", "FarWide": "MI_FarWide",
+  "Module": "M_Piece", "Glass": "M_Glass", "Light": "M_Light", "Boat": "M_Boat", "BoatLight": "M_BoatLight", "Traffic": "M_Traffic", "Terrain": "M_Ground", "Leaf": "M_Leaf", "Bark": "M_Bark", "Sea": "M_Sea", "FarNear": "M_Far", "FarWide": "MI_FarWide",
   "RS6_Paint": "MI_RS6_Paint", "SVJ_Paint": "MI_SVJ_Paint", "Car_Lacquer": "MI_Car_Lacquer", "RS6_Carbon": "MI_RS6_Carbon", "SVJ_Carbon": "MI_SVJ_Carbon", "Car_Part": "M_CarPart",
   "Car_Leather": "MI_Car_Leather", "RS6_Seat": "MI_RS6_Seat", "SVJ_Seat": "MI_SVJ_Seat", "Car_Fabric": "MI_Car_Fabric", "Car_Plastic": "MI_Car_Plastic", "Car_Rubber": "MI_Car_Rubber",
   "SVJ_Interior": "MI_SVJ_Interior", "SVJ_Engine": "MI_SVJ_Engine", "RS6_Screen": "MI_RS6_Screen", "SVJ_Screen": "MI_SVJ_Screen", "Car_Glass": "M_CarGlass",

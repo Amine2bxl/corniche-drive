@@ -79,7 +79,7 @@ class Materials(unittest.TestCase):
     @unittest.skipUnless((frame.IMPORT / "world/road").exists(), "the world has not been built here")
     def test_every_slot_has_a_material(self):
         slots = set()
-        for folder, step in (("road", 40), ("city", 30), ("modules", 1), ("plants", 3), ("terrain", 200), ("sea", 5), ("far", 1), ("harbour", 6), ("boats", 1), ("effects", 1), ("sky", 1), ("lamps", 1)):
+        for folder, step in (("road", 40), ("city", 30), ("modules", 1), ("plants", 3), ("terrain", 200), ("sea", 5), ("far", 1), ("harbour", 6), ("boats", 1), ("effects", 1), ("traffic", 1), ("sky", 1), ("lamps", 1)):
             for path in sorted((frame.IMPORT / "world" / folder).glob("*.glb"))[::step]:
                 slots |= {part for mesh in glb.read(path) if mesh.name.startswith("SM_") for part in mesh.parts}
         self.assertTrue(slots and slots <= set(shaders.table()["slots"]), slots - set(shaders.table()["slots"]))
